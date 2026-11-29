@@ -53,3 +53,28 @@ test('the verifier has one server-selected StoreKit environment, even with the o
   assert.deepEqual(configured,['Production','Sandbox']);
   assert.throws(()=>new ApplePurchaseVerifier({env:{...env,LYRICA_STORE_ENVIRONMENT:'invalid'},Verifier}),/invalid_store_environment/);
 });
+
+test('a TestFlight install is proven only by a Sandbox-signed app transaction of this bundle',async()=>{
+  const env={LYRICA_STORE_BUNDLE_ID:options.bundleID,LYRICA_STORE_APP_APPLE_ID:'123'};
+  const configured=[];
+  class Verifier {
+    constructor(_roots,_online,environment,bundleID){this.environment=environment;this.bundleID=bundleID;configured.push(environment);}
+    async verifyAndDecodeAppTransaction(value){
+      if(value==='unverified')throw {status:VerificationStatus.VERIFICATION_FAILURE};
+      if(value==='offline')throw {status:VerificationStatus.RETRYABLE_VERIFICATION_FAILURE};
+      if(value!==this.environment)throw {status:VerificationStatus.INVALID_ENVIRONMENT};
+      return {receiptType:value,bundleId:this.bundleID};
+    }
+  }
+  const production=new ApplePurchaseVerifier({env,Verifier});
+  assert.deepEqual(configured,['Production']);
+  assert.equal(await production.testFlightInstall('Sandbox'),true);
+  assert.deepEqual(configured,['Production','Sandbox']);
+  // An App Store install's app transaction is Production-signed and never counts.
+  await assert.rejects(production.testFlightInstall('Production'),{code:'invalid_transaction'});
+  await assert.rejects(production.testFlightInstall('unverified'),{code:'invalid_transaction'});
+  await assert.rejects(production.testFlightInstall('offline'),{code:'purchase_verification_unavailable'});
+  await assert.rejects(production.testFlightInstall(''),{code:'invalid_transaction',status:400});
+  assert.equal(await production.testFlightInstall('Sandbox'),true);
+  assert.deepEqual(configured,['Production','Sandbox']);
+});

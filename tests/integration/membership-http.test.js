@@ -28,6 +28,34 @@ test('membership HTTP requires app sessions, verified purchase data and no start
  assert.equal((await call({action:'status',appleUser:'x'})).statusCode,400);
 });
 
+test('a status read with a TestFlight app transaction grants Pro only when Apple verifies it, and never fails the read',async t=>{
+ const f=await libraryDB();t.after(()=>f.db.close());
+ await f.db.query("UPDATE library_users SET access_kind='guest' WHERE id IN ('reader-a','reader-b')");
+ const store=new MembershipStore(f.store.db),warnings=[];let user='reader-a';
+ const handler=createMembershipHandler({store,libraryStore:f.store,logger:{warn:e=>warnings.push(e),info(){},error(){}},
+   authStore:{authenticate:async()=>({id:user,bundleID:'com.hongkuntian.Lyrica'})},
+   verifier:{testFlightInstall:async signed=>{
+     if(signed==='offline')throw new LibraryError('purchase_verification_unavailable',503);
+     if(signed==='forged')throw new LibraryError('invalid_transaction',403);
+     return signed==='testflight';
+   }}});
+ async function call(body) {
+  const res=createMockRes();await handler({method:'POST',body,headers:{authorization:'Bearer lyrica_s_session'}},res);return res;
+ }
+ for(const signed of ['offline','forged','app-store']) {
+  const res=await call({action:'status',signedAppTransaction:signed});
+  assert.equal(res.statusCode,200);assert.equal(res.body.tier,'free');assert.equal(res.body.access,null);
+ }
+ assert.deepEqual(warnings.map(w=>w.reason),['purchase_verification_unavailable','invalid_transaction','not_testflight']);
+ assert.ok(warnings.every(w=>!JSON.stringify(w).includes('forged')));
+ const granted=(await call({action:'status',signedAppTransaction:'testflight'})).body;
+ assert.equal(granted.tier,'pro');assert.equal(granted.access,'testflight');
+ assert.equal((await call({action:'status'})).body.access,'testflight');
+ user='reader-b';
+ assert.equal((await call({action:'status'})).body.tier,'free');
+ assert.equal((await call({action:'transaction',signedTransaction:'s',signedAppTransaction:'testflight'})).statusCode,400);
+});
+
 test('transaction restore is the literal string "true" and reaches the store; preview passes deviceToken and the session bundle',async t=>{
  const seen=[],store={recordTransaction:async(...args)=>{seen.push(['transaction',...args]);return {};},
   claimPreview:async(...args)=>{seen.push(['preview',...args]);return {};},snapshot:async()=>({})};

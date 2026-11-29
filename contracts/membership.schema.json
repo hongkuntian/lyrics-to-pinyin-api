@@ -2,12 +2,13 @@
   "$schema":"https://json-schema.org/draft/2020-12/schema",
   "title":"Lyrica membership snapshot v1",
   "type":"object",
-  "required":["version","account","tier","expiresAt","isBeta","generationUnlimited","allowances","libraryTranslations","liveLyricsIncluded","preview","capabilities","products"],
+  "required":["version","account","tier","expiresAt","access","isBeta","generationUnlimited","allowances","libraryTranslations","liveLyricsIncluded","preview","capabilities","products"],
   "properties":{
     "version":{"const":1},
     "account":{"type":"object","required":["id","kind","appAccountToken"],"properties":{"id":{"type":"string"},"kind":{"enum":["guest","beta"]},"appAccountToken":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}}},
     "tier":{"enum":["free","pro"]},
     "expiresAt":{"anyOf":[{"type":"string"},{"type":"null"}]},
+    "access":{"enum":["subscription","testflight",null]},
     "isBeta":{"type":"boolean"},"generationUnlimited":{"type":"boolean"},
     "allowances":{"type":"object","required":["translation","study"],"properties":{
       "translation":{"type":"object","required":["limit","used","remaining","resetsAt"],"properties":{"limit":{"type":"integer","minimum":0},"used":{"type":"integer","minimum":0},"remaining":{"type":"integer","minimum":0},"resetsAt":{"anyOf":[{"type":"string"},{"type":"null"}]}}},

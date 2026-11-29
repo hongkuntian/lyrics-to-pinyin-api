@@ -13,10 +13,12 @@ export class ApplePurchaseVerifier {
     if(!this.bundleID||!Number.isSafeInteger(appID)||appID<=0)throw new LibraryError('purchases_unavailable',503);
     this.environment=storeEnvironment(env);
     this.verifier=new Verifier(roots,true,this.environment,this.bundleID,appID);
+    // TestFlight installs carry an app transaction Apple signs for Sandbox.
+    this.testFlightVerifier=()=>this.sandboxVerifier??=new Verifier(roots,true,Environment.SANDBOX,this.bundleID,appID);
   }
-  async verify(method,value) {
+  async verify(method,value,verifier=this.verifier) {
     if(typeof value!=='string'||value.length>32000||!value)throw new LibraryError('invalid_transaction',400);
-    try{return await this.verifier[method](value);}
+    try{return await verifier[method](value);}
     catch(error) {
       if(error.status===VerificationStatus.RETRYABLE_VERIFICATION_FAILURE)
         throw new LibraryError('purchase_verification_unavailable',503);
@@ -25,6 +27,12 @@ export class ApplePurchaseVerifier {
         throw new LibraryError('purchase_environment_mismatch',403);
       throw new LibraryError('invalid_transaction',403);
     }
+  }
+  // True only for Apple's signed Sandbox app transaction of this bundle: a
+  // TestFlight install, or a development build the developer signed.
+  async testFlightInstall(signed) {
+    const value=await this.verify('verifyAndDecodeAppTransaction',signed,this.testFlightVerifier());
+    return value?.receiptType===Environment.SANDBOX&&value.bundleId===this.bundleID;
   }
   async transaction(signed) {
     const value=await this.verify('verifyAndDecodeTransaction',signed);

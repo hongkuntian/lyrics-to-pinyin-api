@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {LibraryError} from '../song-library/store.js';
-import {first,monthlyPeriod,PRODUCTS,FREE,PRO,PREVIEW,storeEnvironment} from './policy.js';
+import {first,monthlyPeriod,PRODUCTS,FREE,PRO,PREVIEW,TESTFLIGHT,storeEnvironment} from './policy.js';
 import {DeviceCheckError,defaultDeviceCheck,rejectedDeviceToken,validDeviceToken} from './device-check.js';
 
 async function account(db,userID,{lock=false,includeDisabled=false}={}) {
@@ -8,13 +8,21 @@ async function account(db,userID,{lock=false,includeDisabled=false}={}) {
   if(!user)throw new LibraryError('unauthorized',401);
   return user;
 }
+// A purchase comes first. On the production deployment only, a verified
+// TestFlight install is Pro too, shaped like a subscription so every Pro check
+// and allowance treats it the same way. Billing QA tests real purchases.
 async function entitlement(db,userID,now) {
-  return first(db,`SELECT * FROM membership_subscriptions WHERE user_id=$1 AND NOT revoked AND tier='pro'
+  const sub=await first(db,`SELECT * FROM membership_subscriptions WHERE user_id=$1 AND NOT revoked AND tier='pro'
     AND period_start<=$2 AND expires_at>$2 AND environment=$3 ORDER BY expires_at DESC LIMIT 1`,[userID,now,storeEnvironment()]);
+  if(sub||storeEnvironment()!=='Production')return sub;
+  const beta=await first(db,'SELECT * FROM membership_testflight_access WHERE user_id=$1 AND anchor_at<=$2 AND expires_at>$2',[userID,now]);
+  return beta&&{tier:'pro',original_transaction_id:`testflight:${userID}`,period_start:beta.anchor_at,expires_at:beta.expires_at,testflight:true};
 }
 function grantDescription(sub,kind,now) {
   if(!sub)return null;
-  const period=monthlyPeriod(sub.period_start,now),end=new Date(Math.min(+period.end,+new Date(sub.expires_at)));
+  // TestFlight access rolls forward with each check-in, so its allowance
+  // resets on the monthly anniversary rather than at the access deadline.
+  const period=monthlyPeriod(sub.period_start,now),end=sub.testflight?period.end:new Date(Math.min(+period.end,+new Date(sub.expires_at)));
   return {key:`pro:${sub.original_transaction_id}:${period.start.toISOString()}`,limit:PRO[kind],expires:end};
 }
 const LIBRARY_GRANT='library-free-v1';
@@ -122,11 +130,20 @@ export class MembershipStore {
     // The relay admits this account right now without a preview.
     const liveLyricsIncluded=settings.live_enabled===true&&(beta||unlimited||!!sub||settings.relay_access==='everyone');
     return {account:{id:userID,kind:user.access_kind,appAccountToken:user.app_account_token},
-      tier:sub?.tier??'free',expiresAt:sub?new Date(sub.expires_at).toISOString():null,isBeta:beta,
+      tier:sub?.tier??'free',expiresAt:sub?new Date(sub.expires_at).toISOString():null,access:sub?(sub.testflight?'testflight':'subscription'):null,isBeta:beta,
       generationUnlimited:unlimited,allowances,libraryTranslations,liveLyricsIncluded,
       preview:{available:!beta&&!preview&&settings.live_enabled===true&&!liveLyricsIncluded,expiresAt:preview?new Date(preview.expires_at).toISOString():null},
       capabilities:{purchases:settings.purchases_enabled,liveLyrics:settings.live_enabled,widgets:settings.widgets_enabled,carPlay:settings.carplay_enabled},
       products:Object.entries(PRODUCTS).map(([id,value])=>({id,...value}))};
+  }
+  // The caller has verified Apple's signed Sandbox app transaction for this
+  // app. Billing QA (a Sandbox deployment) never grants Pro this way.
+  async recordTestFlight(userID) {
+    if(storeEnvironment()!=='Production')return false;
+    await account(this.db,userID);
+    await this.db.query(`INSERT INTO membership_testflight_access(user_id,expires_at) VALUES($1,now()+($2*interval '1 day'))
+      ON CONFLICT(user_id) DO UPDATE SET verified_at=now(),expires_at=EXCLUDED.expires_at`,[userID,TESTFLIGHT.days]);
+    return true;
   }
   // Ownership follows original_transaction_id. A first record goes to this
   // account when the purchase's appAccountToken is this account's, absent

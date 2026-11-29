@@ -8,6 +8,8 @@ export const PRODUCTS=Object.freeze({
 export const FREE=Object.freeze({libraryTranslationsPerWeek:3,windowDays:7});
 export const PRO=Object.freeze({translation:20,study:80});
 export const PREVIEW=Object.freeze({seconds:600,requests:200});
+// A verified TestFlight install keeps Pro for this long after its latest check-in.
+export const TESTFLIGHT=Object.freeze({days:7});
 export const first=async(db,sql,args=[])=>(await db.query(sql,args)).rows[0]??null;
 
 // Sandbox is a deployment choice for isolated billing QA. The old dual-mode flag
