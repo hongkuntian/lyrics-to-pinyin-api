@@ -482,6 +482,17 @@ test('one TestFlight app transaction has one holder and one allowance, and a rev
   // A write that would land after its deadline does nothing.
   assert.equal(await member.recordTestFlight('reader-a','2000000007',{deadline:new Date(Date.now()-1000)}),false);
   assert.equal((await db.query("SELECT count(*) AS n FROM membership_testflight_access WHERE app_transaction_id='2000000007'")).rows[0].n,0);
+  // A write still waiting (for example on a locked row) when its time runs out is cancelled and
+  // grants nothing; the statement runs under the time left.
+  const statements=[];
+  const timed=new MembershipStore({query:(...a)=>db.query(...a),transaction:async fn=>fn({query:async sql=>{
+    statements.push(sql.trim().split(/\s+/).slice(0,3).join(' '));
+    if(/^SET LOCAL statement_timeout=\d+$/.test(sql.trim()))return {rows:[]};
+    throw Object.assign(new Error('canceling statement due to statement timeout'),{code:'57014'});
+  }})});
+  assert.equal(await timed.recordTestFlight('reader-a','2000000008',{deadline:new Date(Date.now()+60000)}),false);
+  assert.match(statements[0],/^SET LOCAL statement_timeout=\d+$/);
+  assert.equal((await db.query("SELECT count(*) AS n FROM membership_testflight_access WHERE app_transaction_id='2000000008'")).rows[0].n,0);
 });
 
 test('billing QA never grants Pro from a TestFlight install, even with an existing access row',async t=>{

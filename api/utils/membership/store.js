@@ -143,21 +143,32 @@ export class MembershipStore {
   // revoked. Billing QA (a Sandbox deployment) never grants Pro this way.
   // `presentedAt` is when the status read carrying the proof arrived: a slower,
   // older presentation never takes the grant from another account. The holder's
-  // own check-ins always extend it. `deadline` bounds the write itself: a write
-  // that would land after the status read answered does nothing.
+  // own check-ins always extend it. `deadline` (this instance's clock) bounds the
+  // write: past it nothing is written, and the statement may run only for the
+  // time left, so it can't land after the status read answered.
   async recordTestFlight(userID,appTransactionID,{presentedAt=this.now(),deadline=null}={}) {
     if(storeEnvironment()!=='Production')return false;
     if(typeof appTransactionID!=='string'||!/^[A-Za-z0-9-]{1,64}$/.test(appTransactionID))throw new LibraryError('invalid_transaction',403);
     await account(this.db,userID);
-    const row=await first(this.db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,verified_at,expires_at)
-      SELECT $1,$2,$4,$4::timestamptz+($3*interval '1 day') WHERE $5::timestamptz IS NULL OR clock_timestamp()<$5::timestamptz
-      ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,
-        verified_at=GREATEST(membership_testflight_access.verified_at,EXCLUDED.verified_at),
-        expires_at=GREATEST(membership_testflight_access.expires_at,EXCLUDED.expires_at)
-      WHERE NOT membership_testflight_access.revoked
-        AND (membership_testflight_access.user_id=EXCLUDED.user_id OR membership_testflight_access.verified_at<EXCLUDED.verified_at)
-      RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days,new Date(presentedAt),deadline&&new Date(deadline)]);
-    return row?.user_id===userID;
+    const remaining=deadline===null?null:Math.floor(+new Date(deadline)-Date.now());
+    if(remaining!==null&&remaining<=0)return false;
+    try {
+      return await this.db.transaction(async db=>{
+        if(remaining!==null)await db.query(`SET LOCAL statement_timeout=${Math.max(1,remaining)}`);
+        const row=await first(db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,verified_at,expires_at)
+          VALUES($1,$2,$4,$4::timestamptz+($3*interval '1 day'))
+          ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,
+            verified_at=GREATEST(membership_testflight_access.verified_at,EXCLUDED.verified_at),
+            expires_at=GREATEST(membership_testflight_access.expires_at,EXCLUDED.expires_at)
+          WHERE NOT membership_testflight_access.revoked
+            AND (membership_testflight_access.user_id=EXCLUDED.user_id OR membership_testflight_access.verified_at<EXCLUDED.verified_at)
+          RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days,new Date(presentedAt)]);
+        return row?.user_id===userID;
+      });
+    } catch(error) {
+      if(error?.code==='57014')return false;   // statement_timeout: the read already answered
+      throw error;
+    }
   }
   // Ownership follows original_transaction_id. A first record goes to this
   // account when the purchase's appAccountToken is this account's, absent
