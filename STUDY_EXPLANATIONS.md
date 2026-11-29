@@ -100,6 +100,6 @@ prepares one generation at a time (`user_busy`). The batch is charged once: the
 first admitted line reserves 3 units for two lines or 4 for three to five, later
 lines of the same batch for the same account reserve none, a line beyond the
 declared size is `409 study_batch_complete`, and a different size for the same
-batch or a size outside 2–5 is `400 invalid_request`. A failed line releases its
+batch, a size outside 2–5 or a translated-layer line is `400 invalid_request`. A failed line releases its
 units, so the next admitted line of the batch carries the charge. Saved, cached
 and joined lines cost nothing and never count toward the size.

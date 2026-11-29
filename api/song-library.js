@@ -223,7 +223,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
           ['action','documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion']).concat(['allowGeneration','readOnly','resumeOnly']);
         if(Object.keys(input).some(k=>!allowed.includes(k))||typeof input.documentID!=='string'||!/^[a-f0-9]{64}$/.test(input.documentID)||typeof input.sourceHash!=='string')throw new LibraryError('invalid_request',400);
         // Prepare nearby lines: one batch identity, charged once for its declared size (2-5).
-        if(input.nearby!==undefined&&!validBatch(input.nearby))throw new LibraryError('invalid_request',400);
+        if(input.nearby!==undefined&&(!validBatch(input.nearby)||input.studyText?.layer!=='original'))throw new LibraryError('invalid_request',400);
         const doc=await db.document(input.documentID);if(!doc)throw new LibraryError('document_not_found',404);
         await checkAccess(doc);
         if(doc.sourceHash!==input.sourceHash)throw new LibraryError('source_changed');

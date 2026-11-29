@@ -91,6 +91,15 @@ test('source-only Study generates no translation, and explanation languages have
  assert.equal(Number((await f.db.query('SELECT count(*) AS n FROM translation_jobs')).rows[0].n),0);
 });
 
+test('Prepare nearby lines prices original-lyric lines only; a translated line keeps its ordinary job',async t=>{
+ const f=await fixture(t,{sourceLanguage:'en'}),translation=await f.translate('zh-Hans');
+ const word=f.study('一起',{layer:'translation',revisionID:translation.id,target:'zh-Hans',lower:2,upper:4});
+ const line={...f.base,action:'explain_line',contractVersion:1,explanationLanguage:'en',studyText:word.studyText,
+  manifest:[{id:'w2-4',selection:word.selection}],allowGeneration:true};
+ const call=f.instance({lineFn:async(doc,translation,selections)=>({content:{items:selections.map(s=>({id:s.id,meaning:'Together',context:'In this line',grammar:'',uncertainty:'',sourceQuote:s.text}))},actualMicros:500,response:{id:'line'}})});
+ assert.equal((await call({...line,nearby:{batchID:'6f1c1e9a-4b7e-4c55-9d3e-0a6b8f2e1c12',size:2}})).code,400);
+ assert.equal((await call(line)).code,202);await f.drain();
+});
 test('English to Chinese translated-text Study binds exact text and invalidates stale revisions',async t=>{
  const f=await fixture(t,{sourceLanguage:'en'}),translation=await f.translate('zh-Hans');
  const request=f.study('一起',{layer:'translation',revisionID:translation.id,target:'zh-Hans',lower:2,upper:4});
