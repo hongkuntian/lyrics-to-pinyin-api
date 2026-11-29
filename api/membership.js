@@ -19,13 +19,15 @@ export function createMembershipHandler({store,verifier,authStore,libraryStore,l
       // A TestFlight install proves itself with each status read. A refused or
       // unverifiable proof never blocks the read; the account stays as it was.
       if(body.signedAppTransaction!==undefined) {
-        let timer;
+        // An attempt that misses its deadline never writes afterwards.
+        let timer,expired=false;const presentedAt=new Date();
         const proof=(async()=>{
           const appTransactionID=await purchaseVerifier().testFlightInstall(body.signedAppTransaction);
           if(!appTransactionID)return logger.warn?.({event:'testflight_access_refused',reason:'not_testflight'});
-          if(!await members.recordTestFlight(userID,appTransactionID))logger.warn?.({event:'testflight_access_refused',reason:'revoked'});
+          if(expired)return;
+          if(!await members.recordTestFlight(userID,appTransactionID,{presentedAt}))logger.warn?.({event:'testflight_access_refused',reason:'revoked_or_superseded'});
         })().catch(error=>logger.warn?.({event:'testflight_access_refused',reason:error?.code??'error'}));
-        await Promise.race([proof,new Promise(resolve=>{timer=setTimeout(()=>{logger.warn?.({event:'testflight_access_refused',reason:'timeout'});resolve();},proofDeadlineMs);})]);
+        await Promise.race([proof,new Promise(resolve=>{timer=setTimeout(()=>{expired=true;logger.warn?.({event:'testflight_access_refused',reason:'timeout'});resolve();},proofDeadlineMs);})]);
         clearTimeout(timer);
       }
       result=await members.snapshot(userID);

@@ -471,6 +471,12 @@ test('one TestFlight app transaction has one holder and one allowance, and a rev
   assert.equal(await member.recordTestFlight('reader-a','2000000003'),false);
   assert.equal((await member.snapshot('reader-a')).tier,'free');
   assert.equal((await db.query("SELECT user_id FROM membership_testflight_access WHERE app_transaction_id='2000000003'")).rows[0].user_id,'reader-b');
+  // A slower, older presentation never takes the grant back from a newer one.
+  const newer=new Date(),older=new Date(+newer-60000);
+  assert.equal(await member.recordTestFlight('reader-b','2000000006',{presentedAt:newer}),true);
+  assert.equal(await member.recordTestFlight('reader-a','2000000006',{presentedAt:older}),false);
+  assert.equal((await member.snapshot('reader-b')).access,'testflight');
+  assert.equal((await member.snapshot('reader-a')).tier,'free');
 });
 
 test('billing QA never grants Pro from a TestFlight install, even with an existing access row',async t=>{

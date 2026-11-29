@@ -38,6 +38,7 @@ test('a status read with a TestFlight app transaction grants Pro only when Apple
      if(signed==='offline')throw new LibraryError('purchase_verification_unavailable',503);
      if(signed==='forged')throw new LibraryError('invalid_transaction',403);
      if(signed==='stalled')return new Promise(()=>{});
+     if(signed==='late')return new Promise(resolve=>setTimeout(()=>resolve('2000000011'),150));
      return signed==='testflight'?'2000000010':null;
    }},proofDeadlineMs:50});
  async function call(body) {
@@ -51,6 +52,11 @@ test('a status read with a TestFlight app transaction grants Pro only when Apple
  const started=Date.now(),stalled=await call({action:'status',signedAppTransaction:'stalled'});
  assert.equal(stalled.statusCode,200);assert.equal(stalled.body.tier,'free');assert.ok(Date.now()-started<1000);
  assert.deepEqual(warnings.map(w=>w.reason),['purchase_verification_unavailable','invalid_transaction','not_testflight','timeout']);
+ // A verification that finishes after its deadline never writes.
+ assert.equal((await call({action:'status',signedAppTransaction:'late'})).body.tier,'free');
+ await new Promise(resolve=>setTimeout(resolve,300));
+ assert.equal((await f.db.query("SELECT count(*) AS n FROM membership_testflight_access WHERE app_transaction_id='2000000011'")).rows[0].n,0);
+ warnings.length=0;
  assert.ok(warnings.every(w=>!JSON.stringify(w).includes('forged')));
  const granted=(await call({action:'status',signedAppTransaction:'testflight'})).body;
  assert.equal(granted.tier,'pro');assert.equal(granted.access,'testflight');

@@ -141,13 +141,17 @@ export class MembershipStore {
   // The caller has verified Apple's signed Sandbox app transaction for this app.
   // The account presenting it becomes its only holder; a revoked one stays
   // revoked. Billing QA (a Sandbox deployment) never grants Pro this way.
-  async recordTestFlight(userID,appTransactionID) {
+  // `presentedAt` is when the status read carrying the proof arrived: a slower,
+  // older presentation never takes the grant back from a newer one.
+  async recordTestFlight(userID,appTransactionID,{presentedAt=this.now()}={}) {
     if(storeEnvironment()!=='Production')return false;
     if(typeof appTransactionID!=='string'||!/^[A-Za-z0-9-]{1,64}$/.test(appTransactionID))throw new LibraryError('invalid_transaction',403);
     await account(this.db,userID);
-    const row=await first(this.db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,expires_at) VALUES($1,$2,now()+($3*interval '1 day'))
-      ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,verified_at=now(),expires_at=EXCLUDED.expires_at
-      WHERE NOT membership_testflight_access.revoked RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days]);
+    const row=await first(this.db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,verified_at,expires_at)
+      VALUES($1,$2,$4,$4::timestamptz+($3*interval '1 day'))
+      ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,verified_at=EXCLUDED.verified_at,expires_at=EXCLUDED.expires_at
+      WHERE NOT membership_testflight_access.revoked AND membership_testflight_access.verified_at<EXCLUDED.verified_at
+      RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days,new Date(presentedAt)]);
     return row?.user_id===userID;
   }
   // Ownership follows original_transaction_id. A first record goes to this
