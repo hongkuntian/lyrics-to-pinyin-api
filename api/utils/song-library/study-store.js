@@ -22,7 +22,9 @@ export async function existingExplanation(database,key) {
     return first(db,'SELECT * FROM study_explanations WHERE cache_key=$1',[key]);
   });
 }
-export async function reserveExplanation(database,{key,doc,translation,selection,recipe,userID,amount,explanationLanguage='en',generationRequest=null,allowGeneration=false}) {
+// use is explanation (one selection) or line (a study-line job); batch prices a
+// line as part of one Prepare nearby lines quote.
+export async function reserveExplanation(database,{key,doc,translation,selection,recipe,userID,amount,explanationLanguage='en',generationRequest=null,allowGeneration=false,use='explanation',batch=null}) {
   return database.transaction(async db=>{
     const settings=await first(db,'SELECT * FROM library_settings WHERE id=1 FOR UPDATE');
     const stored=await first(db,'SELECT * FROM lyric_documents WHERE id=$1',[doc.id]),selected=Boolean(stored?.selected_source);
@@ -59,7 +61,7 @@ export async function reserveExplanation(database,{key,doc,translation,selection
       checkBudget(settings,await budget(db),amount);
     }
     const id=randomUUID();
-    await reserveMemberUsage(db,userID,id,'study');
+    await reserveMemberUsage(db,userID,id,use,{batch});
     const row=await first(db,`INSERT INTO study_explanations(id,cache_key,document_id,revision_id,source_id,lower_offset,upper_offset,recipe,user_id,state,contract_version,explanation_language,study_text,selection_text_hash,generation_request)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'queued',$10,$11,$12,$13,$14) RETURNING *`,[id,key,doc.id,translation?.id??null,selection.sourceID,selection.lower,selection.upper,recipe,userID,selection.studyText?2:1,explanationLanguage,selection.studyText?JSON.stringify(selection.studyText):null,selection.textHash??null,generationRequest?JSON.stringify(generationRequest):null]);
     await db.query(`INSERT INTO library_spend_operations(id,operation_key,kind,explanation_id,state,reserved_micros,accounted_micros)

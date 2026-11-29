@@ -18,6 +18,7 @@ import {translationDelivery} from './utils/song-library/translation-delivery.js'
 import {lineSelections,lineKey,lineBody,generateLine,publicLine,LINE_RECIPE} from './utils/song-library/study-line.js';
 import {executeTranslationJob} from './utils/song-library/translation-worker.js';
 import {admitLibraryTranslation} from './utils/membership/store.js';
+import {validBatch} from './utils/membership/policy.js';
 import {publicDocument,publicTranslation} from './utils/song-library/public-content.js';
 import {starterSongs,starterEvent,recordStarterEvent} from './utils/song-library/starter-songs.js';
 
@@ -33,7 +34,7 @@ import {shouldRetainLyricDocument} from './utils/song-library/lyric-retention.js
 import {lyricResponseLifetimeMs} from './utils/lyric-selection.js';
 
 export const config={maxDuration:300,supportsResponseStreaming:true};
-const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
+const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
   starters:['languages'],starter_event:['shown','picked'],...preparedActions};
 export function lyricLoader(handler=createMusicRomanizeService()) {
   return async (recording,{refresh=false,delivery}={})=> {
@@ -221,6 +222,8 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         const allowed=(batch?['action',...actions.explain_line]:v2?['action','documentID','sourceHash','contractVersion','studyText','selection','explanationLanguage','contextTranslation']:
           ['action','documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion']).concat(['allowGeneration','readOnly','resumeOnly']);
         if(Object.keys(input).some(k=>!allowed.includes(k))||typeof input.documentID!=='string'||!/^[a-f0-9]{64}$/.test(input.documentID)||typeof input.sourceHash!=='string')throw new LibraryError('invalid_request',400);
+        // Prepare nearby lines: one batch identity, charged once for its declared size (2-5).
+        if(input.nearby!==undefined&&!validBatch(input.nearby))throw new LibraryError('invalid_request',400);
         const doc=await db.document(input.documentID);if(!doc)throw new LibraryError('document_not_found',404);
         await checkAccess(doc);
         if(doc.sourceHash!==input.sourceHash)throw new LibraryError('source_changed');
@@ -259,7 +262,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
           if(!apiKey)throw new LibraryError('generation_not_configured',503);
           const body=batch?lineBody(doc,saved,selections,{language}):explanationBody(doc,saved,selection,language);
           row=(await reserveExplanation(db.db,{key,doc,translation:saved,selection,recipe,userID:user.id,explanationLanguage:language,
-            generationRequest:body,amount:reservationMicros(body),allowGeneration:!!input.allowGeneration})).row;
+            generationRequest:body,amount:reservationMicros(body),allowGeneration:!!input.allowGeneration,use:batch?'line':'explanation',batch:input.nearby??null})).row;
         }
         if(row.state==='ready')return send(200,{state:'ready',...serialize(row)});
         if(['failed','unknown'].includes(row.state))throw new LibraryError(row.error_code??'review_required');

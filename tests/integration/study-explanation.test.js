@@ -67,15 +67,15 @@ test('interrupted Study stops waiting, restores membership allowance and never r
   await new Promise(resolve=>setImmediate(resolve));
  }
  await f.db.query("UPDATE library_spend_operations SET submitted_at=now()-interval '7 minutes' WHERE kind='study_explanation'");
- assert.equal((await membership.snapshot('reader-a')).allowances.study.remaining,79);
+ assert.equal((await membership.snapshot('reader-a')).allowance.remaining,199);
  const result=await f.call({...f.request,readOnly:true});
  assert.equal(result.body.state,'unknown');assert.equal(result.body.code,'worker_interrupted');
- assert.equal((await membership.snapshot('reader-a')).allowances.study.remaining,80);
+ assert.equal((await membership.snapshot('reader-a')).allowance.remaining,200);
  assert.equal((await f.call({...f.request,resumeOnly:true})).body.state,'unknown');
  assert.ok(Number((await f.store.budget()).held)>0);
  release();await Promise.all(f.pending);
  assert.equal((await f.call({...f.request,readOnly:true})).body.state,'unknown');
- assert.equal((await membership.snapshot('reader-a')).allowances.study.remaining,80);
+ assert.equal((await membership.snapshot('reader-a')).allowance.remaining,200);
  const spend=(await f.db.query("SELECT state,accounted_micros FROM library_spend_operations WHERE kind='study_explanation'")).rows[0];
  assert.equal(spend.state,'settled');assert.equal(Number(spend.accounted_micros),2000);
 });

@@ -79,7 +79,8 @@ selected part's contribution in its actual construction; they must not force an
 independent dictionary gloss onto a fragment. Context explanations stay local
 and concise. The existing singleton and song-translation recipes are unchanged.
 
-One batch reserves one existing Study allowance and one provider operation. It
+One line job reserves one provider operation and 2 units of Pro's shared monthly
+allowance (a phrase or whole-line `explain` uses 1; see docs/memberships.md). It
 uses the existing queued/running/ready/failed/unknown lifecycle; the first
 selection is only the row's storage anchor. A batch-specific key and frozen
 request contain the complete ordered manifest, so the tapped word cannot create
@@ -88,3 +89,17 @@ an existing queued row, never create one. Unknown or failed work never silently
 regenerates or falls back to paid singleton calls. All existing account,
 private-source, language-direction, current-context and spending checks apply.
 Non-English explanation requests retain their v2 singleton contract.
+
+### Prepare nearby lines
+
+The app's explicit "Prepare nearby lines" action sends each genuinely missing
+line as an ordinary `explain_line` request (same manifest, key and cache as a
+tapped word) with one shared `nearby:{batchID,size}`: a UUID and the number of
+missing lines quoted, 2–5. Lines run one after another because an account
+prepares one generation at a time (`user_busy`). The batch is charged once: the
+first admitted line reserves 3 units for two lines or 4 for three to five, later
+lines of the same batch for the same account reserve none, a line beyond the
+declared size is `409 study_batch_complete`, and a different size for the same
+batch or a size outside 2–5 is `400 invalid_request`. A failed line releases its
+units, so the next admitted line of the batch carries the charge. Saved, cached
+and joined lines cost nothing and never count toward the size.

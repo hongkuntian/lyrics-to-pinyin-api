@@ -52,15 +52,46 @@ test('progressive translation final is persisted before complete and cached repl
  assert.equal(r.frames[2].translation.id,(await f.store.translation(f.doc.id,'en')).id);
  assert.equal((await f.call(request)).body.state,'ready');assert.equal(f.translations(),1);
 });
-test('one line batch consumes one existing member Study allowance, never one per word',async t=>{
+test('one line batch costs one line job, never one per word',async t=>{
  const f=await fixture(t);
  await f.db.query("UPDATE library_users SET access_kind='apple' WHERE id='reader-a'");
  const {MembershipStore}=await import('../../api/utils/membership/store.js');const membership=new MembershipStore(f.store.db);await (await import('../helpers/membership.js')).activateMembership(f.store.db,'reader-a');
- assert.equal((await membership.snapshot('reader-a')).allowances.study.remaining,80);
+ assert.equal((await membership.snapshot('reader-a')).allowance.remaining,200);
  assert.equal((await f.call(f.request)).body.code,'generation_required');
  await f.call({...f.request,allowGeneration:true});await Promise.all(f.pending);
- assert.equal((await membership.snapshot('reader-a')).allowances.study.remaining,79);
- await f.call({...f.request,readOnly:true});assert.equal((await membership.snapshot('reader-a')).allowances.study.remaining,79);assert.equal(f.calls(),1);
+ assert.equal((await membership.snapshot('reader-a')).allowance.remaining,198);
+ await f.call({...f.request,readOnly:true});assert.equal((await membership.snapshot('reader-a')).allowance.remaining,198);assert.equal(f.calls(),1);
+});
+test('Prepare nearby lines charges one batch quote across its lines, and saved lines stay free',async t=>{
+ let fail=true;
+ const f=await fixture(t,{lineFn:async(doc,translation,selections)=>{if(fail){fail=false;throw Object.assign(Error('provider'),{code:'provider_error',actualMicros:0});}
+  return {content:{items:selections.map(s=>({id:s.id,meaning:'Selected meaning',context:'The exact occurrence.',grammar:'',uncertainty:'',sourceQuote:s.text}))},actualMicros:1000,response:{id:'batch'}};}});
+ await f.db.query("UPDATE library_users SET access_kind='guest' WHERE id='reader-a'");
+ const {MembershipStore}=await import('../../api/utils/membership/store.js');const membership=new MembershipStore(f.store.db);await (await import('../helpers/membership.js')).activateMembership(f.store.db,'reader-a');
+ const used=async()=>(await membership.snapshot('reader-a')).allowance.used;
+ // Three distinct line identities stand in for three nearby lines.
+ const [w0,w1]=f.request.manifest,lines=[[w0],[w1],[w0,w1]].map(manifest=>({...f.request,manifest}));
+ const gen=(line,extra={})=>f.call({...line,allowGeneration:true,...extra});
+ const nearby={batchID:'6f1c1e9a-4b7e-4c55-9d3e-0a6b8f2e1c11',size:3};
+ for(const size of [1,6])assert.equal((await gen(lines[0],{nearby:{...nearby,size}})).code,400);
+ assert.equal((await gen(lines[0],{nearby:{...nearby,extra:1}})).code,400);
+ assert.equal(await used(),0);
+ // The first line fails: its units are released and the next admitted line carries the charge.
+ await gen(lines[0],{nearby});await Promise.all(f.pending);
+ assert.equal((await f.call({...lines[0],readOnly:true})).code,409);assert.equal(await used(),0);
+ await gen(lines[1],{nearby});await Promise.all(f.pending);assert.equal(await used(),4);
+ await gen(lines[2],{nearby});await Promise.all(f.pending);assert.equal(await used(),4);
+ assert.equal((await f.call({...lines[2],readOnly:true})).body.state,'ready');
+ // Saved lines answer from cache without counting toward the batch or the allowance.
+ assert.equal((await gen(lines[1],{nearby})).body.state,'ready');assert.equal(await used(),4);
+ // The failed line was released, so the batch still has room for it; nothing beyond its size.
+ const fourth={...f.request,manifest:[{id:'w0-3',selection:{offsetUnit:'grapheme',ranges:[{lower:0,upper:3}],textHash:digest('把今天')}}],allowGeneration:true};
+ assert.equal((await f.call({...fourth,nearby})).code,202);await Promise.all(f.pending);assert.equal(await used(),4);
+ const fifth={...f.request,manifest:[{id:'w0-2',selection:{offsetUnit:'grapheme',ranges:[{lower:0,upper:2}],textHash:digest('把今')}}],allowGeneration:true};
+ const refused=await f.call({...fifth,nearby});assert.equal(refused.code,409);assert.equal(refused.body.code,'study_batch_complete');
+ // A word explanation uses 1 unit, a line job 2.
+ await f.call({...fifth});await Promise.all(f.pending);assert.equal(await used(),6);
+ assert.equal((await f.call({action:'explain',contractVersion:2,explanationLanguage:'en',documentID:f.doc.id,sourceHash:f.doc.sourceHash,studyText:f.request.studyText,selection:w0.selection,allowGeneration:true,nearby})).code,400);
 });
 test('line help in another explanation language is admitted by direction and cached apart from English',async t=>{
  const languages=[];

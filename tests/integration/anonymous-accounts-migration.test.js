@@ -88,8 +88,8 @@ async function seed(db){
 const rows=(image,table)=>image['public.'+table];
 const without=(row,fields)=>Object.fromEntries(Object.entries(row).filter(([k])=>!fields.includes(k)));
 
-test('039 is registered once, after 038 and followed by 040 through 042',async()=>{
- assert.deepEqual(registeredNames.slice(registeredNames.indexOf(anonymous)-1),['038-retire-spotify-observer.sql',anonymous,'040-starter-song-totals.sql','041-prepared-editions.sql','042-testflight-access.sql']);
+test('039 is registered once, after 038 and followed by 040 through 043',async()=>{
+ assert.deepEqual(registeredNames.slice(registeredNames.indexOf(anonymous)-1),['038-retire-spotify-observer.sql',anonymous,'040-starter-song-totals.sql','041-prepared-editions.sql','042-testflight-access.sql','043-shared-allowance.sql']);
  assert.equal(registeredNames.filter(name=>name.startsWith('039-')).length,1);
  const text=await sql(anonymous);
  // The runner strips only a leading BEGIN and trailing COMMIT.

@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {LibraryError} from '../song-library/store.js';
-import {first,monthlyPeriod,PRODUCTS,FREE,PRO,PREVIEW,TESTFLIGHT,storeEnvironment} from './policy.js';
+import {first,monthlyPeriod,PRODUCTS,FREE,ALLOWANCE,USES,LEGACY_UNITS,batchUnits,validBatch,PREVIEW,TESTFLIGHT,storeEnvironment} from './policy.js';
 import {DeviceCheckError,defaultDeviceCheck,rejectedDeviceToken,validDeviceToken} from './device-check.js';
 
 async function account(db,userID,{lock=false,includeDisabled=false}={}) {
@@ -20,12 +20,14 @@ async function entitlement(db,userID,now) {
   // Keyed by the Apple app transaction, so the allowance follows it across accounts like a purchase.
   return beta&&{tier:'pro',original_transaction_id:`testflight:${beta.app_transaction_id}`,period_start:beta.anchor_at,expires_at:beta.expires_at,testflight:true};
 }
-function grantDescription(sub,kind,now) {
+// One shared pool per paid monthly period. Translation and Study rows keep
+// their own grant kinds but share the period key, so the pool sums both.
+function poolTerms(sub,now) {
   if(!sub)return null;
   // TestFlight access rolls forward with each check-in, so its allowance
   // resets on the monthly anniversary rather than at the access deadline.
   const period=monthlyPeriod(sub.period_start,now),end=sub.testflight?period.end:new Date(Math.min(+period.end,+new Date(sub.expires_at)));
-  return {key:`pro:${sub.original_transaction_id}:${period.start.toISOString()}`,limit:PRO[kind],expires:end};
+  return {key:`pro:${sub.original_transaction_id}:${period.start.toISOString()}`,limit:ALLOWANCE.units,expires:end};
 }
 const LIBRARY_GRANT='library-free-v1';
 // One durable, idempotent ledger row per account and song document.
@@ -47,15 +49,31 @@ async function libraryWindow(db,user,now) {
 }
 // A paid period's allowance belongs to the subscription, not the account:
 // usage counts every account that held it, so Restore never refills it.
-async function usage(db,kind,periodKey) {
-  return Number((await first(db,`SELECT count(*) AS n FROM membership_usage u JOIN membership_grants g ON g.id=u.grant_id
-    WHERE g.kind=$1 AND g.period_key=$2 AND u.state IN ('reserved','consumed')`,[kind,periodKey])).n);
+async function poolUsed(db,periodKey) {
+  return Number((await first(db,`SELECT coalesce(sum(coalesce(u.units,CASE u.kind WHEN 'translation' THEN $2::integer ELSE $3::integer END)),0) AS n
+    FROM membership_usage u JOIN membership_grants g ON g.id=u.grant_id
+    WHERE g.period_key=$1 AND u.state IN ('reserved','consumed')`,[periodKey,LEGACY_UNITS.translation,LEGACY_UNITS.study])).n);
+}
+// A "Prepare nearby lines" batch is quoted once. Its first admitted line
+// reserves the batch's units and later lines reserve none; a released line
+// gives its units back, so the next admitted line carries the charge.
+async function batchCharge(db,userID,operationID,batch) {
+  if(!validBatch(batch))throw new LibraryError('invalid_request',400);
+  const rows=(await db.query(`SELECT operation_id,units,batch_size,state FROM membership_usage
+    WHERE user_id=$1 AND batch_id=$2 AND operation_id<>$3`,[userID,batch.batchID.toLowerCase(),operationID])).rows;
+  if(rows.some(row=>row.batch_size!==batch.size))throw new LibraryError('invalid_request',400);
+  const admitted=rows.filter(row=>row.state!=='released');
+  if(admitted.length>=batch.size)throw new LibraryError('study_batch_complete',409);
+  return admitted.some(row=>row.units>0)?0:batchUnits(batch.size);
 }
 
 // Call inside the existing generation-admission transaction. The caller keeps
 // provider budget admission, immutable job identity and cache/coalescing checks.
-export async function reserveMemberUsage(db,userID,operationID,kind) {
-  if(!Object.hasOwn(PRO,kind))throw new LibraryError('invalid_usage',500);
+// use is translation, explanation (one selection) or line (one study-line job);
+// batch {batchID,size} prices a line as part of one Prepare nearby lines quote.
+export async function reserveMemberUsage(db,userID,operationID,use,{batch=null}={}) {
+  if(!Object.hasOwn(USES,use)||(batch&&use!=='line'))throw new LibraryError('invalid_usage',500);
+  const kind=USES[use];
   const user=await account(db,userID,{lock:true});
   if(user.access_kind==='beta'||user.unlimited_generation)return;
   const previous=await first(db,'SELECT * FROM membership_usage WHERE operation_id=$1',[operationID]);
@@ -64,15 +82,17 @@ export async function reserveMemberUsage(db,userID,operationID,kind) {
     if(previous.state!=='released')return;
   }
   const now=(await first(db,'SELECT now() AS now')).now,sub=await entitlement(db,userID,now);
-  const terms=grantDescription(sub,kind,now);
+  const terms=poolTerms(sub,now);
   if(!terms)throw new LibraryError('membership_required',403);
   await db.query(`INSERT INTO membership_grants(id,user_id,kind,period_key,allowance,expires_at)
     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id,kind,period_key) DO NOTHING`,[randomUUID(),userID,kind,terms.key,terms.limit,terms.expires]);
   const grant=await first(db,'SELECT * FROM membership_grants WHERE user_id=$1 AND kind=$2 AND period_key=$3 FOR UPDATE',[userID,kind,terms.key]);
   if(!grant)throw new LibraryError('membership_required',403);
-  if(await usage(db,kind,terms.key)>=grant.allowance)throw new LibraryError('membership_allowance_exhausted',429);
-  await db.query(`INSERT INTO membership_usage(operation_id,user_id,grant_id,kind,state) VALUES($1,$2,$3,$4,'reserved')
-    ON CONFLICT(operation_id) DO UPDATE SET grant_id=$3,state='reserved' WHERE membership_usage.state='released'`,[operationID,userID,grant.id,kind]);
+  const units=batch?await batchCharge(db,userID,operationID,batch):ALLOWANCE.costs[use];
+  if(units>0&&await poolUsed(db,terms.key)+units>terms.limit)throw new LibraryError('membership_allowance_exhausted',429);
+  await db.query(`INSERT INTO membership_usage(operation_id,user_id,grant_id,kind,state,units,batch_id,batch_size) VALUES($1,$2,$3,$4,'reserved',$5,$6,$7)
+    ON CONFLICT(operation_id) DO UPDATE SET grant_id=$3,state='reserved',units=$5,batch_id=$6,batch_size=$7 WHERE membership_usage.state='released'`,
+    [operationID,userID,grant.id,kind,units,batch?batch.batchID.toLowerCase():null,batch?.size??null]);
 }
 export async function settleMemberUsage(db,operationID,success) {
   await db.query("UPDATE membership_usage SET state=$2 WHERE operation_id=$1 AND state='reserved'",[operationID,success?'consumed':'released']);
@@ -118,13 +138,13 @@ export class MembershipStore {
     const user=await account(this.db,userID),now=this.now();
     const settings=await first(this.db,'SELECT * FROM membership_settings WHERE id=1');
     if(!settings)throw new LibraryError('membership_unavailable',503);
-    const sub=await entitlement(this.db,userID,now),allowances={};
-    for(const kind of Object.keys(PRO)) {
-      const terms=grantDescription(sub,kind,now);
-      const grant=terms&&await first(this.db,'SELECT * FROM membership_grants WHERE user_id=$1 AND kind=$2 AND period_key=$3',[userID,kind,terms.key]);
-      const used=terms?await usage(this.db,kind,terms.key):0,limit=grant?.allowance??terms?.limit??0;
-      allowances[kind]={limit,used,remaining:Math.max(0,limit-used),resetsAt:terms?.expires.toISOString()??null};
-    }
+    const sub=await entitlement(this.db,userID,now),terms=poolTerms(sub,now);
+    const limit=terms?.limit??0,used=terms?Math.min(limit,await poolUsed(this.db,terms.key)):0,remaining=limit-used,resetsAt=terms?.expires.toISOString()??null;
+    const allowance={limit,used,remaining,resetsAt,costs:{...ALLOWANCE.costs}};
+    // Builds before the shared pool read these two; both are views of the pool.
+    const translationLimit=limit/ALLOWANCE.costs.translation,translationRemaining=Math.floor(remaining/ALLOWANCE.costs.translation);
+    const allowances={translation:{limit:translationLimit,used:translationLimit-translationRemaining,remaining:translationRemaining,resetsAt},
+      study:{limit,used,remaining,resetsAt}};
     const beta=user.access_kind==='beta',unlimited=user.unlimited_generation===true;
     const unlimitedReading=beta||unlimited||!!sub;
     const libraryTranslations=unlimitedReading?{unlimited:true,limit:null,used:0,remaining:null,nextAvailableAt:null}:await libraryWindow(this.db,user,now);
@@ -133,7 +153,7 @@ export class MembershipStore {
     const liveLyricsIncluded=settings.live_enabled===true&&(beta||unlimited||!!sub||settings.relay_access==='everyone');
     return {account:{id:userID,kind:user.access_kind,appAccountToken:user.app_account_token},
       tier:sub?.tier??'free',expiresAt:sub?new Date(sub.expires_at).toISOString():null,access:sub?(sub.testflight?'testflight':'subscription'):null,isBeta:beta,
-      generationUnlimited:unlimited,allowances,libraryTranslations,liveLyricsIncluded,
+      generationUnlimited:unlimited,allowance,allowances,libraryTranslations,liveLyricsIncluded,
       preview:{available:!beta&&!preview&&settings.live_enabled===true&&!liveLyricsIncluded,expiresAt:preview?new Date(preview.expires_at).toISOString():null},
       capabilities:{purchases:settings.purchases_enabled,liveLyrics:settings.live_enabled,widgets:settings.widgets_enabled,carPlay:settings.carplay_enabled},
       products:Object.entries(PRODUCTS).map(([id,value])=>({id,...value}))};

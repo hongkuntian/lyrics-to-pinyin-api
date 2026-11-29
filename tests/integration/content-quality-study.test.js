@@ -39,7 +39,7 @@ test('English v2 admission validates real generator evidence, persists the uncha
  assert.equal(Object.hasOwn(ready.explanation,'evidence'),false);
  assert.equal((await f.call({...f.request,resumeOnly:true})).body.explanation.id,ready.explanation.id);
  assert.equal(f.calls(),1);assert.equal(Number((await f.store.budget()).held),0);
- assert.equal((await f.membership.snapshot('reader-a')).allowances.study.remaining,79);
+ assert.equal((await f.membership.snapshot('reader-a')).allowance.remaining,199);
  assert.equal(Number((await f.db.query('SELECT count(*) AS n FROM translation_jobs')).rows[0].n),0);
 });
 
@@ -47,7 +47,7 @@ test('unusable generated evidence settles provider spend, refunds Study allowanc
  const f=await fixture(t,{invalidEvidence:true});assert.equal((await f.call({...f.request,allowGeneration:true})).code,202);await f.drain();
  const failed=(await f.call({...f.request,readOnly:true})).body;
  assert.equal(failed.state,'failed');assert.equal(failed.code,'invalid_explanation_evidence');
- assert.equal((await f.membership.snapshot('reader-a')).allowances.study.remaining,80);
+ assert.equal((await f.membership.snapshot('reader-a')).allowance.remaining,200);
  const budget=await f.store.budget();assert.ok(Number(budget.daily)>0);assert.equal(Number(budget.held),0);
  assert.equal((await f.call({...f.request,resumeOnly:true})).body.state,'failed');assert.equal(f.calls(),1);
  assert.equal((await f.db.query('SELECT content FROM study_explanations')).rows[0].content,null);

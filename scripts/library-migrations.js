@@ -26,6 +26,8 @@ migrationNames.push('040-starter-song-totals.sql');
 migrationNames.push('041-prepared-editions.sql');
 // TestFlight installs receive Pro on the production deployment without a purchase.
 migrationNames.push('042-testflight-access.sql');
+// Pro's shared monthly allowance: units per usage row and Prepare nearby lines batches.
+migrationNames.push('043-shared-allowance.sql');
 export async function migrateLibrary(database,{expectedPending}={}) {
   return database.transaction(async db=> {
     await db.query("SET LOCAL lock_timeout='5s'");

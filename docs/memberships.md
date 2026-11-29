@@ -1,6 +1,6 @@
 # Public accounts and memberships
 
-Migration `025-memberships.sql` adds account, purchase, allowance, preview, and relay ledgers. Existing users remain `beta`; public enrollment and paid features start disabled. All spending continues to pass the existing provider admission and global budget checks.
+Migration `025-memberships.sql` adds account, purchase, allowance, preview, and relay ledgers; `043-shared-allowance.sql` adds units and batch identity to usage rows. Existing users remain `beta`; public enrollment and paid features start disabled. All spending continues to pass the existing provider admission and global budget checks.
 
 ## Accounts and credentials
 
@@ -116,9 +116,21 @@ Account settings: `LYRICA_APP_ID_PREFIX`, `LYRICA_APP_BUNDLE_IDS` (App Attest), 
 
 ## Usage policy
 
-Lyrics and pronunciation are free and unlimited. New generation requires membership (`membership_required`), which grants 20 translations and 80 explanations per monthly anniversary, including annual subscriptions. There is no starter.
+Lyrics and pronunciation are free and unlimited. New generation requires membership (`membership_required`). Pro has one shared allowance of **200 units per monthly anniversary period** (`ALLOWANCE` in `api/utils/membership/policy.js`), including annual subscriptions and TestFlight access. There is no starter. A new result costs:
 
-Free (guest) accounts can read **3 existing shared-library translations per rolling 7 days** (`FREE.libraryTranslationsPerWeek` in `api/utils/membership/policy.js`; change it there, no app update needed). Members, beta and unlimited accounts read every library translation. For a free account, `translate`/`current`/`status` return `{state:'locked',target,documentID,sourceHash}` without content until the song is opened. The app opens it only after an explicit tap by sending `current` with `unlock:true`, which records one idempotent `membership_usage` row per account and document (grant `library-free-v1`). A song stays readable after it is opened; past the limit, unlock returns `403 library_translation_limit`. Draft lines are streamed only to accounts that can read the song. The status snapshot reports `libraryTranslations {unlimited,limit,used,remaining,nextAvailableAt}`. Unused allowance does not roll over. Cached/coalesced generation is free, retries share an operation ID, and failed operations release their allowance reservation. Existing readable content remains available on downgrade or expiry.
+| Use | Units |
+| --- | --- |
+| Whole-song translation (including automatic translation and an operator retry) | 4 |
+| Word, phrase or whole-line explanation (`explain`) | 1 |
+| Study line job (`explain_line`, recipe `study-line-1`, one or more words of a line) | 2 |
+| Prepare nearby lines, 2 missing lines | 3 for the batch |
+| Prepare nearby lines, 3-5 missing lines | 4 for the batch |
+
+Saved, cached, coalesced and joined results cost 0, and a failed or interrupted operation releases its units. A balance below the cost refuses the work with `429 membership_allowance_exhausted`; work is never split. A Prepare nearby lines batch sends each missing line as an ordinary line job carrying `nearby:{batchID,size}`: the first admitted line reserves the batch's units and later lines none (see STUDY_EXPLANATIONS.md). Each `membership_usage` row records its `units`; rows written before migration 043 have none and count with legacy weights (translation 4, Study 1). Translation and Study rows keep their grant kinds and share the period key, which is how the pool sums them.
+
+The snapshot's `allowance {limit,used,remaining,resetsAt,costs}` reports the pool in units; the app shows percentages (1 unit = 0.5%). `allowances.translation` (limit 50, remaining `floor(remaining/4)`) and `allowances.study` (limit 200, remaining units) are views of the pool for builds before it. Free accounts report a limit of 0.
+
+Free (guest) accounts can read **3 existing shared-library translations per rolling 7 days** (`FREE.libraryTranslationsPerWeek` in `api/utils/membership/policy.js`; change it there, no app update needed). Members, beta and unlimited accounts read every library translation. For a free account, `translate`/`current`/`status` return `{state:'locked',target,documentID,sourceHash}` without content until the song is opened. The app opens it only after an explicit tap by sending `current` with `unlock:true`, which records one idempotent `membership_usage` row per account and document (grant `library-free-v1`). A song stays readable after it is opened; past the limit, unlock returns `403 library_translation_limit`. Draft lines are streamed only to accounts that can read the song. The status snapshot reports `libraryTranslations {unlimited,limit,used,remaining,nextAvailableAt}`. Unused allowance does not roll over. Retries share an operation ID. Library unlocks are a separate weekly free allowance and never use Pro units. Existing readable content remains available on downgrade or expiry.
 
 Public reads never authorize new provider work. Translation `allowGeneration=true` and Study `allowGeneration:true` mark explicit generation; Study `readOnly:true` returns saved content or `missing`. Opening or revisiting a reader and changing accounts must not silently spend allowance. Concurrent admission locks the account and existing budget rows before reserving.
 

@@ -6,7 +6,17 @@ export const PRODUCTS=Object.freeze({
 // One membership tier. Free accounts can read a few existing shared-library
 // translations each rolling week; a song stays readable once opened.
 export const FREE=Object.freeze({libraryTranslationsPerWeek:3,windowDays:7});
-export const PRO=Object.freeze({translation:20,study:80});
+// Pro is one shared monthly allowance of units. The app shows it as a
+// percentage (1 unit = 0.5%). Saved, cached, coalesced and joined results are free.
+// nearbyTwo/nearbyFive price one "Prepare nearby lines" batch of 2 or 3-5 missing lines.
+export const ALLOWANCE=Object.freeze({units:200,costs:Object.freeze({translation:4,explanation:1,line:2,nearbyTwo:3,nearbyFive:4})});
+// Each use is recorded under its ledger kind. Rows from before the shared pool
+// carry no units and count with these weights.
+export const USES=Object.freeze({translation:'translation',explanation:'study',line:'study'});
+export const LEGACY_UNITS=Object.freeze({translation:4,study:1});
+export const batchUnits=size=>size===2?ALLOWANCE.costs.nearbyTwo:ALLOWANCE.costs.nearbyFive;
+export const validBatch=batch=>batch!=null&&typeof batch==='object'&&!Array.isArray(batch)&&Object.keys(batch).sort().join()==='batchID,size'&&
+  typeof batch.batchID==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batch.batchID)&&Number.isInteger(batch.size)&&batch.size>=2&&batch.size<=5;
 export const PREVIEW=Object.freeze({seconds:600,requests:200});
 // A verified TestFlight install keeps Pro for this long after its latest check-in.
 export const TESTFLIGHT=Object.freeze({days:7});

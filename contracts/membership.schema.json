@@ -2,7 +2,7 @@
   "$schema":"https://json-schema.org/draft/2020-12/schema",
   "title":"Lyrica membership snapshot v1",
   "type":"object",
-  "required":["version","account","tier","expiresAt","access","isBeta","generationUnlimited","allowances","libraryTranslations","liveLyricsIncluded","preview","capabilities","products"],
+  "required":["version","account","tier","expiresAt","access","isBeta","generationUnlimited","allowance","allowances","libraryTranslations","liveLyricsIncluded","preview","capabilities","products"],
   "properties":{
     "version":{"const":1},
     "account":{"type":"object","required":["id","kind","appAccountToken"],"properties":{"id":{"type":"string"},"kind":{"enum":["guest","beta"]},"appAccountToken":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}}},
@@ -10,7 +10,11 @@
     "expiresAt":{"anyOf":[{"type":"string"},{"type":"null"}]},
     "access":{"enum":["subscription","testflight",null]},
     "isBeta":{"type":"boolean"},"generationUnlimited":{"type":"boolean"},
-    "allowances":{"type":"object","required":["translation","study"],"properties":{
+    "allowance":{"type":"object","description":"Pro's shared monthly allowance in units; the app shows it as a percentage. costs are the units each new result uses.","required":["limit","used","remaining","resetsAt","costs"],"properties":{
+      "limit":{"type":"integer","minimum":0},"used":{"type":"integer","minimum":0},"remaining":{"type":"integer","minimum":0},"resetsAt":{"anyOf":[{"type":"string"},{"type":"null"}]},
+      "costs":{"type":"object","required":["translation","explanation","line","nearbyTwo","nearbyFive"],"properties":{"translation":{"type":"integer","minimum":0},"explanation":{"type":"integer","minimum":0},"line":{"type":"integer","minimum":0},"nearbyTwo":{"type":"integer","minimum":0},"nearbyFive":{"type":"integer","minimum":0}}}
+    }},
+    "allowances":{"type":"object","description":"Views of the shared allowance for builds before it: translation counts whole-song translations left, study counts units left.","required":["translation","study"],"properties":{
       "translation":{"type":"object","required":["limit","used","remaining","resetsAt"],"properties":{"limit":{"type":"integer","minimum":0},"used":{"type":"integer","minimum":0},"remaining":{"type":"integer","minimum":0},"resetsAt":{"anyOf":[{"type":"string"},{"type":"null"}]}}},
       "study":{"type":"object","required":["limit","used","remaining","resetsAt"],"properties":{"limit":{"type":"integer","minimum":0},"used":{"type":"integer","minimum":0},"remaining":{"type":"integer","minimum":0},"resetsAt":{"anyOf":[{"type":"string"},{"type":"null"}]}}}
     }},
