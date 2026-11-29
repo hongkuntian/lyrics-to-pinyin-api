@@ -142,16 +142,21 @@ export class MembershipStore {
   // The account presenting it becomes its only holder; a revoked one stays
   // revoked. Billing QA (a Sandbox deployment) never grants Pro this way.
   // `presentedAt` is when the status read carrying the proof arrived: a slower,
-  // older presentation never takes the grant back from a newer one.
-  async recordTestFlight(userID,appTransactionID,{presentedAt=this.now()}={}) {
+  // older presentation never takes the grant from another account. The holder's
+  // own check-ins always extend it. `deadline` bounds the write itself: a write
+  // that would land after the status read answered does nothing.
+  async recordTestFlight(userID,appTransactionID,{presentedAt=this.now(),deadline=null}={}) {
     if(storeEnvironment()!=='Production')return false;
     if(typeof appTransactionID!=='string'||!/^[A-Za-z0-9-]{1,64}$/.test(appTransactionID))throw new LibraryError('invalid_transaction',403);
     await account(this.db,userID);
     const row=await first(this.db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,verified_at,expires_at)
-      VALUES($1,$2,$4,$4::timestamptz+($3*interval '1 day'))
-      ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,verified_at=EXCLUDED.verified_at,expires_at=EXCLUDED.expires_at
-      WHERE NOT membership_testflight_access.revoked AND membership_testflight_access.verified_at<EXCLUDED.verified_at
-      RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days,new Date(presentedAt)]);
+      SELECT $1,$2,$4,$4::timestamptz+($3*interval '1 day') WHERE $5::timestamptz IS NULL OR clock_timestamp()<$5::timestamptz
+      ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,
+        verified_at=GREATEST(membership_testflight_access.verified_at,EXCLUDED.verified_at),
+        expires_at=GREATEST(membership_testflight_access.expires_at,EXCLUDED.expires_at)
+      WHERE NOT membership_testflight_access.revoked
+        AND (membership_testflight_access.user_id=EXCLUDED.user_id OR membership_testflight_access.verified_at<EXCLUDED.verified_at)
+      RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days,new Date(presentedAt),deadline&&new Date(deadline)]);
     return row?.user_id===userID;
   }
   // Ownership follows original_transaction_id. A first record goes to this

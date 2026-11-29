@@ -477,6 +477,11 @@ test('one TestFlight app transaction has one holder and one allowance, and a rev
   assert.equal(await member.recordTestFlight('reader-a','2000000006',{presentedAt:older}),false);
   assert.equal((await member.snapshot('reader-b')).access,'testflight');
   assert.equal((await member.snapshot('reader-a')).tier,'free');
+  // The holder's own check-in always extends, even from a skewed clock.
+  assert.equal(await member.recordTestFlight('reader-b','2000000006',{presentedAt:older}),true);
+  // A write that would land after its deadline does nothing.
+  assert.equal(await member.recordTestFlight('reader-a','2000000007',{deadline:new Date(Date.now()-1000)}),false);
+  assert.equal((await db.query("SELECT count(*) AS n FROM membership_testflight_access WHERE app_transaction_id='2000000007'")).rows[0].n,0);
 });
 
 test('billing QA never grants Pro from a TestFlight install, even with an existing access row',async t=>{

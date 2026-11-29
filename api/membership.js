@@ -20,12 +20,12 @@ export function createMembershipHandler({store,verifier,authStore,libraryStore,l
       // unverifiable proof never blocks the read; the account stays as it was.
       if(body.signedAppTransaction!==undefined) {
         // An attempt that misses its deadline never writes afterwards.
-        let timer,expired=false;const presentedAt=new Date();
+        let timer,expired=false;const presentedAt=new Date(),deadline=new Date(+presentedAt+proofDeadlineMs);
         const proof=(async()=>{
           const appTransactionID=await purchaseVerifier().testFlightInstall(body.signedAppTransaction);
           if(!appTransactionID)return logger.warn?.({event:'testflight_access_refused',reason:'not_testflight'});
           if(expired)return;
-          if(!await members.recordTestFlight(userID,appTransactionID,{presentedAt}))logger.warn?.({event:'testflight_access_refused',reason:'revoked_or_superseded'});
+          if(!await members.recordTestFlight(userID,appTransactionID,{presentedAt,deadline}))logger.warn?.({event:'testflight_access_refused',reason:'revoked_superseded_or_late'});
         })().catch(error=>logger.warn?.({event:'testflight_access_refused',reason:error?.code??'error'}));
         await Promise.race([proof,new Promise(resolve=>{timer=setTimeout(()=>{expired=true;logger.warn?.({event:'testflight_access_refused',reason:'timeout'});resolve();},proofDeadlineMs);})]);
         clearTimeout(timer);
