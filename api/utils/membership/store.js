@@ -150,11 +150,14 @@ export class MembershipStore {
     if(storeEnvironment()!=='Production')return false;
     if(typeof appTransactionID!=='string'||!/^[A-Za-z0-9-]{1,64}$/.test(appTransactionID))throw new LibraryError('invalid_transaction',403);
     await account(this.db,userID);
-    const remaining=deadline===null?null:Math.floor(+new Date(deadline)-Date.now());
-    if(remaining!==null&&remaining<=0)return false;
+    const left=()=>deadline===null?null:Math.floor(+new Date(deadline)-Date.now());
+    if(left()!==null&&left()<=0)return false;
     try {
       return await this.db.transaction(async db=>{
-        if(remaining!==null)await db.query(`SET LOCAL statement_timeout=${Math.max(1,remaining)}`);
+        // Measured again once a connection is held: waiting for one isn't covered by the timeout.
+        const remaining=left();
+        if(remaining!==null&&remaining<=0)return false;
+        if(remaining!==null)await db.query(`SET LOCAL statement_timeout=${remaining}`);
         const row=await first(db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,verified_at,expires_at)
           VALUES($1,$2,$4,$4::timestamptz+($3*interval '1 day'))
           ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,
