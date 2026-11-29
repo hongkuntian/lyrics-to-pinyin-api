@@ -428,7 +428,7 @@ test('a verified TestFlight install is Pro on production, rolls forward with che
   const {db,member,appToken}=await fixture(t);
   await db.query('UPDATE membership_settings SET live_enabled=true');
   assert.equal((await member.snapshot('reader-a')).access,null);
-  assert.equal(await member.recordTestFlight('reader-a'),true);
+  assert.equal(await member.recordTestFlight('reader-a','2000000001'),true);
   const snapshot=await member.snapshot('reader-a');
   assert.equal(snapshot.tier,'pro');assert.equal(snapshot.access,'testflight');
   assert.equal(snapshot.allowances.translation.remaining,20);assert.equal(snapshot.allowances.study.remaining,80);
@@ -439,29 +439,47 @@ test('a verified TestFlight install is Pro on production, rolls forward with che
   assert.equal(await admitLibraryTranslation(db,'reader-a','test-document'),'open');
   await admitMemberRelay(db,'reader-a',{activityID:'activity',state:{recordingID:'recording'}});
   // A later check-in keeps the anchor and the period's usage.
-  const anchor=(await db.query("SELECT anchor_at FROM membership_testflight_access WHERE user_id='reader-a'")).rows[0].anchor_at;
-  await member.recordTestFlight('reader-a');
-  assert.equal(+(await db.query("SELECT anchor_at FROM membership_testflight_access WHERE user_id='reader-a'")).rows[0].anchor_at,+anchor);
+  const anchor=(await db.query("SELECT anchor_at FROM membership_testflight_access WHERE app_transaction_id='2000000001'")).rows[0].anchor_at;
+  await member.recordTestFlight('reader-a','2000000001');
+  assert.equal(+(await db.query("SELECT anchor_at FROM membership_testflight_access WHERE app_transaction_id='2000000001'")).rows[0].anchor_at,+anchor);
   assert.equal((await member.snapshot('reader-a')).allowances.translation.used,1);
   // A real purchase takes precedence over the TestFlight access.
   await member.recordTransaction('reader-a',transaction(appToken));
   assert.equal((await member.snapshot('reader-a')).access,'subscription');
-  // Another account is unaffected, and access lapses once check-ins stop.
-  assert.equal((await member.snapshot('reader-b')).tier,'free');
-  await member.recordTestFlight('reader-b');
-  await db.query("UPDATE membership_testflight_access SET expires_at=now()-interval '1 second' WHERE user_id='reader-b'");
+  // Access lapses once check-ins stop.
+  await member.recordTestFlight('reader-b','2000000002');
+  await db.query("UPDATE membership_testflight_access SET expires_at=now()-interval '1 second' WHERE app_transaction_id='2000000002'");
   const lapsed=await member.snapshot('reader-b');
   assert.equal(lapsed.tier,'free');assert.equal(lapsed.access,null);
   await assert.rejects(db.transaction(tx=>reserveMemberUsage(tx,'reader-b',randomUUID(),'study')),{code:'membership_required'});
+  await assert.rejects(member.recordTestFlight('reader-b',''),{code:'invalid_transaction'});
+});
+
+test('one TestFlight app transaction has one holder and one allowance, and a revoked one grants nothing',async t=>{
+  const {db,member}=await fixture(t);
+  await member.recordTestFlight('reader-a','2000000003');
+  await db.transaction(tx=>reserveMemberUsage(tx,'reader-a',randomUUID(),'translation'));
+  // The same proof from another account moves the grant there; it never grants both.
+  assert.equal(await member.recordTestFlight('reader-b','2000000003'),true);
+  assert.equal((await member.snapshot('reader-a')).tier,'free');
+  const moved=await member.snapshot('reader-b');
+  assert.equal(moved.access,'testflight');
+  assert.equal(moved.allowances.translation.used,1,'The allowance follows the app transaction, so it never refills');
+  await assert.rejects(db.transaction(tx=>reserveMemberUsage(tx,'reader-a',randomUUID(),'translation')),{code:'membership_required'});
+  await db.query("UPDATE membership_testflight_access SET revoked=true WHERE app_transaction_id='2000000003'");
+  assert.equal((await member.snapshot('reader-b')).tier,'free');
+  assert.equal(await member.recordTestFlight('reader-a','2000000003'),false);
+  assert.equal((await member.snapshot('reader-a')).tier,'free');
+  assert.equal((await db.query("SELECT user_id FROM membership_testflight_access WHERE app_transaction_id='2000000003'")).rows[0].user_id,'reader-b');
 });
 
 test('billing QA never grants Pro from a TestFlight install, even with an existing access row',async t=>{
   const {db,member}=await fixture(t);
-  await member.recordTestFlight('reader-a');
+  await member.recordTestFlight('reader-a','2000000004');
   const previous=process.env.LYRICA_STORE_ENVIRONMENT;
   process.env.LYRICA_STORE_ENVIRONMENT='Sandbox';
   t.after(()=>{if(previous===undefined)delete process.env.LYRICA_STORE_ENVIRONMENT;else process.env.LYRICA_STORE_ENVIRONMENT=previous;});
-  assert.equal(await member.recordTestFlight('reader-b'),false);
+  assert.equal(await member.recordTestFlight('reader-b','2000000005'),false);
   assert.equal((await db.query("SELECT count(*) AS n FROM membership_testflight_access WHERE user_id='reader-b'")).rows[0].n,0);
   const snapshot=await member.snapshot('reader-a');
   assert.equal(snapshot.tier,'free');assert.equal(snapshot.access,null);

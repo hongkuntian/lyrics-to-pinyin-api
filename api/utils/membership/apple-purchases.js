@@ -28,11 +28,13 @@ export class ApplePurchaseVerifier {
       throw new LibraryError('invalid_transaction',403);
     }
   }
-  // True only for Apple's signed Sandbox app transaction of this bundle: a
-  // TestFlight install, or a development build the developer signed.
+  // Apple's app transaction ID when the signed app transaction is Sandbox for
+  // this bundle (a TestFlight install, or a development build the developer
+  // signed); otherwise null.
   async testFlightInstall(signed) {
     const value=await this.verify('verifyAndDecodeAppTransaction',signed,this.testFlightVerifier());
-    return value?.receiptType===Environment.SANDBOX&&value.bundleId===this.bundleID;
+    if(value?.receiptType!==Environment.SANDBOX||value.bundleId!==this.bundleID)return null;
+    return typeof value.appTransactionId==='string'&&value.appTransactionId?value.appTransactionId:null;
   }
   async transaction(signed) {
     const value=await this.verify('verifyAndDecodeTransaction',signed);

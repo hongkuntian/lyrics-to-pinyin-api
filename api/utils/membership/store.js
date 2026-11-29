@@ -15,8 +15,10 @@ async function entitlement(db,userID,now) {
   const sub=await first(db,`SELECT * FROM membership_subscriptions WHERE user_id=$1 AND NOT revoked AND tier='pro'
     AND period_start<=$2 AND expires_at>$2 AND environment=$3 ORDER BY expires_at DESC LIMIT 1`,[userID,now,storeEnvironment()]);
   if(sub||storeEnvironment()!=='Production')return sub;
-  const beta=await first(db,'SELECT * FROM membership_testflight_access WHERE user_id=$1 AND anchor_at<=$2 AND expires_at>$2',[userID,now]);
-  return beta&&{tier:'pro',original_transaction_id:`testflight:${userID}`,period_start:beta.anchor_at,expires_at:beta.expires_at,testflight:true};
+  const beta=await first(db,`SELECT * FROM membership_testflight_access WHERE user_id=$1 AND NOT revoked
+    AND anchor_at<=$2 AND expires_at>$2 ORDER BY expires_at DESC LIMIT 1`,[userID,now]);
+  // Keyed by the Apple app transaction, so the allowance follows it across accounts like a purchase.
+  return beta&&{tier:'pro',original_transaction_id:`testflight:${beta.app_transaction_id}`,period_start:beta.anchor_at,expires_at:beta.expires_at,testflight:true};
 }
 function grantDescription(sub,kind,now) {
   if(!sub)return null;
@@ -136,14 +138,17 @@ export class MembershipStore {
       capabilities:{purchases:settings.purchases_enabled,liveLyrics:settings.live_enabled,widgets:settings.widgets_enabled,carPlay:settings.carplay_enabled},
       products:Object.entries(PRODUCTS).map(([id,value])=>({id,...value}))};
   }
-  // The caller has verified Apple's signed Sandbox app transaction for this
-  // app. Billing QA (a Sandbox deployment) never grants Pro this way.
-  async recordTestFlight(userID) {
+  // The caller has verified Apple's signed Sandbox app transaction for this app.
+  // The account presenting it becomes its only holder; a revoked one stays
+  // revoked. Billing QA (a Sandbox deployment) never grants Pro this way.
+  async recordTestFlight(userID,appTransactionID) {
     if(storeEnvironment()!=='Production')return false;
+    if(typeof appTransactionID!=='string'||!/^[A-Za-z0-9-]{1,64}$/.test(appTransactionID))throw new LibraryError('invalid_transaction',403);
     await account(this.db,userID);
-    await this.db.query(`INSERT INTO membership_testflight_access(user_id,expires_at) VALUES($1,now()+($2*interval '1 day'))
-      ON CONFLICT(user_id) DO UPDATE SET verified_at=now(),expires_at=EXCLUDED.expires_at`,[userID,TESTFLIGHT.days]);
-    return true;
+    const row=await first(this.db,`INSERT INTO membership_testflight_access(app_transaction_id,user_id,expires_at) VALUES($1,$2,now()+($3*interval '1 day'))
+      ON CONFLICT(app_transaction_id) DO UPDATE SET user_id=EXCLUDED.user_id,verified_at=now(),expires_at=EXCLUDED.expires_at
+      WHERE NOT membership_testflight_access.revoked RETURNING user_id`,[appTransactionID,userID,TESTFLIGHT.days]);
+    return row?.user_id===userID;
   }
   // Ownership follows original_transaction_id. A first record goes to this
   // account when the purchase's appAccountToken is this account's, absent

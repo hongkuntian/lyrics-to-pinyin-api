@@ -63,18 +63,18 @@ test('a TestFlight install is proven only by a Sandbox-signed app transaction of
       if(value==='unverified')throw {status:VerificationStatus.VERIFICATION_FAILURE};
       if(value==='offline')throw {status:VerificationStatus.RETRYABLE_VERIFICATION_FAILURE};
       if(value!==this.environment)throw {status:VerificationStatus.INVALID_ENVIRONMENT};
-      return {receiptType:value,bundleId:this.bundleID};
+      return {receiptType:value,bundleId:this.bundleID,appTransactionId:'2000000020'};
     }
   }
   const production=new ApplePurchaseVerifier({env,Verifier});
   assert.deepEqual(configured,['Production']);
-  assert.equal(await production.testFlightInstall('Sandbox'),true);
+  assert.equal(await production.testFlightInstall('Sandbox'),'2000000020');
   assert.deepEqual(configured,['Production','Sandbox']);
   // An App Store install's app transaction is Production-signed and never counts.
   await assert.rejects(production.testFlightInstall('Production'),{code:'invalid_transaction'});
   await assert.rejects(production.testFlightInstall('unverified'),{code:'invalid_transaction'});
   await assert.rejects(production.testFlightInstall('offline'),{code:'purchase_verification_unavailable'});
   await assert.rejects(production.testFlightInstall(''),{code:'invalid_transaction',status:400});
-  assert.equal(await production.testFlightInstall('Sandbox'),true);
+  assert.equal(await production.testFlightInstall('Sandbox'),'2000000020');
   assert.deepEqual(configured,['Production','Sandbox']);
 });

@@ -37,8 +37,9 @@ test('a status read with a TestFlight app transaction grants Pro only when Apple
    verifier:{testFlightInstall:async signed=>{
      if(signed==='offline')throw new LibraryError('purchase_verification_unavailable',503);
      if(signed==='forged')throw new LibraryError('invalid_transaction',403);
-     return signed==='testflight';
-   }}});
+     if(signed==='stalled')return new Promise(()=>{});
+     return signed==='testflight'?'2000000010':null;
+   }},proofDeadlineMs:50});
  async function call(body) {
   const res=createMockRes();await handler({method:'POST',body,headers:{authorization:'Bearer lyrica_s_session'}},res);return res;
  }
@@ -46,7 +47,10 @@ test('a status read with a TestFlight app transaction grants Pro only when Apple
   const res=await call({action:'status',signedAppTransaction:signed});
   assert.equal(res.statusCode,200);assert.equal(res.body.tier,'free');assert.equal(res.body.access,null);
  }
- assert.deepEqual(warnings.map(w=>w.reason),['purchase_verification_unavailable','invalid_transaction','not_testflight']);
+ // A stalled verification never holds the status read past its deadline.
+ const started=Date.now(),stalled=await call({action:'status',signedAppTransaction:'stalled'});
+ assert.equal(stalled.statusCode,200);assert.equal(stalled.body.tier,'free');assert.ok(Date.now()-started<1000);
+ assert.deepEqual(warnings.map(w=>w.reason),['purchase_verification_unavailable','invalid_transaction','not_testflight','timeout']);
  assert.ok(warnings.every(w=>!JSON.stringify(w).includes('forged')));
  const granted=(await call({action:'status',signedAppTransaction:'testflight'})).body;
  assert.equal(granted.tier,'pro');assert.equal(granted.access,'testflight');
