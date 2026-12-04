@@ -168,10 +168,11 @@ function recoveredIdentityNames(song,request) {
 
 // Broadening discovery never authorizes acceptance. Reuse the second NetEase
 // query only when the first page has no plausible metadata anchor, keeping the
-// existing two-query bound and retaining short-title / Apple behavior.
+// existing two-query bound and retaining short-title / Apple behavior. NetEase
+// cannot use an incomplete App Remote credit's ID, so that ID does not widen it.
 export function recoverySearchTitle(request) {
   const title=request?.title;
-  if(request?.recordingProvider==='spotify'&&text(title)&&text(request.album)&&Number.isFinite(request.duration)
+  if(request?.recordingProvider==='spotify'&&request.creditedArtistsComplete!==false&&text(title)&&text(request.album)&&Number.isFinite(request.duration)
     &&Array.isArray(request.creditedArtistIDs)&&request.creditedArtistIDs.length>0&&request.creditedArtistIDs.length<=3
     &&request.creditedArtistIDs.length===request.creditedArtistNames?.length
     &&request.creditedArtistIDs.every(v=>typeof v==='string'&&/^[A-Za-z0-9]{22}$/.test(v)))return title;

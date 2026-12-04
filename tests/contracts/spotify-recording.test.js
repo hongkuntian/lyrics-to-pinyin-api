@@ -36,3 +36,17 @@ test('additive Spotify binding contract retains v1 and binds both fallback and d
     assert.throws(()=>verifySpotifyBinding(changed,recording,source,fixture.selectionRevision,response,{durable:true}),{code:'recording_mismatch'});
   }
 });
+test('an App Remote request with its one observed artist ID satisfies the wire contract',()=>{
+  const title='红尘慌慌 (《百花杀》影视剧主题曲/片尾曲)';
+  const value={version:3,provider:'spotify',item_id:'3W8F4cWZ63V5SZIRIyXSBi',metadata:{origin:'spotify',observation:'app_remote',artists_complete:false,
+    title,artists:['Zhou Shen'],artist_ids:['0BezPR1Hn38i8qShQKunSD'],album:title,duration_ms:273000}};
+  const recording=recordingRequest(value),source=sourceCapsule(response);
+  const fallback={...response,recordingBinding:spotifyBinding(recording,source,fixture.selectionRevision,response)};
+  const doc=publicDocument(makeDocument(recording,fallback,fixture.selectionRevision),recording);
+  assert.deepEqual(validateSchema(schema('spotify-recording'),recording),[]);
+  assert.deepEqual(validateSchema(schema('spotify-recording-binding'),doc.recordingBinding),[]);
+  assert.deepEqual(validateSchema(schema('song-library'),{version:1,state:'ready',document:doc}),[]);
+  assert.equal(doc.recordingBinding.requestHash,'ca6a593a4d062eb782a46b0089d9ccff4a44571f57ae349ba03bcf09fe849fc4');
+  for(const artist_ids of [[],['0BezPR1Hn38i8qShQKunSD','2elBjNSdBE2Y3f0j1mjrql'],['spotify:artist:0BezPR1Hn38i8qShQKunSD']])
+    assert.throws(()=>recordingRequest({...value,metadata:{...value.metadata,artist_ids}}),{code:'invalid_recording'});
+});

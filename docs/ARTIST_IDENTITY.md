@@ -71,6 +71,27 @@ ordered `metadata.artist_ids` array, parallel to `metadata.artists`, when catalo
 IDs are available. Partial or duplicate ID sets are omitted by native catalog
 projection and the background observer; contributors are never dropped.
 
+Default-mode App Remote observations carry one incomplete artist credit. Since
+3 December 2026 they may also carry that credit's own ID, taken from the
+observed `spotify:artist:` URI of the same App Remote artist object. The request
+still says `artists_complete: false`. The ID reaches these paths only:
+
+- LRCLIB discovery evidence (`verified-artist-discovery-1`): same album and
+  duration within 0.5 s.
+- QQ singer-MID evidence (`artist-id-qq-alias-recovery-1`): same album, the
+  ordinary recording duration bound and Wikidata `P10410` membership.
+- The discovery continuation (when the first result lacks measured word timing
+  or fails), which searches the identity's native names; each provider's own
+  admission rule still decides.
+
+NetEase keeps its profile-alias rule for an incomplete credit: the App Remote ID
+starts no identity read and no title-only query there. Every identity admission
+requires the source's performer count to equal the request's, so a
+duet-credited source abstains for a one-artist App Remote request. Reported case:
+Spotify `3W8F4cWZ63V5SZIRIyXSBi` (`Zhou Shen`), whose only qualifying source is
+LRCLIB `36930561` credited 周深 (`tests/integration/spotify-app-remote-artist-id.test.js`;
+live in `docs/research/artist-discovery-corpus.json`).
+
 Ordinary provider aliases remain the fast path. When a fresh NetEase performer
 profile or QQ song detail cannot resolve the original Spotify credits, one bounded Wikidata lookup
 can recover multilingual names by exact Spotify artist ID. The resolver first

@@ -378,3 +378,20 @@ test('an unavailable identity resolver preserves readable fallback and cannot do
  const first=await call();assert.ok(first.response.lines.every(l=>l.vocalTiming));available=false;
  const retained=await call();assert.equal(retained.id,first.id);assert.deepEqual(retained.response.lines,first.response.lines);
 });
+
+test('an App Remote artist ID leaves NetEase on provider profile names alone',async()=>{
+  const solo={...raw,artists:[raw.artists[0]]};
+  const appRemote=ids=>spotifySearchRequest({...recording,metadata:{...recording.metadata,observation:'app_remote',artists_complete:false,artists:['Eason Chan'],...(ids?{artist_ids:ids}:{})}});
+  const run=async(target,options={})=>{
+    const {api,calls}=fixture({song:solo,...options});let result;
+    try{result=(await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>assert.fail('NetEase reads no identity for an App Remote credit')})).id;}
+    catch(error){result=error.code;}
+    return {result,requests:calls.map(String)};
+  };
+  for(const options of [{},{changeProfile:p=>({...p,alias:[]})}]) {
+    const withID=await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']),options),withoutID=await run(appRemote(null),options);
+    assert.deepEqual(withID,withoutID);
+  }
+  assert.equal((await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']))).result,raw.id);
+  assert.equal((await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']),{changeProfile:p=>({...p,alias:[]})})).result,'recording_mismatch');
+});

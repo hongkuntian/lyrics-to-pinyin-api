@@ -24,7 +24,9 @@ export function spotifyRecording(value) {
     ||!['app_remote','web_api'].includes(m.observation)||typeof m.artists_complete!=='boolean'
     ||!Array.isArray(m.artists)||m.artists.length<1||m.artists.length>32||!m.artists.every(value=>name(value))
     ||('artist_ids' in m&&(!Array.isArray(m.artist_ids)||m.artist_ids.length!==m.artists.length||!m.artist_ids.every(id)||new Set(m.artist_ids).size!==m.artist_ids.length))
-    ||(m.observation==='app_remote'&&(m.artists_complete||m.artists.length!==1||'artist_ids' in m||'isrc' in m||'explicit' in m))
+    // App Remote reports one incomplete artist credit. Its observed artist URI
+    // may supply that credit's ID (the generic rule above keeps them aligned).
+    ||(m.observation==='app_remote'&&(m.artists_complete||m.artists.length!==1||'isrc' in m||'explicit' in m))
     ||(m.observation==='web_api'&&!m.artists_complete)
     ||!Number.isInteger(m.duration_ms)||m.duration_ms<1||m.duration_ms>7200000
     ||('album' in m&&!name(m.album))||('isrc' in m&&(typeof m.isrc!=='string'||!/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(m.isrc)))

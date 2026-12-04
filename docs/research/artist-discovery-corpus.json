@@ -1,7 +1,7 @@
 {
   "version": 1,
   "limitations": [
-    "Exact Spotify recording supplied by the user. This cohort qualifies source-bound line timing only; no word-timing or acoustic claim."
+    "Exact Spotify recordings supplied by the user. This cohort qualifies source-bound line timing only; no word-timing or acoustic claim."
   ],
   "cases": [
     {
@@ -38,6 +38,42 @@
         "timedRows": 24,
         "wordCues": 0,
         "identity": "Exact Spotify artist URL to MusicBrainz artist, reciprocally linked Wikidata labels; same album and duration."
+      }
+    },
+    {
+      "caseID": "spotify-3W8F4cWZ63V5SZIRIyXSBi",
+      "platform": "spotify",
+      "metadataEvidence": "Exact user-reported Spotify recording, played in Default mode (App Remote) on 2026-12-03. Spotify catalog: album 红尘慌慌 (《百花杀》影视剧主题曲/片尾曲), solo artist Zhou Shen (0BezPR1Hn38i8qShQKunSD), duration 273000 ms. App Remote observes only the Latin name and the artist URI.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "3W8F4cWZ63V5SZIRIyXSBi",
+          "metadata": {
+            "origin": "spotify",
+            "title": "红尘慌慌 (《百花杀》影视剧主题曲/片尾曲)",
+            "artists": [
+              "Zhou Shen"
+            ],
+            "artist_ids": [
+              "0BezPR1Hn38i8qShQKunSD"
+            ],
+            "album": "红尘慌慌 (《百花杀》影视剧主题曲/片尾曲)",
+            "duration_ms": 273000,
+            "observation": "app_remote",
+            "artists_complete": false
+          }
+        }
+      },
+      "lineTimingEvidence": {
+        "checkedAt": "2026-12-03",
+        "source": {
+          "provider": "lrclib",
+          "itemID": "36930561"
+        },
+        "timedRows": 26,
+        "wordCues": 0,
+        "identity": "Exact Spotify artist URL to MusicBrainz artist 周深, reciprocally linked Wikidata labels; same album and duration."
       }
     }
   ]

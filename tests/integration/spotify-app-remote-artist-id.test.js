@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {LRCAPI} from '../../api/music-apis/lrclib.js';
+import {createArtistDiscoveryResolver} from '../../api/utils/artist-discovery.js';
+import {createMusicRomanizeService,SELECTION_REVISION} from '../../api/music-romanize.js';
+import {lyricLoader,createSongLibraryHandler} from '../../api/song-library.js';
+import {createMockReq,createMockRes} from '../helpers/mock-http.js';
+import {libraryDB} from '../helpers/library-db.js';
+import {verifySpotifyBinding,sourceCapsule,spotifyMatchEvidence,spotifyRequestHash,spotifySearchRequest} from '../../api/utils/song-library/spotify-recording.js';
+import {readFileSync} from 'node:fs';
+import {QQMusicAPI} from '../../api/music-apis/qq.js';
+import {QQ_ARTIST_ID_ALIAS_POLICY} from '../../api/utils/artist-alias-recovery.js';
+import {createArtistIdentityResolver} from '../../api/utils/artist-identities.js';
+import {qqIdentityFixture} from '../helpers/qq-artist-identity.js';
+import {artistIDs} from '../helpers/artist-identities.js';
+const qrcFixture=JSON.parse(readFileSync(new URL('../fixtures/qrc-codec-fixtures.json',import.meta.url)));
+
+// Reported Default-mode (App Remote) recording. Catalog metadata, the artist's
+// MusicBrainz/Wikidata links and the LRCLIB source metadata are observed values;
+// the performed words below are synthetic.
+const title='红尘慌慌 (《百花杀》影视剧主题曲/片尾曲)',artistID='0BezPR1Hn38i8qShQKunSD';
+const recording={version:3,provider:'spotify',item_id:'3W8F4cWZ63V5SZIRIyXSBi',metadata:{origin:'spotify',observation:'app_remote',
+ artists_complete:false,title,artists:['Zhou Shen'],artist_ids:[artistID],album:title,duration_ms:273000}};
+const {artist_ids:_omitted,...withoutIDMetadata}=recording.metadata,withoutID={...recording,metadata:withoutIDMetadata};
+const source={id:36930561,trackName:'红尘慌慌（《百花杀》影视剧主题曲/片尾曲）',artistName:'周深',albumName:'红尘慌慌（《百花杀》影视剧主题曲/片尾曲）',
+ duration:273,syncedLyrics:'[00:18.48]风吹过旧城墙\n[01:30.00]灯火照着远方\n[04:10.00]我们慢慢回家'};
+const mbID='b8582c50-2e88-4d2e-a064-d287d6276be5',urlID='7a2401b4-2f12-4d69-b2cc-f86fb11ec58b',entityID='Q48935983';
+
+function identityFixture({labels={en:{value:'Zhou Shen'},zh:{value:'周深'}}}={}) {
+ const resource='https://open.spotify.com/artist/'+artistID,calls=[];
+ const reverse={id:urlID,resource,relations:[{type:'free streaming',direction:'backward','target-type':'artist',ended:false,artist:{id:mbID,name:'周深'}}]};
+ const artist={id:mbID,name:'周深',aliases:[],relations:[{type:'free streaming',ended:false,url:{id:urlID,resource}},
+  {type:'wikidata',ended:false,url:{resource:'https://www.wikidata.org/wiki/'+entityID}}]};
+ const entity={id:entityID,type:'item',lastrevid:2572066550,labels,aliases:{},claims:{
+  P434:[{rank:'normal',mainsnak:{snaktype:'value',datavalue:{value:mbID}}}],
+  P10410:[{rank:'normal',mainsnak:{snaktype:'value',datavalue:{value:'003fA5G40k6hKc'}}}]}};
+ const fetchFn=async(url,options)=>{
+  options.signal.throwIfAborted();const u=new URL(url);calls.push(u);
+  if(u.hostname==='musicbrainz.org')return new Response(JSON.stringify(u.pathname.includes('/artist/')?artist:reverse));
+  if(u.hostname==='www.wikidata.org')return new Response(JSON.stringify({entities:{[entityID]:entity}}));
+  throw new Error('Unexpected discovery endpoint');
+ };
+ return {fetchFn,calls};
+}
+// LRCLIB returns the same 周深 sheet whichever artist spelling is searched,
+// as the live service does for this title.
+function fixture({sources=[source],identity=identityFixture()}={}) {
+ const calls=[],api=new LRCAPI();
+ const fetchFn=async url=>{
+  const u=new URL(url);calls.push(u);
+  return new Response(JSON.stringify(u.pathname.endsWith('/search')?sources:sources[0]??{}),{status:sources.length?200:404});
+ };
+ for(const name of ['searchSong','getRecording','getLyrics']){
+  const original=api[name].bind(api);
+  api[name]=(...args)=>{const at=name==='searchSong'?2:1;args[at]={...args[at],fetchFn};return original(...args);};
+ }
+ const service=createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],resolveArtistIdentitiesFn:async()=>[],
+  resolveArtistDiscoveryFn:createArtistDiscoveryResolver({fetchFn:identity.fetchFn,rateGate:async()=>{},appleCatalog:null}),
+  logger:{info(){},error(){}},getContextFn:async()=>null,setContextFn:async()=>{},waitUntilFn:()=>{}});
+ return {service,calls,identityCalls:identity.calls};
+}
+async function call(service,value=recording) {
+ const res=createMockRes();await service(createMockReq({body:{recording:value,options:{refresh:true,lyric_sources_version:2}}}),res);return res;
+}
+
+test('the reported App Remote recording recovers the 周深 sheet through its observed artist ID',async()=>{
+ const f=fixture(),res=await call(f.service);
+ assert.equal(res.statusCode,200);assert.equal(res.body.song.id,source.id);assert.equal(res.body.song.artist.original,'周深');
+ assert.equal(res.body.quality.synced,true);assert.equal(res.body.lines.length,3);
+ assert.equal(res.body.recordingBinding.itemID,recording.item_id);assert.equal(res.body.recordingBinding.source.provider,'lrclib');
+ const evidence=spotifyMatchEvidence(res.body).artistAliasEvidence;
+ assert.equal(evidence.policy,'verified-artist-discovery-1');assert.deepEqual(evidence.request.artists,['Zhou Shen']);
+ assert.deepEqual(evidence.request.artistIDs,[artistID]);
+ assert.ok(f.identityCalls.length>0);assert.ok(f.calls.some(u=>u.searchParams.get('artist_name')==='周深'));
+ verifySpotifyBinding(res.body.recordingBinding,recording,sourceCapsule(res.body),SELECTION_REVISION,res.body);
+});
+
+test('without the observed artist ID the same request still refuses the differently credited sheet',async()=>{
+ const f=fixture(),res=await call(f.service,withoutID);
+ assert.equal(res.statusCode,409);assert.equal(res.body.code,'recording_mismatch');assert.equal(f.identityCalls.length,0);
+});
+
+test('the recovered App Remote document survives real library acquisition, save and reopen',async t=>{
+ const {db,store}=await libraryDB();t.after(()=>db.close());const f=fixture();
+ const handler=createSongLibraryHandler({store,loadLyrics:lyricLoader(f.service),authStore:{authenticate:async()=>({id:'reader-a'}),limit:async()=>{}},logger:{info(){},error(){}}});
+ const request=async body=>{const res=createMockRes();await handler(createMockReq({body,headers:{authorization:'Bearer lyrica_s_fixture'}}),res);return res;};
+ const first=await request({action:'lyrics',recording,refresh:true});assert.equal(first.statusCode,200);const doc=first.body.document;
+ assert.equal(doc.response.song.id,source.id);assert.equal(doc.recordingBinding.requestHash,spotifyRequestHash(recording));
+ assert.notEqual(doc.recordingBinding.requestHash,spotifyRequestHash(withoutID));
+ const reopened=await request({action:'lyrics',recording});assert.equal(reopened.statusCode,200);assert.equal(reopened.body.document.id,doc.id);
+ assert.deepEqual(reopened.body.document.response.lines,doc.response.lines);
+ verifySpotifyBinding(doc.recordingBinding,recording,sourceCapsule(doc.response),SELECTION_REVISION,doc.response,{durable:true});
+});
+
+test('the artist ID never relaxes album, duration, contributor or identity gates',async()=>{
+ const cases=[
+  {sources:[{...source,albumName:'百花杀 原声音乐专辑'}]},
+  {sources:[{...source,duration:274}]},
+  {sources:[{...source,artistName:'周深 & Guest'}]},
+  {sources:[{...source,artistName:'Other Singer'}]},
+  {sources:[{...source,trackName:'红尘慌慌 (Live)'}]},
+  {identity:identityFixture({labels:{en:{value:'Someone Else'},zh:{value:'周深'}}})},
+  // Another real-shaped artist ID: its Spotify URL is not the one MusicBrainz links.
+  {value:{...recording,metadata:{...recording.metadata,artist_ids:['2elBjNSdBE2Y3f0j1mjrql']}}},
+ ];
+ for(const {value,...options} of cases){
+  const res=await call(fixture(options).service,value);
+  assert.equal(res.statusCode,409,JSON.stringify(options.sources??value?.metadata.artist_ids??'identity'));assert.equal(res.body.code,'recording_mismatch');
+ }
+});
+
+// QQ: the same observed ID reaches the P10410 singer-MID path. A Default-mode
+// request is the synthetic web_api fixture re-observed through App Remote.
+function appRemoteTarget(fixture,ids=[artistIDs[0]]) {
+ const {artist_ids:_ignored,...metadata}=fixture.recording.metadata;
+ return spotifySearchRequest({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,...(ids?{artist_ids:ids}:{})}});
+}
+test('QQ admits a one-singer App Remote source only through the observed artist ID',async()=>{
+ const fixture=qqIdentityFixture(),target=appRemoteTarget(fixture);let lookups=0;
+ const song=await fixture.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async()=>{lookups++;return fixture.resolve(target.creditedArtistIDs);}});
+ assert.equal(song.id,'123');assert.equal(song.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);assert.equal(lookups,1);
+ assert.deepEqual(song.artistAliasEvidence.request.artistIDs,[artistIDs[0]]);
+ const unbound=qqIdentityFixture(),withoutID=appRemoteTarget(unbound,null);
+ await assert.rejects(unbound.api.searchSong(withoutID.artist,withoutID.title,{...withoutID,resolveArtistIdentities:()=>assert.fail('no observed ID, no identity lookup')}),{code:'recording_mismatch'});
+});
+test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates for App Remote',async()=>{
+ const refused=[
+  {name:'duet',mutate:row=>{row.detail.singer.push({id:2,mid:'00000000000002',name:'Guest'});}},
+  {name:'another observed artist',ids:[artistIDs[1]]},
+  {name:'another album',mutate:row=>{row.detail.album.name='Other';}},
+  {name:'four seconds longer',mutate:row=>{row.detail.interval=124;}},
+ ];
+ for(const {name,mutate=()=>{},ids} of refused) {
+  const row=qqIdentityFixture();mutate(row);const target=appRemoteTarget(row,ids);
+  await assert.rejects(row.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>row.resolve(target.creditedArtistIDs)}),{code:'recording_mismatch'},name);
+ }
+ // QQ identity evidence uses the ordinary recording duration bound (not
+ // LRCLIB discovery's 0.5 s): the same rule Custom mode already applies.
+ const near=qqIdentityFixture();near.detail.interval=122;const target=appRemoteTarget(near);
+ assert.equal((await near.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>near.resolve(target.creditedArtistIDs)})).artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
+});
+test('an exact QQ row survives a hanging identity lookup for a competing same-album row',async()=>{
+ const fixture=qqIdentityFixture(),singerMID=fixture.detail.singer[0].mid;
+ const rows={123:fixture.detail,124:{...structuredClone(fixture.detail),id:124,mid:'00000000000124',singer:[{id:2,mid:'00000000000002',name:'Other'}]}};
+ const fetchFn=async(url,init={})=>{
+  const payload=init.body?JSON.parse(init.body):null;let body;
+  if(!payload)body={code:0,data:{song:{count:2,itemlist:Object.values(rows).map(r=>({id:String(r.id),docid:String(r.id),mid:r.mid,name:r.name,singer:r.singer[0].name}))}}};
+  else {
+   body={code:0};
+   for(const [key,entry] of Object.entries(payload))if(key!=='comm')body[key]=entry.method==='get_song_detail_yqq'
+    ?{code:0,data:{track_info:structuredClone(rows[entry.param.song_id])}}
+    :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer[0].name,qrc:entry.param.qrc,crypt:1,lyric:entry.param.qrc?qrcFixture.providerQRC:qrcFixture.providerLRC}};
+  }
+  return {ok:true,status:200,url:String(url),headers:new Map(),json:async()=>body};
+ };
+ const api=new QQMusicAPI(),hanging=createArtistIdentityResolver({budgetMs:150,
+  fetchFn:(_,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))});
+ const {artist_ids:_ignored,...metadata}=fixture.recording.metadata;
+ const target=spotifySearchRequest({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:['Test'],artist_ids:[artistIDs[0]]}});
+ let lookups=0;const started=Date.now();
+ const song=await api.searchSong(target.artist,target.title,{...target,fetchFn,resolveArtistIdentities:async()=>{lookups++;return hanging(target.creditedArtistIDs);}});
+ assert.equal(song.id,'123');assert.equal(song.artistAliasEvidence,undefined);assert.equal(lookups,1);assert.equal(singerMID,song.creditedArtistMIDs[0]);
+ assert.ok(Date.now()-started<2000,'the identity budget bounds the wait');
+});

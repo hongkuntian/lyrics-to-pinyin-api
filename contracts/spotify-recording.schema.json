@@ -86,7 +86,7 @@
         "artists_complete"
       ],
       "additionalProperties": false,
-      "description": "app_remote carries exactly one incomplete artist name, without artist_ids, isrc or explicit. web_api carries complete credits. Optional artist_ids align one-to-one with artists."
+      "description": "app_remote carries exactly one incomplete artist name, optionally with that artist's one observed ID, and no isrc or explicit. web_api carries complete credits. Optional artist_ids align one-to-one with artists."
     }
   },
   "required": [

@@ -181,7 +181,8 @@ export class NeteaseAPI extends BaseMusicAPI {
     // Search already supplied a plausible recording with different credit
     // labels. Resolve its catalog identity while the provider profile loads;
     // neither result can authorize lyrics without the ordinary admission rules.
-    const identity=spotify&&request.creditedArtistIDs&&typeof context.resolveArtistIdentities==='function'
+    // An incomplete App Remote credit is matched by provider profile names only.
+    const identity=spotify&&!incomplete&&request.creditedArtistIDs&&typeof context.resolveArtistIdentities==='function'
       &&performers.some(p=>!expectedCredits.includes(normalizeRecordingText(p.name)))
       ?context.resolveArtistIdentities({signal:context.signal}).catch(()=>[]):null;
     const choices=await Promise.all(performers.map(async performer=>{

@@ -10,10 +10,12 @@ test('line timing gate requires every exact bound attempt without claiming measu
  const {readFile}=await import('node:fs/promises');
  const corpus=JSON.parse(await readFile(new URL('../../docs/research/artist-discovery-corpus.json',import.meta.url),'utf8'));
  assert.equal(corpus.cases[0].request.recording.item_id,'0n7Ij8XEDfYYFRgBQjNjnf');assert.equal(corpus.cases[0].availabilityEvidence,undefined);
- const row={mode:'candidate',caseID:corpus.cases[0].caseID,run:1,status:200,summary:{lineTimed:true,recordingVerified:true,synchronizationEligible:true,cues:0}};
- const report={runs:1,results:[row]};assert.equal(lineTimingGate(report,corpus,1).passed,true);
- for(const change of [{status:504},{summary:{...row.summary,recordingVerified:false}},{summary:{...row.summary,synchronizationEligible:false}}])
-  assert.equal(lineTimingGate({...report,results:[{...row,...change}]},corpus,1).passed,false);
+ assert.ok(corpus.cases.some(c=>c.request.recording.metadata.observation==='app_remote'&&c.request.recording.metadata.artist_ids?.length===1));
+ const rows=corpus.cases.map(c=>({mode:'candidate',caseID:c.caseID,run:1,status:200,summary:{lineTimed:true,recordingVerified:true,synchronizationEligible:true,cues:0}}));
+ const report={runs:1,results:rows};assert.equal(lineTimingGate(report,corpus,1).passed,true);
+ for(const at of rows.keys())for(const change of [{status:504},{summary:{...rows[at].summary,recordingVerified:false}},{summary:{...rows[at].summary,synchronizationEligible:false}}])
+  assert.equal(lineTimingGate({...report,results:rows.map((row,index)=>index===at?{...row,...change}:row)},corpus,1).passed,false);
+ assert.throws(()=>lineTimingGate({...report,results:rows.slice(1)},corpus,1),/invalid_line_timing_gate/);
  assert.throws(()=>lineTimingGate({...report,results:[]},corpus,1),/invalid_line_timing_gate/);
  const workflow=await readFile(new URL('../../.github/workflows/measured-timing-coverage.yml',import.meta.url),'utf8');assert.match(workflow,/--minimum-line-timed-rate 1/);
 });
