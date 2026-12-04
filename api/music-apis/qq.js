@@ -324,6 +324,9 @@ async function hydrate(songs,context,responses=new Map(),failures=new Map()) {
 }
 async function recoverArtistIdentities(records,request,context,state) {
  if(request.recordingProvider!=='spotify'||!request.creditedArtistIDs||typeof context.resolveArtistIdentities!=='function')return;
+ // An App Remote ID rescues a differently credited release only. It never
+ // delays an exact row the request admits without it.
+ if(request.creditedArtistsComplete===false&&[...records.values()].some(song=>compatible(song,request)))return;
  const candidates=[...records.values()].filter(song=>!compatible(song,request)
   &&song.album&&request.album&&normalizedAlbum(song.album)===normalizedAlbum(request.album)
   &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0);

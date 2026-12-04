@@ -394,4 +394,14 @@ test('an App Remote artist ID leaves NetEase on provider profile names alone',as
   }
   assert.equal((await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']))).result,raw.id);
   assert.equal((await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']),{changeProfile:p=>({...p,alias:[]})})).result,'recording_mismatch');
+  // An empty first page reaches NetEase's second query; the ID must not drop
+  // the artist from it (a non-Han title, so only an ID could widen it).
+  const latin=ids=>spotifySearchRequest({...recording,metadata:{...recording.metadata,title:'Invented Love Song',observation:'app_remote',artists_complete:false,artists:['Eason Chan'],...(ids?{artist_ids:ids}:{})}});
+  const searches=async target=>{
+    const {api,calls}=fixture({songs:[]});
+    const result=await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async()=>[]}).catch(error=>error.code);
+    return {result,queries:calls.filter(u=>u.pathname==='/search').map(u=>u.searchParams.get('keywords'))};
+  };
+  const withID=await searches(latin(['2QcZxAgcs2I1q7CtCkl6MI'])),withoutID=await searches(latin(null));
+  assert.deepEqual(withID,withoutID);assert.equal(withID.queries.length,2);assert.ok(withID.queries.every(query=>query.includes('Eason Chan')));
 });

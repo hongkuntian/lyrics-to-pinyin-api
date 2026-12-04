@@ -29,6 +29,7 @@ for(const row of cases)test(`${row[0]} aliases recover only through the exact ca
  assert.ok(proof);assert.deepEqual(f.song,before);const admitted={...f.song,artistAliasEvidence:proof};
  assert.deepEqual(recoveredArtistNames(admitted,f.target),f.recording.metadata.artists);assert.ok(recordingScore(admitted,f.target)>=0);
  assert.equal(recoverySearchTitle(f.target),f.song.title,'ID-bearing discovery is not restricted to Han titles');
+ assert.equal(recoverySearchTitle({...f.target,creditedArtistsComplete:false}),null,'an incomplete App Remote credit\'s ID never widens NetEase');
  for(const changed of [{creditedArtistIDs:['2123456789ABCDEFGHIJKL']},{creditedArtistNames:['Another Artist']},
   {recordingItemID:'2123456789ABCDEFGHIJKL'},{creditedArtistIDs:undefined}])assert.equal(recordingScore(admitted,{...f.target,...changed}),-1);
 });

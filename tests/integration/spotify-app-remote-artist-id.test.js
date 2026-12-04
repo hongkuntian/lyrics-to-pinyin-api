@@ -10,7 +10,6 @@ import {verifySpotifyBinding,sourceCapsule,spotifyMatchEvidence,spotifyRequestHa
 import {readFileSync} from 'node:fs';
 import {QQMusicAPI} from '../../api/music-apis/qq.js';
 import {QQ_ARTIST_ID_ALIAS_POLICY} from '../../api/utils/artist-alias-recovery.js';
-import {createArtistIdentityResolver} from '../../api/utils/artist-identities.js';
 import {qqIdentityFixture} from '../helpers/qq-artist-identity.js';
 import {artistIDs} from '../helpers/artist-identities.js';
 const qrcFixture=JSON.parse(readFileSync(new URL('../fixtures/qrc-codec-fixtures.json',import.meta.url)));
@@ -139,8 +138,9 @@ test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates fo
  const near=qqIdentityFixture();near.detail.interval=122;const target=appRemoteTarget(near);
  assert.equal((await near.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>near.resolve(target.creditedArtistIDs)})).artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
 });
-test('an exact QQ row survives a hanging identity lookup for a competing same-album row',async()=>{
- const fixture=qqIdentityFixture(),singerMID=fixture.detail.singer[0].mid;
+// QQ returns an exact 'Test' row and a same-album row by another singer.
+function competingQQ() {
+ const fixture=qqIdentityFixture();
  const rows={123:fixture.detail,124:{...structuredClone(fixture.detail),id:124,mid:'00000000000124',singer:[{id:2,mid:'00000000000002',name:'Other'}]}};
  const fetchFn=async(url,init={})=>{
   const payload=init.body?JSON.parse(init.body):null;let body;
@@ -153,12 +153,29 @@ test('an exact QQ row survives a hanging identity lookup for a competing same-al
   }
   return {ok:true,status:200,url:String(url),headers:new Map(),json:async()=>body};
  };
- const api=new QQMusicAPI(),hanging=createArtistIdentityResolver({budgetMs:150,
-  fetchFn:(_,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))});
+ const api=new QQMusicAPI();
+ for(const name of ['searchSong','getRecording','getLyrics']){
+  const original=api[name].bind(api),at=name==='searchSong'?2:1;
+  api[name]=(...args)=>{args[at]={...args[at],fetchFn};return original(...args);};
+ }
  const {artist_ids:_ignored,...metadata}=fixture.recording.metadata;
- const target=spotifySearchRequest({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:['Test'],artist_ids:[artistIDs[0]]}});
- let lookups=0;const started=Date.now();
- const song=await api.searchSong(target.artist,target.title,{...target,fetchFn,resolveArtistIdentities:async()=>{lookups++;return hanging(target.creditedArtistIDs);}});
- assert.equal(song.id,'123');assert.equal(song.artistAliasEvidence,undefined);assert.equal(lookups,1);assert.equal(singerMID,song.creditedArtistMIDs[0]);
- assert.ok(Date.now()-started<2000,'the identity budget bounds the wait');
+ const recording=ids=>({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:['Test'],...(ids?{artist_ids:ids}:{})}});
+ return {api,recording};
+}
+test('an exact QQ row is selected without reading identities for an App Remote request',async()=>{
+ const {api,recording}=competingQQ(),target=spotifySearchRequest(recording([artistIDs[0]]));
+ let lookups=0;const song=await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async()=>{lookups++;return [];}});
+ assert.equal(song.id,'123');assert.equal(song.artistAliasEvidence,undefined);assert.equal(lookups,0,'an exact row needs no identity read');
+});
+test('the App Remote ID cannot spend the QQ provider deadline an exact row needs',async()=>{
+ // Identity reads that finish inside their own budget but after this
+ // provider's (scaled) deadline must not turn an exact QQ row into a 504.
+ for(const ids of [[artistIDs[0]],null]) {
+  const {api,recording}=competingQQ();let lookups=0;
+  const service=createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],providerTimeoutMs:400,
+   resolveArtistIdentitiesFn:async()=>{lookups++;await new Promise(resolve=>setTimeout(resolve,600));return [];},resolveArtistDiscoveryFn:async()=>null,
+   logger:{info(){},error(){}},getContextFn:async()=>null,setContextFn:async()=>{},waitUntilFn:()=>{}});
+  const res=await call(service,recording(ids));
+  assert.equal(res.statusCode,200,JSON.stringify(ids));assert.equal(String(res.body.song.id),'123');assert.equal(lookups,0);
+ }
 });

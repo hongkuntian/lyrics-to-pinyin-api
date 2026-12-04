@@ -79,7 +79,9 @@ still says `artists_complete: false`. The ID reaches these paths only:
 - LRCLIB discovery evidence (`verified-artist-discovery-1`): same album and
   duration within 0.5 s.
 - QQ singer-MID evidence (`artist-id-qq-alias-recovery-1`): same album, the
-  ordinary recording duration bound and Wikidata `P10410` membership.
+  ordinary recording duration bound and Wikidata `P10410` membership. QQ reads
+  the identity only when no row already matches the observed name, so the ID
+  never delays an exact QQ row.
 - The discovery continuation (when the first result lacks measured word timing
   or fails), which searches the identity's native names; each provider's own
   admission rule still decides.
