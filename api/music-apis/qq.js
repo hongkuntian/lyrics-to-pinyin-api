@@ -349,9 +349,11 @@ const observedIdentitySearch=(records,request,context)=>request.recordingProvide
 // Returns the rows that gained identity evidence.
 async function recoverArtistIdentities(records,request,context,state,{always=false}={}) {
  if(request.recordingProvider!=='spotify'||!request.creditedArtistIDs||typeof context.resolveArtistIdentities!=='function')return [];
- // An App Remote ID rescues a differently credited release only. It never
- // delays an exact row the request admits without it.
- if(!always&&request.creditedArtistsComplete===false&&[...records.values()].some(song=>compatible(song,request)))return [];
+ // An App Remote ID rescues a differently credited release only, and its
+ // identity work is optional: it runs only inside optionalIdentityWork
+ // (`always`). Every other App Remote caller, including a cached source hint
+ // (getRecording), proceeds exactly as without the ID.
+ if(!always&&request.creditedArtistsComplete===false)return [];
  const candidates=identityCandidates(records,request);
  if(!candidates.length)return [];
  const read=async()=>{
@@ -394,10 +396,11 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
 // It ends this long before QQ's own deadline, so slow optional work still
 // answers as QQ would without the ID.
 const OPTIONAL_IDENTITY_MARGIN_MS=250;
+const optionalTimeSpent=context=>Number.isFinite(context.providerDeadlineAtMS)&&context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS<=Date.now();
 async function optionalIdentityWork(context,work) {
  cancelled(context.signal);
  // Time already spent: the work does not start.
- if(Number.isFinite(context.providerDeadlineAtMS)&&context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS<=Date.now())return null;
+ if(optionalTimeSpent(context))return null;
  const controller=new AbortController(),relay=()=>controller.abort(context.signal.reason);
  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
  let timer;
@@ -458,8 +461,10 @@ async function searchWithObservedIdentity(records,request,context,responses,fail
 async function observedIdentityResult(records,request,context,responses,failures,state,query,scope) {
  const aborted=error=>error.name==='AbortError'||context.signal?.aborted;
  const legacy=discover(query,{...context,signal:scope}).then(songs=>({songs}),error=>({songs:[],error}));
- // First read on this path, so later reads share this scoped wait.
- const identity=readIdentities({...context,signal:scope},state).then(()=>'identity',()=>'identity');
+ // First read on this path, so later reads share this scoped wait. With the
+ // optional time already spent no read starts: byIdentity answers null.
+ const identity=optionalTimeSpent(context)?new Promise(()=>{})
+  :readIdentities({...context,signal:scope},state).then(()=>'identity',()=>'identity');
  const byIdentity=early=>optionalIdentityWork(context,child=>identitySelection(records,request,child,state,responses,failures,{early}));
  if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity(true);if(selected)return selected;}
  const {songs,error:legacyError}=await legacy;

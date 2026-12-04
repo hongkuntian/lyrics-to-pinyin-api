@@ -95,7 +95,10 @@ still says `artists_complete: false`. The ID reaches these paths only:
   without the ID. For an App Remote request the identity is read before any
   detail request, so an empty or failed identity makes none (Custom mode
   keeps fresh details first, which can correct a legacy credit), and an
-  unresolved Smartbox batch, which ends in a mismatch, reads no identity.
+  unresolved Smartbox batch, which ends in a mismatch, reads no identity in
+  either mode. A cached QQ source hint (from an earlier answer for the same
+  recording) is admitted only as it would be without the ID; an identity
+  admission comes only from the bounded search that follows a rejected hint.
   Identity work on an App Remote request (the identity wait, detail requests
   for its candidates and their sheets) is optional: it does not start once
   its time is spent and ends 250 ms before QQ's provider deadline. When the

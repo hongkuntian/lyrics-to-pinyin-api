@@ -360,14 +360,40 @@ test('Custom mode keeps fresh QQ details that correct a legacy credit',async()=>
 test('optional QQ identity work does not start once its time is spent',async()=>{
  // With time left, the identity admits Smartbox row 123 from its prefetched
  // sheet before the stalled legacy search answers; with the cutoff already
- // passed, QQ answers as it does without the ID.
+ // passed, QQ reads no identity and answers as it does without the ID.
+ let reads=0;
  const outcome=async(ids,providerDeadlineAtMS)=>{
   const {api,recording,resolve}=competingQQ({smartbox:[123],legacyDelayMs:50,artist:'English Test'});
   const target=spotifySearchRequest(recording(ids));
-  return api.searchSong(target.artist,target.title,{...target,providerDeadlineAtMS,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)})
+  return api.searchSong(target.artist,target.title,{...target,providerDeadlineAtMS,resolveArtistIdentities:()=>{reads++;return resolve(target.creditedArtistIDs);}})
    .then(song=>song.id,error=>error.code??error.message);
  };
- assert.equal(await outcome([artistIDs[0]],undefined),'123');
- assert.equal(await outcome([artistIDs[0]],Date.now()),await outcome(null,Date.now()));
- assert.notEqual(await outcome([artistIDs[0]],Date.now()),'123');
+ assert.equal(await outcome([artistIDs[0]],undefined),'123');assert.equal(reads,1);
+ reads=0;const spent=await outcome([artistIDs[0]],Date.now());assert.equal(reads,0,'spent time starts no identity read');
+ assert.equal(spent,await outcome(null,Date.now()));assert.notEqual(spent,'123');
+});
+// A cached QQ source hint (refresh) is admitted only as it would be without
+// the ID: its identity work belongs to the bounded search. Seed the hint with
+// an ID-admitted acquisition of row 123, then refresh while the legacy search
+// answers after 420 ms of a 600 ms provider budget and the identity answers
+// empty after 270 ms. Reading the identity for the hint spent the search's
+// time (504); now both arms give the no-ID answer.
+test('a cached QQ source hint answers as without the App Remote ID and cannot spend the search time',async()=>{
+ const outcomes=[];
+ for(const ids of [[artistIDs[0]],null]) {
+  const first=competingQQ({smartbox:[123],legacy:[123],artist:'English Test'}),second=competingQQ({smartbox:[],legacy:[123],legacyDelayMs:420,artist:'English Test'});
+  let api=first.api,slow=false;
+  const service=createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],providerTimeoutMs:600,
+   resolveArtistIdentitiesFn:async value=>{if(!slow)return first.resolve(value);await new Promise(resolve=>setTimeout(resolve,270));return [];},
+   resolveArtistDiscoveryFn:async()=>null,logger:{info(){},error(){}},getContextFn:async()=>null,setContextFn:async()=>{},waitUntilFn:()=>{}});
+  const seeded=await call(service,first.recording(ids));
+  api=second.api;slow=true;
+  const res=await call(service,second.recording(ids));
+  if(ids) {
+   assert.equal(seeded.statusCode,200);assert.equal(String(seeded.body.song.id),'123');
+   assert.ok(second.calls.some(keys=>keys.includes('details')&&keys.includes('lyric')),'the hint was read');
+  }
+  outcomes.push([res.statusCode,res.body?.code??null]);
+ }
+ assert.deepEqual(outcomes[0],outcomes[1]);assert.deepEqual(outcomes[0],[409,'recording_mismatch']);
 });
