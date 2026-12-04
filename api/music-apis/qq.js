@@ -354,12 +354,17 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
  if(!always&&request.creditedArtistsComplete===false&&[...records.values()].some(song=>compatible(song,request)))return [];
  const candidates=identityCandidates(records,request);
  if(!candidates.length)return [];
- // The identity comes first: none, or a failed read, makes no detail request.
- let identities;
- try{identities=await readIdentities(context,state);}
- catch(error){cancelled(context.signal);if(error.name==='AbortError')throw error;return [];}
- cancelled(context.signal);
- if(!Array.isArray(identities)||!identities.length)return [];
+ const read=async()=>{
+  try{return await readIdentities(context,state);}
+  catch(error){cancelled(context.signal);if(error.name==='AbortError')throw error;return null;}
+  finally{cancelled(context.signal);}
+ };
+ // For an App Remote credit the identity comes first: none, or a failed read,
+ // makes no detail request, as without the ID. Custom mode keeps its order:
+ // fresh details can correct a candidate's credit whatever the identity says.
+ const appRemote=request.creditedArtistsComplete===false;
+ let identities=appRemote?await read():undefined;
+ if(appRemote&&(!Array.isArray(identities)||!identities.length))return [];
  const pending=candidates.filter(song=>!boundLabels.has(song));
  if(pending.length) {
   const payload={comm};
@@ -374,6 +379,7 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
   }
   cancelled(context.signal);
  }
+ if(!appRemote){identities=await read();if(identities===null)return [];}
  const admitted=[];
  for(const previous of candidates) {
   const song=records.get(previous.id);
@@ -389,6 +395,9 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
 // answers as QQ would without the ID.
 const OPTIONAL_IDENTITY_MARGIN_MS=250;
 async function optionalIdentityWork(context,work) {
+ cancelled(context.signal);
+ // Time already spent: the work does not start.
+ if(Number.isFinite(context.providerDeadlineAtMS)&&context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS<=Date.now())return null;
  const controller=new AbortController(),relay=()=>controller.abort(context.signal.reason);
  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
  let timer;
@@ -496,9 +505,11 @@ export class QQMusicAPI extends BaseMusicAPI {
   try {
    await fastDiscover(`${title} ${queryArtist}`,request,context,records,responses,state);
    observed=!state.unresolved&&observedIdentitySearch(records,request,context);
-   if(!observed) {
+   // An unresolved batch ends in a mismatch after the legacy search, so it
+   // reads no identity.
+   if(!observed&&!state.unresolved) {
     await recoverArtistIdentities(records,request,context,state);
-    if(!state.unresolved){const selected=await selectRecording(records,request,context,responses,failures,{measured:true});if(selected)return selected;}
+    const selected=await selectRecording(records,request,context,responses,failures,{measured:true});if(selected)return selected;
    }
   }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;observed=false;}
   cancelled(context.signal);

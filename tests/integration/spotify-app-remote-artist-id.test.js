@@ -157,8 +157,10 @@ test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates fo
 // `emptyLRC` rows an empty LRC sheet under code 0; the legacy search can
 // stall or be unavailable; `lyricUnavailable` sheet requests fail;
 // `lrcStallMs` delays a row's LRC sheet request and `detailStallMs` a
-// details-only request (never the Smartbox batch).
-function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],emptyLRC=[],lyricUnavailable=[],lrcStallMs={},detailStallMs={},legacyDelayMs=0,legacyUnavailable=false,artist='Test',title}={}) {
+// details-only request (never the Smartbox batch); `detailUnavailable` rows
+// fail their Smartbox detail; `legacyCredits` replaces a row's singers in the
+// legacy search only.
+function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],emptyLRC=[],lyricUnavailable=[],lrcStallMs={},detailStallMs={},detailUnavailable=[],legacyCredits={},legacyDelayMs=0,legacyUnavailable=false,artist='Test',title}={}) {
  const fixture=qqIdentityFixture();
  const rows={123:fixture.detail,124:{...structuredClone(fixture.detail),id:124,mid:'00000000000124',singer:[{id:2,mid:'00000000000002',name:'Other'}]},
   125:{...structuredClone(fixture.detail),id:125,mid:'00000000000125',singer:[{id:3,mid:'00000000000003',name:'English Test'}]},
@@ -170,7 +172,7 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
   else if(!payload) {
    legacySignals.push(init.signal);
    if(legacyDelayMs)await new Promise(resolve=>setTimeout(resolve,legacyDelayMs));
-   body=legacyUnavailable?{code:0,data:{}}:{code:0,data:{song:{list:legacy.map(key=>rows[key]).map(r=>({songid:r.id,songmid:r.mid,songname:r.name,interval:r.interval,albumid:r.album.id,albummid:r.album.mid,albumname:r.album.name,singer:r.singer}))}}};
+   body=legacyUnavailable?{code:0,data:{}}:{code:0,data:{song:{list:legacy.map(key=>rows[key]).map(r=>({songid:r.id,songmid:r.mid,songname:r.name,interval:r.interval,albumid:r.album.id,albummid:r.album.mid,albumname:r.album.name,singer:legacyCredits[r.id]??r.singer}))}}};
   }
   else {
    const entries=Object.values(payload).filter(entry=>entry?.param);
@@ -180,7 +182,7 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
    if(stall)await new Promise(resolve=>setTimeout(resolve,stall));
    body={code:0};
    for(const [key,entry] of Object.entries(payload))if(key!=='comm')body[key]=entry.method==='get_song_detail_yqq'
-    ?{code:0,data:{track_info:structuredClone(rows[entry.param.song_id])}}
+    ?(!detailsOnly&&detailUnavailable.includes(entry.param.song_id)?{code:500}:{code:0,data:{track_info:structuredClone(rows[entry.param.song_id])}})
     :sheetless.includes(entry.param.songId)||entry.param.qrc===1&&noQRC.includes(entry.param.songId)?{code:24001}:lyricUnavailable.includes(entry.param.songId)?{code:500}
     :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer[0].name,qrc:entry.param.qrc,crypt:1,
      lyric:entry.param.qrc?qrcFixture.providerQRC:emptyLRC.includes(entry.param.songId)?'':qrcFixture.providerLRC}};
@@ -194,7 +196,9 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
  }
  const {artist_ids:_ignored,...metadata}=fixture.recording.metadata;
  const recording=ids=>({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:[artist],...(title?{title}:{}),...(ids?{artist_ids:ids}:{})}});
- return {api,recording,resolve:fixture.resolve,calls,legacySignals};
+ // Custom mode: a complete Web API credit with its ID.
+ const custom=()=>({...fixture.recording,metadata:{...fixture.recording.metadata,artists:[artist],artist_ids:[artistIDs[0]],...(title?{title}:{})}});
+ return {api,recording,custom,resolve:fixture.resolve,calls,legacySignals};
 }
 // A provider deadline of 400 ms with the given identity resolver.
 const deadlineService=(api,resolveArtistIdentitiesFn)=>createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],providerTimeoutMs:400,
@@ -331,4 +335,39 @@ test('slow optional QQ identity work answers as QQ would without the App Remote 
   }
   assert.deepEqual(statuses,[409,409],name);
  }
+});
+test('an unresolved Smartbox batch reads no App Remote identity',async()=>{
+ // Smartbox row 124's detail fails, so the batch is unresolved and QQ ends in a
+ // mismatch after its legacy search; a 600 ms identity read must not turn that
+ // into a timeout under the 400 ms provider deadline.
+ const slow=async()=>{await new Promise(done=>setTimeout(done,600));return [];};
+ const statuses=[];
+ for(const ids of [[artistIDs[0]],null]) {
+  const {api,recording}=competingQQ({smartbox:[123,124],legacy:[123],detailUnavailable:[124],artist:'English Test'});
+  statuses.push((await call(deadlineService(api,slow),recording(ids))).statusCode);
+ }
+ assert.deepEqual(statuses,[409,409]);
+});
+test('Custom mode keeps fresh QQ details that correct a legacy credit',async()=>{
+ // The legacy search credits row 123 to another singer; its fresh details
+ // credit 'Test', so the complete Custom request matches it exactly even when
+ // the identity is empty.
+ const {api,custom}=competingQQ({smartbox:[],legacy:[123],legacyCredits:{123:[{id:4,mid:'00000000000004',name:'Someone Else'}]}});
+ const target=spotifySearchRequest(custom());
+ const song=await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async()=>[]});
+ assert.equal(song.id,'123');
+});
+test('optional QQ identity work does not start once its time is spent',async()=>{
+ // With time left, the identity admits Smartbox row 123 from its prefetched
+ // sheet before the stalled legacy search answers; with the cutoff already
+ // passed, QQ answers as it does without the ID.
+ const outcome=async(ids,providerDeadlineAtMS)=>{
+  const {api,recording,resolve}=competingQQ({smartbox:[123],legacyDelayMs:50,artist:'English Test'});
+  const target=spotifySearchRequest(recording(ids));
+  return api.searchSong(target.artist,target.title,{...target,providerDeadlineAtMS,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)})
+   .then(song=>song.id,error=>error.code??error.message);
+ };
+ assert.equal(await outcome([artistIDs[0]],undefined),'123');
+ assert.equal(await outcome([artistIDs[0]],Date.now()),await outcome(null,Date.now()));
+ assert.notEqual(await outcome([artistIDs[0]],Date.now()),'123');
 });

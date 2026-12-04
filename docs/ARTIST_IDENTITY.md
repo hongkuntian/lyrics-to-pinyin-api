@@ -92,10 +92,13 @@ still says `artists_complete: false`. The ID reaches these paths only:
   single exact row for which QQ answered "no lyric" (code 24001) to both
   sheet requests falls back to the admitted row; an empty sheet, a rejected,
   conflicting or unavailable exact sheet, or tied exact rows fail as they do
-  without the ID. The identity is read before any detail request, so an
-  empty or failed identity makes none. Identity work on an App Remote
-  request (the identity wait, detail requests for its candidates and their
-  sheets) is optional and ends 250 ms before QQ's provider deadline. When the
+  without the ID. For an App Remote request the identity is read before any
+  detail request, so an empty or failed identity makes none (Custom mode
+  keeps fresh details first, which can correct a legacy credit), and an
+  unresolved Smartbox batch, which ends in a mismatch, reads no identity.
+  Identity work on an App Remote request (the identity wait, detail requests
+  for its candidates and their sheets) is optional: it does not start once
+  its time is spent and ends 250 ms before QQ's provider deadline. When the
   identity admits nothing, or that work runs out of time, the result is the
   one without the ID, including a legacy-search outage. QQ stops its own
   legacy search and identity wait once it answers.
