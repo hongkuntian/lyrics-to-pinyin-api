@@ -8,6 +8,7 @@ import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
 import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,stripTitleDescription,recordingScore,findRecording,RecordingMismatchError,searchTitle} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {buildArtistIdentityEvidence} from '../utils/artist-alias-recovery.js';
+import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 
 const maxBytes=512*1024,legacyOrigin='https://c.y.qq.com',musicuOrigin='https://u.y.qq.com';
 const comm={ct:24,cv:4747474,format:'json',inCharset:'utf-8',outCharset:'utf-8',notice:0,platform:'yqq.json',needNewCode:1,g_tk:5381,chid:'0'};
@@ -236,16 +237,24 @@ function checkedLyric(response,song,qrc) {
 async function lyricPayload(song,qrc,context) {
  return checkedLyric(await service('music.musichallSong.PlayLyricInfo','GetPlayLyricInfo',lyricParam(song.id,qrc),context),song,qrc);
 }
+// Rows for which QQ answered "no lyric" (24001) to both sheet requests.
+const absentSheets=new WeakSet();
+// `context.prefetchedOnly` reads only a sheet already fetched with the
+// Smartbox batch and makes no request.
 async function fetchLyrics(song,context,initialResponse,sourceOnly=false) {
+ let qrcAbsent=false;
  try {
+  if(initialResponse===undefined&&context.prefetchedOnly)return undefined;
   const hex=initialResponse===undefined?await lyricPayload(song,1,context):checkedLyric(initialResponse,song,1);
+  qrcAbsent=!hex;
   if(hex) {
    const raw=decryptQRC(hex),body=qrcBody(raw),labels=body===null?[]:validateHeaders(body,song,context,sourceOnly);
    const parsed=parseQRC(raw,{songId:song.id,duration:song.duration,durationResolution:1});
    if(parsed){const result=clean({...parsed,providerLyricLabels:labels},song);if(result?.lines.length)return result;}
   }
  }catch(error){if(error.name==='AbortError'||context.signal?.aborted||error.code==='recording_mismatch')throw error;}
- cancelled(context.signal);const hex=await lyricPayload(song,0,context);if(!hex)return null;
+ if(context.prefetchedOnly)return undefined;
+ cancelled(context.signal);const hex=await lyricPayload(song,0,context);if(!hex){if(qrcAbsent)absentSheets.add(song);return null;}
  let raw;try{raw=decryptQRC(hex);}catch{throw providerError();}const labels=validateHeaders(raw,song,context,sourceOnly),lines=parseLRC(raw);
  if(lines.length>250||lines.some(l=>!scalar(l.text,2000)||l.timestamp!==null&&(!Number.isFinite(l.timestamp)||l.timestamp<0||l.timestamp>song.duration)))throw mismatch();
  const result=clean({source:'qq',songId:song.id,lines,providerLyricLabels:labels},song);return result?.lines.length?result:null;
@@ -384,30 +393,52 @@ function mergeLegacy(records,songs,state,failures) {
 // the identity admits nothing, the result is the one without the ID,
 // including a legacy outage.
 async function searchWithObservedIdentity(records,request,context,responses,failures,state,query) {
+ // The legacy search and QQ's wait on the identity are this function's own
+ // work: both stop when QQ answers. The acquisition owns the identity lookup.
+ const controller=new AbortController(),relay=()=>controller.abort(context.signal.reason);
+ context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
+ try{return await observedIdentityResult(records,request,context,responses,failures,state,query,controller.signal);}
+ finally{controller.abort();context.signal?.removeEventListener('abort',relay);}
+}
+async function observedIdentityResult(records,request,context,responses,failures,state,query,scope) {
  const aborted=error=>error.name==='AbortError'||context.signal?.aborted;
- const legacy=discover(query,context).then(songs=>({songs}),error=>({songs:[],error}));
- const identity=readIdentities(context,state).then(()=>'identity',()=>'identity');
- const byIdentity=async({measured=false}={})=>{
-  const admitted=await recoverArtistIdentities(records,request,context,state,{always:true});
+ const legacy=discover(query,{...context,signal:scope}).then(songs=>({songs}),error=>({songs:[],error}));
+ // First read on this path, so later reads share this scoped wait.
+ const identity=readIdentities({...context,signal:scope},state).then(()=>'identity',()=>'identity');
+ const byIdentity=async({early=false}={})=>{
+  let admitted;
+  try {
+   // No identity, nothing to admit: no detail request for its candidates.
+   const identities=await readIdentities(context,state);
+   if(!Array.isArray(identities)||!identities.length)return null;
+   admitted=await recoverArtistIdentities(records,request,context,state,{always:true});
+  }catch(error){if(aborted(error))throw error;return null;}
   if(!admitted.length)return null;
-  try{const selected=await selectRecording(new Map(admitted.map(song=>[song.id,song])),request,context,responses,failures,{measured});if(selected)return selected;}
-  catch(error){if(aborted(error))throw error;}
+  try {
+   // Before the legacy rows exist, only a sheet already fetched with the
+   // Smartbox batch, with complete usable measured timing, may win.
+   const selected=early
+    ?await selectRecording(new Map(admitted.map(song=>[song.id,song])),request,{...context,prefetchedOnly:true},responses,new Map())
+    :await selectRecording(new Map(admitted.map(song=>[song.id,song])),request,context,responses,failures);
+   if(selected&&(!early||!needsTimingDiscovery({song:selected,lyrics:selected.lyricsData})))return selected;
+  }catch(error){if(aborted(error))throw error;}
   // Evidence that selected nothing must not admit these rows elsewhere.
   for(const song of admitted)delete song.artistAliasEvidence;
   return null;
  };
- // Before the legacy rows exist, only a word-timed Smartbox row may win.
- if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity({measured:true});if(selected)return selected;}
+ if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity({early:true});if(selected)return selected;}
  const {songs,error:legacyError}=await legacy;
  if(legacyError&&(aborted(legacyError)||legacyError instanceof RecordingMismatchError))throw legacyError;
  mergeLegacy(records,songs,state,failures);
  let exactError;
- if([...records.values()].some(song=>compatible(song,request))) {
+ const exact=[...records.values()].filter(song=>compatible(song,request));
+ if(exact.length) {
   try{const selected=await selectRecording(records,request,context,responses,failures);if(selected)return selected;}
   catch(error){if(aborted(error))throw error;exactError=error;}
-  // Exact rows that returned a sheet but still failed (a conflict) stay
-  // closed; only absent exact sheets fall through to identity evidence.
-  if([...records.values()].some(song=>compatible(song,request)&&song.lyricsData?.lines.length))throw exactError??mismatch();
+  // Only a single exact row QQ confirmed has no sheet (24001 to both sheet
+  // requests) falls through to identity evidence. A rejected or conflicting
+  // sheet, a provider error, or tied exact rows fail as without the ID.
+  if(exact.length!==1||!absentSheets.has(exact[0]))throw exactError??mismatch();
  }
  const selected=await byIdentity();if(selected)return selected;
  throw legacyError??exactError??mismatch();

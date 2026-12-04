@@ -123,8 +123,8 @@ test('QQ admits a one-singer App Remote source only through the observed artist 
  await assert.rejects(unbound.api.searchSong(withoutID.artist,withoutID.title,{...withoutID,resolveArtistIdentities:()=>assert.fail('no observed ID, no identity lookup')}),{code:'recording_mismatch'});
 });
 test('an App Remote ID keeps the Smartbox row when the QQ legacy search is unavailable',async()=>{
- // The identity wait runs after the legacy search; its failure must not drop
- // the differently credited row Smartbox already found.
+ // The legacy search runs alongside the identity read; its failure must not
+ // drop the differently credited row Smartbox already found.
  const fixture=qqIdentityFixture();fixture.legacyUnavailable();const target=appRemoteTarget(fixture);let lookups=0;
  const song=await fixture.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async()=>{lookups++;return fixture.resolve(target.creditedArtistIDs);}});
  assert.equal(song.id,'123');assert.equal(song.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);assert.equal(lookups,1);
@@ -151,25 +151,32 @@ test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates fo
 });
 // QQ rows for one Example-album recording: 123 by 'Test' (whose singer MID
 // the identity fixture lists under P10410 for 'English Test'), 124 by
-// another singer, 125 credited 'English Test'. `smartbox` and `legacy` choose
-// what each search returns; `sheetless` rows have no lyric sheet; the legacy
-// search can stall or be unavailable.
-function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],legacyDelayMs=0,legacyUnavailable=false,artist='Test'}={}) {
+// another singer, 125 credited 'English Test', 126 credited 'English Test'
+// with that same MID. `smartbox` and `legacy` choose what each search
+// returns; `sheetless` rows have no lyric sheet, `noQRC` rows no QRC sheet;
+// the legacy search can stall or be unavailable; `lyricUnavailable` sheet
+// requests fail; `lrcStallMs` delays a row's LRC sheet request.
+function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],lyricUnavailable=[],lrcStallMs={},legacyDelayMs=0,legacyUnavailable=false,artist='Test'}={}) {
  const fixture=qqIdentityFixture();
  const rows={123:fixture.detail,124:{...structuredClone(fixture.detail),id:124,mid:'00000000000124',singer:[{id:2,mid:'00000000000002',name:'Other'}]},
-  125:{...structuredClone(fixture.detail),id:125,mid:'00000000000125',singer:[{id:3,mid:'00000000000003',name:'English Test'}]}};
+  125:{...structuredClone(fixture.detail),id:125,mid:'00000000000125',singer:[{id:3,mid:'00000000000003',name:'English Test'}]},
+  126:{...structuredClone(fixture.detail),id:126,mid:'00000000000126',singer:[{...fixture.detail.singer[0],name:'English Test'}]}};
+ const calls=[],legacySignals=[];
  const fetchFn=async(url,init={})=>{
-  const payload=init.body?JSON.parse(init.body):null;let body;
+  const payload=init.body?JSON.parse(init.body):null;let body;calls.push(payload?Object.keys(payload).filter(key=>key!=='comm'):[String(url)]);
   if(!payload&&String(url).includes('smartbox_new.fcg'))body={code:0,data:{song:{count:smartbox.length,itemlist:smartbox.map(key=>rows[key]).map(r=>({id:String(r.id),docid:String(r.id),mid:r.mid,name:r.name,singer:r.singer[0].name}))}}};
   else if(!payload) {
+   legacySignals.push(init.signal);
    if(legacyDelayMs)await new Promise(resolve=>setTimeout(resolve,legacyDelayMs));
    body=legacyUnavailable?{code:0,data:{}}:{code:0,data:{song:{list:legacy.map(key=>rows[key]).map(r=>({songid:r.id,songmid:r.mid,songname:r.name,interval:r.interval,albumid:r.album.id,albummid:r.album.mid,albumname:r.album.name,singer:r.singer}))}}};
   }
   else {
+   const stall=Math.max(0,...Object.values(payload).filter(entry=>entry?.param?.qrc===0).map(entry=>lrcStallMs[entry.param.songId]??0));
+   if(stall)await new Promise(resolve=>setTimeout(resolve,stall));
    body={code:0};
    for(const [key,entry] of Object.entries(payload))if(key!=='comm')body[key]=entry.method==='get_song_detail_yqq'
     ?{code:0,data:{track_info:structuredClone(rows[entry.param.song_id])}}
-    :sheetless.includes(entry.param.songId)?{code:24001}
+    :sheetless.includes(entry.param.songId)||entry.param.qrc===1&&noQRC.includes(entry.param.songId)?{code:24001}:lyricUnavailable.includes(entry.param.songId)?{code:500}
     :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer[0].name,qrc:entry.param.qrc,crypt:1,lyric:entry.param.qrc?qrcFixture.providerQRC:qrcFixture.providerLRC}};
   }
   return {ok:true,status:200,url:String(url),headers:new Map(),json:async()=>body};
@@ -181,7 +188,7 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],legacyDel
  }
  const {artist_ids:_ignored,...metadata}=fixture.recording.metadata;
  const recording=ids=>({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:[artist],...(ids?{artist_ids:ids}:{})}});
- return {api,recording,resolve:fixture.resolve};
+ return {api,recording,resolve:fixture.resolve,calls,legacySignals};
 }
 // A provider deadline of 400 ms with the given identity resolver.
 const deadlineService=(api,resolveArtistIdentitiesFn)=>createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],providerTimeoutMs:400,
@@ -205,8 +212,8 @@ test('the App Remote ID cannot spend the QQ provider deadline an exact row needs
 });
 test('an exact QQ row only the legacy search finds is not held back by the App Remote identity read',async()=>{
  // Smartbox suggests only the differently credited same-album row; the legacy
- // search holds the exact row. QQ may start the identity read, but waits for
- // it only after the legacy search, whose exact row needs no identity.
+ // search, running alongside the identity read, holds the exact row, which
+ // needs no identity.
  for(const ids of [[artistIDs[0]],null]) {
   const {api,recording}=competingQQ({smartbox:[124]});
   const service=createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],providerTimeoutMs:400,
@@ -237,4 +244,47 @@ test('an unavailable QQ legacy search stays a provider failure when the App Remo
   await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:resolveFn}),/QQ provider unavailable/,name);
  }
 });
-
+test('an exact QQ legacy row whose sheet is rejected or unavailable fails as it does without the App Remote ID',async()=>{
+ // The legacy rows arrive before the identity, so the exact row is examined
+ // first; only a sheet QQ does not have falls through to identity evidence.
+ const slow=resolve=>async ids=>{await new Promise(done=>setTimeout(done,30));return resolve(ids);};
+ for(const [name,options,expected] of [
+  ['rejected sheet',{},{code:'recording_mismatch'}],
+  ['sheet request fails',{lyricUnavailable:[125]},/QQ provider unavailable/],
+ ]) {
+  for(const ids of [[artistIDs[0]],null]) {
+   const {api,recording,resolve}=competingQQ({smartbox:[123],legacy:[125],artist:'English Test',...options});
+   const target=spotifySearchRequest(recording(ids));
+   await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>slow(resolve)(target.creditedArtistIDs)}),expected,`${name} ${JSON.stringify(ids)}`);
+  }
+ }
+});
+test('an App Remote identity that admits nothing adds no QQ detail request',async()=>{
+ // A legacy-only same-album row by another singer would need fresh details
+ // only for identity evidence; without an identity QQ never asks for them.
+ for(const ids of [[artistIDs[0]],null]) {
+  const {api,recording,calls}=competingQQ({smartbox:[123],legacy:[124],artist:'English Test'});
+  const target=spotifySearchRequest(recording(ids));
+  await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async()=>[]}),{code:'recording_mismatch'},JSON.stringify(ids));
+  assert.ok(!calls.flat().includes('details_124'),JSON.stringify(calls));
+ }
+});
+test('QQ stops its own legacy search and identity wait once a row is selected',async()=>{
+ const {api,recording,resolve,legacySignals}=competingQQ({smartbox:[123],legacyDelayMs:200,artist:'English Test'});
+ const target=spotifySearchRequest(recording([artistIDs[0]]));
+ const song=await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)});
+ assert.equal(song.id,'123');assert.equal(legacySignals.length,1);assert.equal(legacySignals[0].aborted,true);
+ // QQ's own wait on a still-pending identity also ends when the exact legacy row wins.
+ const exact=competingQQ({smartbox:[124],legacy:[123]});let reader;
+ const plain=spotifySearchRequest(exact.recording([artistIDs[0]]));
+ const found=await exact.api.searchSong(plain.artist,plain.title,{...plain,resolveArtistIdentities:({signal})=>{reader=signal;return new Promise(()=>{});}});
+ assert.equal(found.id,'123');assert.equal(reader.aborted,true);
+});
+test('before the legacy rows exist QQ makes no sheet request for a row the App Remote ID admits',async()=>{
+ // The identity arrives first and admits Smartbox row 126, whose batch has no
+ // QRC; its LRC request would stall past the deadline. The exact legacy row
+ // 123 must not wait behind it.
+ const {api,recording,resolve}=competingQQ({smartbox:[126],legacy:[123],noQRC:[126],lrcStallMs:{126:600},legacyDelayMs:20});
+ const res=await call(deadlineService(api,resolve),recording([artistIDs[0]]));
+ assert.equal(res.statusCode,200);assert.equal(String(res.body.song.id),'123');
+});

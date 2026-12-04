@@ -85,11 +85,15 @@ still says `artists_complete: false`. The ID reaches these paths only:
   compilation), which then wins as it does without the ID. When Smartbox
   finds only differently credited same-album rows, QQ runs its legacy search
   and the identity read together: an exact legacy row is selected without
-  waiting for the identity, and a word-timed row the identity admits without
-  waiting for the legacy search. An exact row whose sheet QQ lacks falls back
-  to the admitted row; one whose sheets conflict still fails. When the
-  identity admits nothing, the result is the one without the ID, including a
-  legacy-search outage.
+  waiting for the identity. Before the legacy rows exist, a row the identity
+  admits wins only from the sheet already fetched with Smartbox, and only
+  with complete usable measured timing (the shared timing-discovery rule).
+  Only a single exact row QQ confirmed has no sheet falls back to the admitted
+  row; a rejected, conflicting or unavailable exact sheet, or tied exact rows,
+  fail as they do without the ID. When the identity admits nothing, the
+  result is the one without the ID, including a legacy-search outage, and QQ
+  makes no detail request for identity candidates. QQ stops its own legacy
+  search and identity wait once it answers.
 - The discovery continuation (when the first result lacks measured word timing
   or fails), which searches the identity's native names; each provider's own
   admission rule still decides.
