@@ -24,6 +24,22 @@ test('push validation preserves default Swift Codable dates and rejects stale or
   }
   assert.throws(()=>validatePush(valid,pushTime+8000),{code:'push_observation_expired'});
 });
+test('push validation accepts the lines around the sung one and bounds each of them',()=>{
+  const valid=pushBody();
+  Object.assign(valid.state,{previousOriginal:'你说过会回来',nextOriginal:'灯一盏一盏亮',laterOriginals:['夜慢慢变长','等你'],lineIndex:3});
+  assert.deepEqual(validatePush(valid,pushTime).state,valid.state);
+  // A song's opening is keyed just before its first line; an earlier build sends none of these.
+  for(const mutate of [b=>b.state.lineIndex=-1,b=>delete b.state.previousOriginal,b=>b.state.laterOriginals=[],
+    b=>{delete b.state.laterOriginals;delete b.state.lineIndex;}]) {
+    const b=structuredClone(valid);mutate(b);assert.equal(validatePush(b,pushTime).observed,pushTime/1000);
+  }
+  for(const mutate of [b=>b.state.previousOriginal='字'.repeat(90),b=>b.state.previousOriginal=1,
+    b=>b.state.laterOriginals='等你',b=>b.state.laterOriginals=['一','二','三'],b=>b.state.laterOriginals=['字'.repeat(90)],
+    b=>b.state.laterOriginals=[1],b=>b.state.lineIndex=-2,b=>b.state.lineIndex=1.5,b=>b.state.lineIndex='3',
+    b=>b.state.lineIndex=100001,b=>b.state.followingOriginals=[]]) {
+    const b=structuredClone(valid);mutate(b);assert.throws(()=>validatePush(b,pushTime),{code:'invalid_request'});
+  }
+});
 test('HTTP/2 delivery chooses the correct environment, topic, priority and zero expiry',async()=>{
   for(const environment of ['development','production']) for(const bundleID of ['com.hongkuntian.Lyrica.Debug','com.hongkuntian.Lyrica']) {
     let host,headers,body,closed=false;

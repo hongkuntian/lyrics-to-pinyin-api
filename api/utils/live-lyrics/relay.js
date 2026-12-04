@@ -6,6 +6,9 @@ import {admitMemberRelay} from '../membership/store.js';
 const fail=()=>{throw new LibraryError('invalid_request',400);};
 const limits={recordingID:128,title:256,artist:256,lineID:96,original:800,pronunciation:500,translation:400,nextOriginal:256};
 const other=['rubyReadings','pronunciationAbove','centered','artwork','progress','part','parts','phase','playing','observedAt','sequence'];
+// The lines around the sung one. Optional: earlier app builds send none of them.
+const neighbours=['previousOriginal','laterOriginals','lineIndex'];
+const neighbour=value=>typeof value==='string'&&Buffer.byteLength(JSON.stringify(value))<=256;
 const phases=['waiting','loading','lyrics','untimed','instrumental','unavailable','ended'];
 export function validatePush(body,now=Date.now()) {
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['activityID','token','environment','reason','state'].includes(k)))fail();
@@ -13,7 +16,7 @@ export function validatePush(body,now=Date.now()) {
     typeof body.token!=='string'||!/^[a-f0-9]{64,512}$/.test(body.token)||body.token.length%2||
     !['development','production'].includes(body.environment)||!['content','progress','heartbeat'].includes(body.reason))fail();
   const state=body.state;
-  if(!state||typeof state!=='object'||Array.isArray(state)||Object.keys(state).some(k=>!Object.hasOwn(limits,k)&&!other.includes(k)))fail();
+  if(!state||typeof state!=='object'||Array.isArray(state)||Object.keys(state).some(k=>!Object.hasOwn(limits,k)&&!other.includes(k)&&!neighbours.includes(k)))fail();
   for(const [key,bytes] of Object.entries(limits))if(typeof state[key]!=='string'||Buffer.byteLength(JSON.stringify(state[key]))>bytes)fail();
   if(!Array.isArray(state.rubyReadings)||state.rubyReadings.length>800||state.rubyReadings.some(r=>typeof r!=='string'||Buffer.byteLength(r)>128)||
     ['pronunciationAbove','centered','playing'].some(k=>typeof state[k]!=='boolean')||!phases.includes(state.phase)||
@@ -21,6 +24,9 @@ export function validatePush(body,now=Date.now()) {
     !Number.isInteger(state.parts)||state.parts<1||state.parts>1000||!Number.isInteger(state.part)||state.part<0||state.part>=state.parts||
     !Number.isSafeInteger(state.sequence)||state.sequence<1||state.sequence>2147483647||!Number.isFinite(state.observedAt))fail();
   if(state.artwork!=null&&(typeof state.artwork!=='string'||state.artwork.length>1200||Buffer.from(state.artwork,'base64').toString('base64')!==state.artwork))fail();
+  if(state.previousOriginal!=null&&!neighbour(state.previousOriginal))fail();
+  if(state.laterOriginals!=null&&(!Array.isArray(state.laterOriginals)||state.laterOriginals.length>2||!state.laterOriginals.every(neighbour)))fail();
+  if(state.lineIndex!=null&&(!Number.isInteger(state.lineIndex)||state.lineIndex<-1||state.lineIndex>100000))fail();
   // Swift's default Codable date uses seconds since 2001, as ActivityKit expects.
   const observed=state.observedAt+978307200;
   if(observed>now/1000+2)fail();
