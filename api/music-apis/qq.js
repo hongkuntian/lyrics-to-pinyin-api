@@ -322,15 +322,27 @@ async function hydrate(songs,context,responses=new Map(),failures=new Map()) {
   await Promise.race([Promise.all(workers),failed]);
  }finally{context.signal?.removeEventListener('abort',relay);}
 }
-async function recoverArtistIdentities(records,request,context,state) {
- if(request.recordingProvider!=='spotify'||!request.creditedArtistIDs||typeof context.resolveArtistIdentities!=='function')return;
+const readIdentities=(context,state)=>{
+ if(!state.identities){state.identities=Promise.resolve().then(()=>context.resolveArtistIdentities({signal:context.signal}));state.identities.catch(()=>{});}
+ return state.identities;
+};
+// Same-album rows only identity evidence could admit.
+const identityCandidates=(records,request)=>[...records.values()].filter(song=>!compatible(song,request)
+ &&song.album&&request.album&&normalizedAlbum(song.album)===normalizedAlbum(request.album)
+ &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0);
+// An incomplete App Remote credit with an observed ID, whose Smartbox rows
+// include no compatible row but some identity candidate.
+const observedIdentitySearch=(records,request,context)=>request.recordingProvider==='spotify'&&!!request.creditedArtistIDs
+ &&request.creditedArtistsComplete===false&&typeof context.resolveArtistIdentities==='function'
+ &&![...records.values()].some(song=>compatible(song,request))&&identityCandidates(records,request).length>0;
+// Returns the rows that gained identity evidence.
+async function recoverArtistIdentities(records,request,context,state,{always=false}={}) {
+ if(request.recordingProvider!=='spotify'||!request.creditedArtistIDs||typeof context.resolveArtistIdentities!=='function')return [];
  // An App Remote ID rescues a differently credited release only. It never
  // delays an exact row the request admits without it.
- if(request.creditedArtistsComplete===false&&[...records.values()].some(song=>compatible(song,request)))return;
- const candidates=[...records.values()].filter(song=>!compatible(song,request)
-  &&song.album&&request.album&&normalizedAlbum(song.album)===normalizedAlbum(request.album)
-  &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0);
- if(!candidates.length)return;
+ if(!always&&request.creditedArtistsComplete===false&&[...records.values()].some(song=>compatible(song,request)))return [];
+ const candidates=identityCandidates(records,request);
+ if(!candidates.length)return [];
  const pending=candidates.filter(song=>!boundLabels.has(song));
  if(pending.length) {
   const payload={comm};
@@ -345,15 +357,60 @@ async function recoverArtistIdentities(records,request,context,state) {
   }
  }
  let identities;
- try{identities=await (state.identities??=Promise.resolve().then(()=>context.resolveArtistIdentities({signal:context.signal})));}
- catch(error){cancelled(context.signal);if(error.name==='AbortError')throw error;return;}
+ try{identities=await readIdentities(context,state);}
+ catch(error){cancelled(context.signal);if(error.name==='AbortError')throw error;return [];}
  cancelled(context.signal);
+ const admitted=[];
  for(const previous of candidates) {
   const song=records.get(previous.id);
   const performers=song.creditedArtistNames.map((name,index)=>({id:song.creditedArtistIDs[index],mid:song.creditedArtistMIDs[index],name}));
   const evidence=buildArtistIdentityEvidence(song,performers,request,new Map(),identities);
-  if(evidence)song.artistAliasEvidence=evidence;
+  if(evidence){song.artistAliasEvidence=evidence;admitted.push(song);}
  }
+ return admitted;
+}
+function mergeLegacy(records,songs,state,failures) {
+ for(const song of songs) {
+  if(state.excluded.has(song.id))continue;
+  const known=records.get(song.id);
+  if(known){if(known.qqMID!==song.qqMID)failures.set(song.id,mismatch());}
+  else records.set(song.id,song);
+ }
+}
+// Smartbox found only rows that identity evidence could admit. The legacy
+// search and the identity read run together and the first usable result
+// wins: an exact legacy row never waits for the identity, and a stalled
+// legacy search never holds back an admitted word-timed Smartbox row. When
+// the identity admits nothing, the result is the one without the ID,
+// including a legacy outage.
+async function searchWithObservedIdentity(records,request,context,responses,failures,state,query) {
+ const aborted=error=>error.name==='AbortError'||context.signal?.aborted;
+ const legacy=discover(query,context).then(songs=>({songs}),error=>({songs:[],error}));
+ const identity=readIdentities(context,state).then(()=>'identity',()=>'identity');
+ const byIdentity=async({measured=false}={})=>{
+  const admitted=await recoverArtistIdentities(records,request,context,state,{always:true});
+  if(!admitted.length)return null;
+  try{const selected=await selectRecording(new Map(admitted.map(song=>[song.id,song])),request,context,responses,failures,{measured});if(selected)return selected;}
+  catch(error){if(aborted(error))throw error;}
+  // Evidence that selected nothing must not admit these rows elsewhere.
+  for(const song of admitted)delete song.artistAliasEvidence;
+  return null;
+ };
+ // Before the legacy rows exist, only a word-timed Smartbox row may win.
+ if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity({measured:true});if(selected)return selected;}
+ const {songs,error:legacyError}=await legacy;
+ if(legacyError&&(aborted(legacyError)||legacyError instanceof RecordingMismatchError))throw legacyError;
+ mergeLegacy(records,songs,state,failures);
+ let exactError;
+ if([...records.values()].some(song=>compatible(song,request))) {
+  try{const selected=await selectRecording(records,request,context,responses,failures);if(selected)return selected;}
+  catch(error){if(aborted(error))throw error;exactError=error;}
+  // Exact rows that returned a sheet but still failed (a conflict) stay
+  // closed; only absent exact sheets fall through to identity evidence.
+  if([...records.values()].some(song=>compatible(song,request)&&song.lyricsData?.lines.length))throw exactError??mismatch();
+ }
+ const selected=await byIdentity();if(selected)return selected;
+ throw legacyError??exactError??mismatch();
 }
 async function selectRecording(records,request,context,responses,failures,{measured=false}={}) {
  const ranked=[...records.values()].filter(s=>compatible(s,request)).map(song=>({song,score:recordingScore(song,request)})).sort((a,b)=>b.score-a.score);
@@ -378,18 +435,19 @@ export class QQMusicAPI extends BaseMusicAPI {
   cancelled(context.signal);if(!scalar(artist,2048)||!scalar(title,1000)||!Number.isFinite(context.duration)||context.duration<=0||context.duration>7200)return null;
   const request={...context,artist,title},records=new Map(),responses=new Map(),failures=new Map(),state={unresolved:false,excluded:new Set()};
   const queryArtist=context.artistSearchNames?.join(' & ')??artist;
+  let observed=false;
   try {
    await fastDiscover(`${title} ${queryArtist}`,request,context,records,responses,state);
-   await recoverArtistIdentities(records,request,context,state);
-   if(!state.unresolved){const selected=await selectRecording(records,request,context,responses,failures,{measured:true});if(selected)return selected;}
-  }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;}
-  cancelled(context.signal);const songs=await discover(`${queryArtist} ${searchTitle(title)}`,context);
-  for(const song of songs) {
-   if(state.excluded.has(song.id))continue;
-   const known=records.get(song.id);
-   if(known){if(known.qqMID!==song.qqMID)failures.set(song.id,mismatch());}
-   else records.set(song.id,song);
-  }
+   observed=!state.unresolved&&observedIdentitySearch(records,request,context);
+   if(!observed) {
+    await recoverArtistIdentities(records,request,context,state);
+    if(!state.unresolved){const selected=await selectRecording(records,request,context,responses,failures,{measured:true});if(selected)return selected;}
+   }
+  }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;observed=false;}
+  cancelled(context.signal);
+  if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,`${queryArtist} ${searchTitle(title)}`);
+  const songs=await discover(`${queryArtist} ${searchTitle(title)}`,context);
+  mergeLegacy(records,songs,state,failures);
   // A legacy subset cannot erase fresh version labels, missing potentially
   // eligible metadata, or a measured-sheet conflict from the fast discovery.
   if(state.unresolved)throw mismatch();if(!records.size)return null;

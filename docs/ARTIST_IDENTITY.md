@@ -79,9 +79,17 @@ still says `artists_complete: false`. The ID reaches these paths only:
 - LRCLIB discovery evidence (`verified-artist-discovery-1`): same album and
   duration within 0.5 s.
 - QQ singer-MID evidence (`artist-id-qq-alias-recovery-1`): same album, the
-  ordinary recording duration bound and Wikidata `P10410` membership. QQ reads
-  the identity only when no row already matches the observed name, so the ID
-  never delays an exact QQ row.
+  ordinary recording duration bound and Wikidata `P10410` membership. A row
+  Smartbox already found that is compatible under the observed name skips the
+  identity read, including an exact-name row on another album (a
+  compilation), which then wins as it does without the ID. When Smartbox
+  finds only differently credited same-album rows, QQ runs its legacy search
+  and the identity read together: an exact legacy row is selected without
+  waiting for the identity, and a word-timed row the identity admits without
+  waiting for the legacy search. An exact row whose sheet QQ lacks falls back
+  to the admitted row; one whose sheets conflict still fails. When the
+  identity admits nothing, the result is the one without the ID, including a
+  legacy-search outage.
 - The discovery continuation (when the first result lacks measured word timing
   or fails), which searches the identity's native names; each provider's own
   admission rule still decides.
