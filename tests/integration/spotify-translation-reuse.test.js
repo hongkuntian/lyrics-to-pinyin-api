@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {libraryDB} from '../helpers/library-db.js';
 import {makeDocument} from '../../api/utils/song-library/document.js';
 import {sourceCapsule,spotifyBinding} from '../../api/utils/song-library/spotify-recording.js';
-import {parseTranslation,requestBody,translationRecipe} from '../../api/utils/song-library/translation.js';
+import {generate,parseTranslation,requestBody,translationRecipe} from '../../api/utils/song-library/translation.js';
 
 const policy='bridge-test',recording={version:3,provider:'spotify',item_id:'0123456789ABCDEFGHIJKL',metadata:{origin:'spotify',observation:'web_api',artists_complete:true,title:'Song',artists:['Artist'],duration_ms:240000}};
 function response() {
@@ -68,4 +68,30 @@ test('a supplied generation request containing other metadata is not proof for r
   const body=requestBody(apple),input=JSON.parse(body.input[0].content);input.title='Unverified context';
   await ready(store,apple,{generationRequest:{...body,input:[{role:'user',content:JSON.stringify(input)}]}});
   assert.equal(await store.translation(spotify.id,'en'),null);
+});
+
+
+test('Spotify jobs admitted before direct repair keep their frozen prompt and recording context',async()=>{
+ const [,doc]=documents();
+ const generationRequest=requestBody(doc,'fr',{directRepair:false});
+ assert.notEqual(generationRequest.instructions,requestBody(doc,'fr').instructions);
+ let calls=0;
+ const fetchFn=async(_url,{body})=>{
+  calls++;
+  assert.deepEqual(JSON.parse(body),generationRequest);
+  return new Response(JSON.stringify({
+   model:generationRequest.model,service_tier:generationRequest.service_tier,status:'completed',
+   usage:{input_tokens:100,output_tokens:100},
+   output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({
+    translations:{L0001:'Le vent arrive.',L0002:'La mer est ici.'},sourceNotes:[],
+   })}]}],
+  }));
+ };
+ const result=await generate(doc,{apiKey:'fixture',target:'fr',generationRequest,fetchFn});
+ assert.equal(result.content.lines[0].lyricText,'Le vent arrive.');
+ const changedContext=JSON.parse(generationRequest.input[0].content);
+ changedContext.title='Unverified title';
+ await assert.rejects(generate(doc,{apiKey:'fixture',target:'fr',fetchFn,
+  generationRequest:{...generationRequest,input:[{role:'user',content:JSON.stringify(changedContext)}]}}),{code:'source_context_unavailable'});
+ assert.equal(calls,1);
 });

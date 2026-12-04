@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canonicalTarget,languagePolicy,requireDirection,environmentLanguagePolicy} from '../../api/utils/song-library/languages.js';
+import {createHash} from 'node:crypto';
+import {canonicalTarget,languagePolicy,requireDirection,environmentLanguagePolicy,TARGETS} from '../../api/utils/song-library/languages.js';
 import {requestBody,translationRecipe,LEGACY_RECIPE} from '../../api/utils/song-library/translation.js';
 import {selectionV2,explanationBody,explanationKey,explanationRecipe} from '../../api/utils/song-library/study-explanation.js';
 import {digest} from '../../api/utils/song-library/store.js';
@@ -78,6 +79,26 @@ test('new fidelity recipes preserve named entities while legacy queued English p
   assert.match(requestBody(source,target).instructions,/did not is not never/);
  }
  assert.throws(()=>requestBody(source,'fr',{legacy:true}),{code:'generation_configuration_unavailable'});
+});
+
+test('direct typo repair uses the evaluated prompt for every output language',()=>{
+ const evaluated={
+  en:['08c16b09bfa1a59138922703b391df12fc5d601c938a42bb1680c71fd980a593','6d20d8ea25df430f76037e50da8029a821f84068228bcd48b8f3ed9ef85441e9'],
+  fr:['cab9169dfc1f811d4923d4f5856e94d661295794b1e829cdea237afc1d53f34c','9da7a8610986c15725271f674fcfce5d3467f5d60d45739edfa0db27653e96c1'],
+  es:['79fe301bdb7f5453c1db075cb5d2d20e6584fb3f751d8c07f43cd1ec5174fa07','bfc41a45701e368522bfce649dbf06085f2bfc92e6ada91f57cdb58b6c19880d'],
+  'zh-Hans':['5d02aa83f83ef6c1e16b3b7c38ecad7ab31ba48b165c27babaea1f70af430289','791f5c001c6bb04e6bdcb10ed62abb5654623186cd5df730e9da2a540713c697'],
+  'zh-Hant':['f026fdd7c6dd32de7f93fa7f7e88b9a22999e38f989a7a7273d8c894ae3073d5','f32de01384e91f7af17d1bc8c3cc744cd315f17e4e973e6c97ad862dcc852820'],
+ };
+ assert.deepEqual(Object.keys(evaluated),Object.keys(TARGETS));
+ const fingerprint=text=>createHash('sha256').update(text).digest('hex');
+ for(const [target,[previousHash,directHash]] of Object.entries(evaluated)){
+  const previous=requestBody(source,target,{directRepair:false});
+  const direct=requestBody(source,target);
+  assert.equal(fingerprint(previous.instructions),previousHash,target);
+  assert.equal(fingerprint(direct.instructions),directHash,target);
+  assert.deepEqual({...direct,instructions:previous.instructions},previous,target);
+  assert.notEqual(translationRecipe(target),target==='en'?'song-clause-6-roles-4':'song-multilingual-6');
+ }
 });
 
 test('new explanation languages use precise grammar rules without changing released English recipes',()=>{
