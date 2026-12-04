@@ -152,6 +152,8 @@ export function createSpotifyLyricsService(dependencies={}) {
                   return hasUsableLyrics(lyrics,{duration:song.duration})?qualifyLyricTiming({song,lyrics,api,target}):null;
                 });
             };
+            // QQ ends optional App Remote identity work before this deadline.
+            const searchMs=Math.max(1,Math.min(providerTimeoutMs,deadline-Date.now())),providerDeadlineAtMS=Date.now()+searchMs;
             const discovered=await withDeadline(async signal=>{
               const fresh=await hintedRecording(api,searchTarget,hintContext,{signal,deadline:Math.min(deadline,Date.now()+providerTimeoutMs),budgetMs:sourceHintBudgetMs,neteaseBudgetMs:neteaseSourceHintBudgetMs,measure});
               signal.throwIfAborted();
@@ -165,8 +167,8 @@ export function createSpotifyLyricsService(dependencies={}) {
                   req.lyricDelivery?.own(publishCandidate(hintCandidate).catch(()=>{}));
                 }
               }catch(error){logLookup(logger,'spotify_lyrics_lookup',{requestID,provider:independentProvider(api.name),reason:error.reason??'source_hint_rejected',...(error.matchDiagnostics?{match:error.matchDiagnostics}:{})});}signal.throwIfAborted();}
-              return validateSong(await measure(`${label}_search`,()=>api.searchSong(artist,title,{...context,signal,...(independentProvider(api.name)==='netease'?{onVerifiedArtistCredits}:{})})));
-            },Math.max(1,Math.min(providerTimeoutMs,deadline-Date.now())),parentSignal);
+              return validateSong(await measure(`${label}_search`,()=>api.searchSong(artist,title,{...context,signal,providerDeadlineAtMS,...(independentProvider(api.name)==='netease'?{onVerifiedArtistCredits}:{})})));
+            },searchMs,parentSignal);
             if(discovered?.candidate)return discovered.candidate;
             if(!discovered)return hintCandidate;
             // Metadata verification and lyric download are separate network

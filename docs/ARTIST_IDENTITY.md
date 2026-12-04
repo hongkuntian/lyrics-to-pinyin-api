@@ -87,13 +87,18 @@ still says `artists_complete: false`. The ID reaches these paths only:
   and the identity read together: an exact legacy row is selected without
   waiting for the identity. Before the legacy rows exist, a row the identity
   admits wins only from the sheet already fetched with Smartbox, and only
-  with complete usable measured timing (the shared timing-discovery rule).
-  Only a single exact row QQ confirmed has no sheet falls back to the admitted
-  row; a rejected, conflicting or unavailable exact sheet, or tied exact rows,
-  fail as they do without the ID. When the identity admits nothing, the
-  result is the one without the ID, including a legacy-search outage, and QQ
-  makes no detail request for identity candidates. QQ stops its own legacy
-  search and identity wait once it answers.
+  with complete usable measured timing under the rule Spotify's own
+  selection applies, judged against the Spotify title and duration. Only a
+  single exact row for which QQ answered "no lyric" (code 24001) to both
+  sheet requests falls back to the admitted row; an empty sheet, a rejected,
+  conflicting or unavailable exact sheet, or tied exact rows fail as they do
+  without the ID. The identity is read before any detail request, so an
+  empty or failed identity makes none. Identity work on an App Remote
+  request (the identity wait, detail requests for its candidates and their
+  sheets) is optional and ends 250 ms before QQ's provider deadline. When the
+  identity admits nothing, or that work runs out of time, the result is the
+  one without the ID, including a legacy-search outage. QQ stops its own
+  legacy search and identity wait once it answers.
 - The discovery continuation (when the first result lacks measured word timing
   or fails), which searches the identity's native names; each provider's own
   admission rule still decides.

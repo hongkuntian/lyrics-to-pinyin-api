@@ -153,10 +153,12 @@ test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates fo
 // the identity fixture lists under P10410 for 'English Test'), 124 by
 // another singer, 125 credited 'English Test', 126 credited 'English Test'
 // with that same MID. `smartbox` and `legacy` choose what each search
-// returns; `sheetless` rows have no lyric sheet, `noQRC` rows no QRC sheet;
-// the legacy search can stall or be unavailable; `lyricUnavailable` sheet
-// requests fail; `lrcStallMs` delays a row's LRC sheet request.
-function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],lyricUnavailable=[],lrcStallMs={},legacyDelayMs=0,legacyUnavailable=false,artist='Test'}={}) {
+// returns; `sheetless` rows have no lyric sheet, `noQRC` rows no QRC sheet,
+// `emptyLRC` rows an empty LRC sheet under code 0; the legacy search can
+// stall or be unavailable; `lyricUnavailable` sheet requests fail;
+// `lrcStallMs` delays a row's LRC sheet request and `detailStallMs` a
+// details-only request (never the Smartbox batch).
+function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],emptyLRC=[],lyricUnavailable=[],lrcStallMs={},detailStallMs={},legacyDelayMs=0,legacyUnavailable=false,artist='Test',title}={}) {
  const fixture=qqIdentityFixture();
  const rows={123:fixture.detail,124:{...structuredClone(fixture.detail),id:124,mid:'00000000000124',singer:[{id:2,mid:'00000000000002',name:'Other'}]},
   125:{...structuredClone(fixture.detail),id:125,mid:'00000000000125',singer:[{id:3,mid:'00000000000003',name:'English Test'}]},
@@ -171,13 +173,17 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
    body=legacyUnavailable?{code:0,data:{}}:{code:0,data:{song:{list:legacy.map(key=>rows[key]).map(r=>({songid:r.id,songmid:r.mid,songname:r.name,interval:r.interval,albumid:r.album.id,albummid:r.album.mid,albumname:r.album.name,singer:r.singer}))}}};
   }
   else {
-   const stall=Math.max(0,...Object.values(payload).filter(entry=>entry?.param?.qrc===0).map(entry=>lrcStallMs[entry.param.songId]??0));
+   const entries=Object.values(payload).filter(entry=>entry?.param);
+   const detailsOnly=entries.every(entry=>entry.method==='get_song_detail_yqq');
+   const stall=Math.max(0,...entries.filter(entry=>entry.param.qrc===0).map(entry=>lrcStallMs[entry.param.songId]??0),
+    ...(detailsOnly?entries.map(entry=>detailStallMs[entry.param.song_id]??0):[]));
    if(stall)await new Promise(resolve=>setTimeout(resolve,stall));
    body={code:0};
    for(const [key,entry] of Object.entries(payload))if(key!=='comm')body[key]=entry.method==='get_song_detail_yqq'
     ?{code:0,data:{track_info:structuredClone(rows[entry.param.song_id])}}
     :sheetless.includes(entry.param.songId)||entry.param.qrc===1&&noQRC.includes(entry.param.songId)?{code:24001}:lyricUnavailable.includes(entry.param.songId)?{code:500}
-    :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer[0].name,qrc:entry.param.qrc,crypt:1,lyric:entry.param.qrc?qrcFixture.providerQRC:qrcFixture.providerLRC}};
+    :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer[0].name,qrc:entry.param.qrc,crypt:1,
+     lyric:entry.param.qrc?qrcFixture.providerQRC:emptyLRC.includes(entry.param.songId)?'':qrcFixture.providerLRC}};
   }
   return {ok:true,status:200,url:String(url),headers:new Map(),json:async()=>body};
  };
@@ -187,7 +193,7 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
   api[name]=(...args)=>{args[at]={...args[at],fetchFn};return original(...args);};
  }
  const {artist_ids:_ignored,...metadata}=fixture.recording.metadata;
- const recording=ids=>({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:[artist],...(ids?{artist_ids:ids}:{})}});
+ const recording=ids=>({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:[artist],...(title?{title}:{}),...(ids?{artist_ids:ids}:{})}});
  return {api,recording,resolve:fixture.resolve,calls,legacySignals};
 }
 // A provider deadline of 400 ms with the given identity resolver.
@@ -287,4 +293,42 @@ test('before the legacy rows exist QQ makes no sheet request for a row the App R
  const {api,recording,resolve}=competingQQ({smartbox:[126],legacy:[123],noQRC:[126],lrcStallMs:{126:600},legacyDelayMs:20});
  const res=await call(deadlineService(api,resolve),recording([artistIDs[0]]));
  assert.equal(res.statusCode,200);assert.equal(String(res.body.song.id),'123');
+});
+test('an empty QQ sheet under code 0 is not a confirmed absence',async()=>{
+ // Exact legacy row 125 has no QRC (24001) and an empty LRC under code 0.
+ // Only 24001 to both requests lets the row the ID admits replace it.
+ const slow=resolve=>async ids=>{await new Promise(done=>setTimeout(done,30));return resolve(ids);};
+ for(const ids of [[artistIDs[0]],null]) {
+  const {api,recording,resolve}=competingQQ({smartbox:[123],legacy:[125],noQRC:[123,125],emptyLRC:[125],artist:'English Test'});
+  const target=spotifySearchRequest(recording(ids));
+  await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>slow(resolve)(target.creditedArtistIDs)}),{code:'recording_mismatch'},JSON.stringify(ids));
+ }
+});
+test('an early QQ sheet is judged against the Spotify title, as Spotify judges it',async()=>{
+ // The identity arrives first and admits Smartbox row 123, whose prefetched
+ // sheet is Latin-only. Against this Spotify title that sheet still needs
+ // discovery, so it cannot win before the exact legacy row is examined.
+ const outcomes=[];
+ for(const ids of [[artistIDs[0]],null]) {
+  const {api,recording,resolve}=competingQQ({smartbox:[123],legacy:[125],legacyDelayMs:30,artist:'English Test',title:'Synthetic (《双轨》影视剧主题曲)'});
+  const target=spotifySearchRequest(recording(ids));
+  outcomes.push(await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)}).then(song=>song?.id??null,error=>error.code??error.message));
+ }
+ assert.notEqual(outcomes[0],'123');assert.equal(outcomes[0],outcomes[1]);
+});
+test('slow optional QQ identity work answers as QQ would without the App Remote ID',async()=>{
+ // A details-only request that would outlast the 400 ms provider deadline:
+ // with an empty identity QQ never makes it; with an identity it is cut off
+ // before the deadline. Either way the outcome is the one without the ID.
+ for(const [name,options,resolveFn] of [
+  ['empty identity, no Smartbox row',{smartbox:[],legacy:[123]},()=>async()=>[]],
+  ['identity, incompatible Smartbox row',{smartbox:[124],legacy:[123]},resolve=>resolve],
+ ]) {
+  const statuses=[];
+  for(const ids of [[artistIDs[0]],null]) {
+   const {api,recording,resolve}=competingQQ({...options,detailStallMs:{123:600},artist:'English Test'});
+   statuses.push((await call(deadlineService(api,resolveFn(resolve)),recording(ids))).statusCode);
+  }
+  assert.deepEqual(statuses,[409,409],name);
+ }
 });
