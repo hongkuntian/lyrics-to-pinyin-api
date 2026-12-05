@@ -3,6 +3,7 @@ import {LYRIC_NORMALIZATION_VERSION,publicLyricStructure,publicRawLyrics} from '
 import {digest,LibraryError} from './store.js';
 import {isRejectedRecordingLyrics} from '../rejected-lyrics.js';
 import {appleVocalHashes,appleTimingRequest,hasVocalTiming} from './apple-vocal-timing.js';
+import {reviewedWordTimingMarker,matchesReviewedWordTiming} from '../reviewed-word-timing.js';
 import {requestKey} from './document.js';
 import {validateSelectedDocument} from './selected-source.js';
 
@@ -19,6 +20,8 @@ export function publicDocument(doc,request=null) {
     const {selectedSourceCapsule,modelContext,...value}=doc;
     return {...value,response:{...value.response,lyric_structure:value.structure}};
   }
+  if(request&&reviewedWordTimingMarker(doc.response)&&!matchesReviewedWordTiming(doc.response,request))
+    throw new LibraryError('recording_mismatch');
   if(!doc.sourceCapsule&&hasVocalTiming(doc.response)){
     let hashes;
     try{hashes=appleVocalHashes(doc.response,doc.structure,doc);}catch{throw new LibraryError('recording_mismatch');}

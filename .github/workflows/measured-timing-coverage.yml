@@ -60,6 +60,15 @@ jobs:
           --case-ids spotify-6dMFbxf7TdjTy4KxnZJl7w,spotify-5bcbAT32LJS87hklgOxUqM
           --runs 1 --concurrency 1 --minimum-available-rate 1
           --out spotify-recovery-coverage.json
+      - name: Require the reviewed NetEase sheet for 愛如潮水
+        if: always()
+        run: |
+          node scripts/benchmark-catalog-word-timing.mjs \
+            --corpus docs/research/source-positive-word-timing-corpus.json \
+            --case-ids apple-893291710-reviewed-netease \
+            --runs 1 --concurrency 1 --minimum-available-rate 1 \
+            --out reviewed-apple-timing.json
+          node -e "if (require('./reviewed-apple-timing.json').results[0].summary?.source?.timing !== 'netease:28819834:yrc') process.exit(1)"
       - name: Require bound line timing for verified artist discovery
         if: always()
         run: >-
@@ -76,4 +85,5 @@ jobs:
             empty-duplicate-coverage.json
             spotify-recovery-coverage.json
             artist-discovery-coverage.json
+            reviewed-apple-timing.json
           if-no-files-found: error

@@ -31,9 +31,10 @@ import {lookupOfficialTranscription,hasOfficialCatalogSource} from './utils/offi
 import {lookupListeningReviewedRecording,hasListeningCatalogSource} from './utils/listening-reviewed-recordings.js';
 import {analyzeLyricLanguage} from './utils/lyric-language.js';
 import {providerLanguageSource,PROVIDER_LANGUAGE_EVIDENCE_VERSION} from './utils/provider-language-evidence.js';
-import {chooseMeasuredLyricCandidate as chooseLyricCandidate,timingQuality,needsTimingDiscovery,lyricResponseLifetimeMs as responseLifetimeMs,VOCAL_SELECTION_CAPABILITY} from './utils/lyric-selection.js';
+import {chooseMeasuredLyricCandidate as chooseLyricCandidate,timingQuality,needsTimingDiscovery,lyricResponseLifetimeMs as responseLifetimeMs,VOCAL_SELECTION_CAPABILITY,hasCompleteMeasuredVocalTiming} from './utils/lyric-selection.js';
 import {isLatinScriptFallback} from './utils/lyric-script.js';
 import {isRejectedRecordingLyrics} from './utils/rejected-lyrics.js';
+import {reviewedWordTimingFor,permitsReviewedWordTiming,readReviewedNetEaseWordTiming,matchesReviewedWordTiming,reviewedWordTimingMarker} from './utils/reviewed-word-timing.js';
 import {logLookup} from './utils/lookup-diagnostics.js';
 export const RESPONSE_VERSION='2.5.0';
 export const config={supportsResponseStreaming:true};
@@ -48,7 +49,7 @@ export function createMusicRomanizeService(dependencies={}) {
     getProcessorFn=getProcessor,formatMusicResponseFn=formatMusicResponse,getCacheKeyFn=getCacheKey,
     getCachedFn=getCached,setCachedFn=setLyricsCached,getMusicAPIFn=getMusicAPI,getAvailableAPIsFn=getAvailableAPIs,
     getSupportedMusicAPIsFn=getSupportedCombinations,providerTimeoutMs=6000,reviewedTimeoutMs=providerTimeoutMs*2,hedgeDelayMs=350,untimedGraceMs=2500,wordTimingGraceMs=providerTimeoutMs,cacheTimeoutMs=300,
-    applyTimingCorrectionFn=applyTimingCorrection,resolveCatalogAliasesFn=resolveCatalogAliases,lookupReviewedRecordingFn=lookupReviewedRecording,lookupListeningReviewedRecordingFn=lookupListeningReviewedRecording,lookupOfficialTranscriptionFn=lookupOfficialTranscription,waitUntilFn=waitUntil,logger=console,
+    applyTimingCorrectionFn=applyTimingCorrection,resolveCatalogAliasesFn=resolveCatalogAliases,lookupReviewedRecordingFn=lookupReviewedRecording,lookupListeningReviewedRecordingFn=lookupListeningReviewedRecording,lookupOfficialTranscriptionFn=lookupOfficialTranscription,readReviewedWordTimingFn=readReviewedNetEaseWordTiming,waitUntilFn=waitUntil,logger=console,
     responseCache=new BoundedCache(),analyzeLyricLanguageFn=analyzeLyricLanguage,
     rejectRecordingLyricsFn=isRejectedRecordingLyrics,contextNow=Date.now,contextTTLms=21600000,sourceHintBudgetMs=800,neteaseSourceHintBudgetMs=2500,speculativeDiscovery=true
   }=dependencies;
@@ -103,9 +104,12 @@ export function createMusicRomanizeService(dependencies={}) {
       // Refresh controls acquisition, not the identity of the verified content.
       // Its successful result must warm subsequent ordinary requests too.
       const stableOptions=Object.fromEntries(Object.entries(options).filter(([key])=>key!=='refresh').sort(([a],[b])=>a.localeCompare(b)));
-      const key=getCacheKeyFn(JSON.stringify({artist,title,album,duration,catalog_id,storefront,isrc,requestedSource:music_platform || 'auto',sources:apis.map(api=>api.name),version:RESPONSE_VERSION,cachePolicy:2,selectionPolicy:SELECTION_REVISION,normalizationPolicy:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION}),searchScript,searchSystem,stableOptions);
       const request={artist,title,album,duration,catalog_id,storefront,...(account_storefront?{account_storefront}:{}),...(isrc?{isrc}:{})};
-      const rejectsCached=response=>(!preferred&&response.quality?.instrumental===true)||lyricSourceNeedsRefresh(response,request);
+      const wordTimingReview=!preferred&&reviewedWordTimingFor(request);
+      const key=getCacheKeyFn(JSON.stringify({artist,title,album,duration,catalog_id,storefront,isrc,requestedSource:music_platform || 'auto',sources:apis.map(api=>api.name),version:RESPONSE_VERSION,cachePolicy:2,selectionPolicy:SELECTION_REVISION,normalizationPolicy:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,
+        ...(wordTimingReview?{reviewedWordTiming:wordTimingReview.id,reviewedRevision:wordTimingReview.revision}:{})}),searchScript,searchSystem,stableOptions);
+      const rejectsCached=response=>(!preferred&&response.quality?.instrumental===true)||lyricSourceNeedsRefresh(response,request)
+        ||(reviewedWordTimingMarker(response)&&!matchesReviewedWordTiming(response,request));
       const inflightKey=(options.refresh===true?key+':refresh':key)+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       const local=options.refresh===true?null:responseCache.get(key);
       if(local && !rejectsCached(local)) { cacheStatus='MEMORY';return send({status:200,body:local}); }
@@ -129,35 +133,70 @@ export function createMusicRomanizeService(dependencies={}) {
           else if(error.code==='provider_timeout'||error.name==='AbortError'){timedOut=true;diagnose(api.name,'provider_timeout');}
           else{unavailable=true;logger.error('Lyrics provider failed',api.name,error.message);}
         };
-        const sourceContext=await measure('verified_context_read',()=>options.refresh===true&&!apis.some(a=>['NeteaseAPI','QQMusicAPI'].includes(a.name)&&typeof a.getRecording==='function')?null:contexts.read(request));
+        const sourceContext=await measure('verified_context_read',()=>wordTimingReview?null:options.refresh===true&&!apis.some(a=>['NeteaseAPI','QQMusicAPI'].includes(a.name)&&typeof a.getRecording==='function')?null:contexts.read(request));
         // Explicit refresh still resolves Apple catalog evidence afresh. An old
         // NetEase ID may only route fresh source validation for the new target.
         let verifiedContext=options.refresh===true?null:sourceContext;
         const hintContext=options.refresh===true&&sourceContext?{hints:sourceContext.hints.filter(h=>['NeteaseAPI','QQMusicAPI'].includes(h.provider))}:sourceContext;
         const {storefront:routeStorefront,account_storefront:routeAccount,...routeRequest}=JSON.parse(contextSignature(request)),routeKey=JSON.stringify(routeRequest);
-        if(speculativeDiscovery&&!verifiedContext&&!hintContext?.hints?.some(h=>h.provider==='NeteaseAPI')&&!verifiedRouting.get(routeKey)&&!preferred&&!hasReviewedCatalogSource(request)&&!hasOfficialCatalogSource(request)&&!hasListeningCatalogSource(request)&&(catalog_id||(album&&duration))&&!/[&,/、]|\b(?:feat|featuring|with)\b/iu.test(artist+' '+title))speculation=startSpeculativeDiscovery(apis[0],request,{deadline,timeoutMs:providerTimeoutMs,signal:scope?.signal,measure});
+        if(speculativeDiscovery&&!wordTimingReview&&!verifiedContext&&!hintContext?.hints?.some(h=>h.provider==='NeteaseAPI')&&!verifiedRouting.get(routeKey)&&!preferred&&!hasReviewedCatalogSource(request)&&!hasOfficialCatalogSource(request)&&!hasListeningCatalogSource(request)&&(catalog_id||(album&&duration))&&!/[&,/、]|\b(?:feat|featuring|with)\b/iu.test(artist+' '+title))speculation=startSpeculativeDiscovery(apis[0],request,{deadline,timeoutMs:providerTimeoutMs,signal:scope?.signal,measure});
         const knownAliases=verifiedContext?Object.assign([...verifiedContext.aliases],{resolution:verifiedContext.resolution}):null;
         // Resolve metadata before selecting a provider spelling. The fixed query
         // order makes native and international requests compete on the same terms.
         const aliasTask=(catalog_id || (album && duration))
           ? measure('catalog_alias',()=>knownAliases || withDeadline(signal=>resolveCatalogAliasesFn(request,{signal,freshCatalog:true}),2500,scope?.signal).catch(()=>[]))
           : Promise.resolve([]);
+        let reviewedTimingAttempted=false;
         const tryRecording=async (target,targetDeadline=deadline)=> {
           const lookup=async(api,parentSignal)=> {
-            // A cancelled pre-proof original attempt already spent this source
-            // query. Never repeat it later in a localized search sequence.
-            if(speculation?.discarded&&!speculation.result?.song&&target===request&&api===speculation.api){
-              // The original target is now admitted: consume its completed
-              // failure once without confusing an outage with provider absence.
+            const discarded=speculation?.discarded&&!speculation.result?.song&&target===request&&api===speculation.api;
+            const mayReview=wordTimingReview&&!reviewedTimingAttempted&&api.name==='NeteaseAPI'
+              &&permitsReviewedWordTiming(request,resolution,aliases.catalogItems);
+            if(discarded&&!mayReview){
               if(speculation.result?.error&&!speculation.result.cancelled)recordFailure(api,speculation.result.error);
               return null;
             }
             const remaining=targetDeadline-Date.now();
             if(remaining<=0) { timedOut=true; return null; }
             const probe=speculation&&!speculation.used&&(!speculation.discarded||speculation.result?.song)&&api===speculation.api&&target===request?speculation:null;
-            if(probe){probe.used=true;probe.transfer(parentSignal??scope?.signal);}
             const providerDeadline=probe?Math.min(targetDeadline,probe.deadline):Date.now()+Math.min(providerTimeoutMs,remaining);
             if(providerDeadline<=Date.now()){timedOut=true;return null;}
+            // The reviewed ID read belongs to the existing NetEase slot, with
+            // a finite sub-budget and no serial preflight before other providers.
+            if(mayReview) {
+              reviewedTimingAttempted=true;
+              try {
+                const approved=await measure('reviewed_word_timing',()=>withDeadline(async signal=>{
+                  const value=await readReviewedWordTimingFn(wordTimingReview,{signal,expectedISRC:resolution.isrc??request.isrc});
+                  if(!value){diagnose(api.name,'reviewed_word_timing_source_changed');return null;}
+                  const {song}=value;
+                  const lyrics=cleanLyrics(value.lyrics,{duration:song.duration,title:song.title,artist:song.artist,catalogID:catalog_id});
+                  if(rejectRecordingLyricsFn(lyrics?.lines??[],request))return null;
+                  const candidate=await applyTimingCorrectionFn({song,lyrics,api,target:request,recordingTarget:request,
+                    reviewedIdentity:{kind:'apple-yrc',id:wordTimingReview.id,reviewedDate:wordTimingReview.reviewedDate,
+                      catalogID:catalog_id,source:'netease',sourceID:wordTimingReview.sourceID}},request,{signal,deadline:providerDeadline});
+                  if(!timingQuality(candidate).usable||!hasCompleteMeasuredVocalTiming(candidate)||isLatinScriptFallback(candidate)
+                    ||needsCompletenessDiscovery(candidate)||candidate.lyrics.partial||candidate.lyrics.instrumental){diagnose(api.name,'reviewed_word_timing_coverage');return null;}
+                  const response=await responseFor(candidate);
+                  signal.throwIfAborted();
+                  if(matchesReviewedWordTiming(response,request))return candidate;
+                  diagnose(api.name,'reviewed_word_timing_binding');
+                  return null;
+                },Math.min(1500,Math.max(1,providerDeadline-Date.now())),parentSignal));
+                if(approved){diagnose(api.name,'reviewed_word_timing');return approved;}
+              } catch(error) {
+                if(parentSignal?.aborted)return null;
+                diagnose(api.name,error.code==='provider_timeout'?'reviewed_word_timing_timeout':'reviewed_word_timing_unavailable');
+              }
+            }
+            // A cancelled pre-proof original attempt already spent its search.
+            if(discarded){
+              // The original target is now admitted: consume its completed
+              // failure once without confusing an outage with provider absence.
+              if(speculation.result?.error&&!speculation.result.cancelled)recordFailure(api,speculation.result.error);
+              return null;
+            }
+            if(probe){probe.used=true;probe.transfer(parentSignal??scope?.signal);}
             let hintCandidate=null;
             try {
               return await withDeadline(async signal=> {
@@ -217,7 +256,7 @@ export function createMusicRomanizeService(dependencies={}) {
         const {searches:resolvedSearches,genres,artist_entities,catalog_has_lyrics:catalogHasLyrics,...proof}=resolution??{};
         const automaticInstrumental=candidate=>!preferred && candidate?.lyrics.instrumental;
         const saveResolvedContext=result=>{
-          if(!verifiedContext||!result.selectedCandidate)return;
+          if(wordTimingReview||!verifiedContext||!result.selectedCandidate)return;
           const response=result.body;
           if(response.metadata.selection_revision===SELECTION_REVISION){
             contexts.save(contexts.hint(verifiedContext,result.selectedCandidate,response.metadata.acquisition_started_at));
@@ -231,7 +270,7 @@ export function createMusicRomanizeService(dependencies={}) {
         if(artist_entities?.length)request.artist_entities=artist_entities;
         // Never join work by names or client ISRC. Only server-verified catalog
         // evidence establishes the shared recording, then each caller is rebound.
-        const canonicalKey=canonicalAcquisitionKey(request,resolution,{language:language??null,reading:romanization_system??null,source:music_platform??null,sources:apis.map(a=>a.name),selection:SELECTION_REVISION,normalization:LYRIC_NORMALIZATION_VERSION,response:RESPONSE_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,catalogHasLyrics:catalogHasLyrics===undefined?'unknown':catalogHasLyrics,options:stableOptions});
+        const canonicalKey=wordTimingReview?null:canonicalAcquisitionKey(request,resolution,{language:language??null,reading:romanization_system??null,source:music_platform??null,sources:apis.map(a=>a.name),selection:SELECTION_REVISION,normalization:LYRIC_NORMALIZATION_VERSION,response:RESPONSE_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,catalogHasLyrics:catalogHasLyrics===undefined?'unknown':catalogHasLyrics,options:stableOptions});
         const canonicalWorkKey=canonicalKey&&(options.refresh===true?canonicalKey+':refresh:'+acquisitionStartedAt:canonicalKey);
         const bind=body=>{
           const bound={...body,metadata:{...body.metadata,catalog_resolution:proof},song_details:{...body.song_details,catalog_id:catalog_id??null}};
@@ -294,6 +333,8 @@ export function createMusicRomanizeService(dependencies={}) {
             const method=result.timingCorrection?.status==='replacement' && !metadataEquivalence(song,request) ? 'catalog_alias':'metadata_equivalence';
             response.metadata.recording_match={method,catalog_id,artist,title,album,duration};
           }
+          if(result.reviewedIdentity?.kind==='apple-yrc')
+            response.metadata.recording_match={method:'catalog_alias',catalog_id,artist,title,album,duration};
           if(lyrics.timingSource)publicRawLyrics(response);
           attachVocalTiming(response,lyrics,{provider:'appleMusic',recordingID:catalog_id,sourceID:song.id});
           scope?.signal.throwIfAborted();
@@ -385,9 +426,13 @@ export function createMusicRomanizeService(dependencies={}) {
         const reviewed=await reviewedFirst();
         if(reviewed||!canonicalWorkKey){
           if(reviewed&&speculation){speculation.discarded=true;speculation.cancel();await speculation.promise;}
-          const result=await lookupResolved(reviewed);
-          saveResolvedContext(result);
-          return result;
+          try {
+            const result=await lookupResolved(reviewed);
+            saveResolvedContext(result);
+            return result;
+          } finally {
+            if(speculation){speculation.cancel();await speculation.promise;speculation.dispose();}
+          }
         }
         const outer=req.lyricDelivery;
         const publishBound=(response,diagnostics)=>{

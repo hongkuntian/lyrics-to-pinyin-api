@@ -445,6 +445,24 @@ Automatic lookup includes a bounded Kugou fallback with exact full title/credits
 
 Reviewed cross-catalog discoveries are metadata-only registry entries. Every request revalidates its complete accepted Apple catalog signature and the exact NetEase recording ID, album ID/name, paired contributor IDs/names, duration, and noncontradictory lyric headers. Changed sources fail closed. This recovers the Tomorrow Will Be Better ensemble and Eason Chan Arcane recording without broadening ordinary performer matching.
 
+For Apple Music 愛如潮水, the owner confirmed the words and timing from NetEase
+`28819834` against the exact `893291710` compilation playback. NetEase's
+ordinary metadata search ties with two other provider albums, whose sheets
+disagree. The reviewed word-timing entry checks the full Apple request and a
+fresh exact catalog anchor, then reads current NetEase album and performer IDs
+and the sheet's own YRC. It requires the reviewed parser revision and complete
+measured coverage. The lookup uses at most 1.5 seconds inside the existing
+NetEase slot. Ordinary providers can still supply a readable fallback.
+
+The reviewed response uses an exact request cache key and never seeds a
+provider hint or canonical recording head. Library refresh advances that
+request's own pointer. It preserves other requests that used the previous
+document and retains an already verified timed document when the refreshed
+provider result has weaker timing. The existing line-only refresh lifetime
+allows an older accepted fallback to upgrade, and the live coverage workflow
+requires the exact NetEase source for this catalog item. A manual choice
+retains its existing precedence on the device.
+
 Spotify has a separate metadata-only registry in
 `api/data/spotify-reviewed-sources.json`. A recovery requires the exact Spotify
 track ID, the entry's credit as observed (a complete credit with its ordered

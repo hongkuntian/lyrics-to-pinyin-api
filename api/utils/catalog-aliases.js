@@ -65,7 +65,12 @@ function finish(request,songs,catalogID,method,reviewedSearches=[]) {
   catalog_items:[...new Map(ordered.map(s=>[s.storefront+':'+s.catalog_id,{catalog_id:s.catalog_id,storefront:s.storefront,provenance:s.provenance}])).values()],
   isrc:ordered.find(s=>s.isrc)?.isrc??null,...(catalogHasLyrics!==undefined?{catalog_has_lyrics:catalogHasLyrics}:{}),
   ...(typeof explicit==='boolean'?{explicit}:{}),...(entities.length?{artist_entities:entities}:{}),genres:[...new Set(ordered.flatMap(s=>s.genres??[]))],searches};
- Object.defineProperty(aliases,'resolution',{value:resolution});return aliases;
+ Object.defineProperties(aliases,{
+  resolution:{value:resolution},
+  // Fresh provider rows, for policies that need a single complete Apple anchor.
+  catalogItems:{value:ordered},
+ });
+ return aliases;
 }
 export async function resolveCatalogAliases(request,context={}) {
  if(!Number.isFinite(request.duration))return [];

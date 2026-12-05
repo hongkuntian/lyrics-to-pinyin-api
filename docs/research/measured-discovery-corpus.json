@@ -1278,6 +1278,31 @@
         "measuredCues": 320,
         "metadataOnly": true
       }
+    },
+    {
+      "caseID": "apple-893291710-reviewed-netease",
+      "platform": "apple",
+      "catalogURL": "https://music.apple.com/ca/song/893291710",
+      "metadataEvidence": "Apple Music 永恆金曲 (典藏精選) compilation, 272.640 s. The owner confirmed NetEase 28819834 and its word timing against playback of that edition after manually choosing the source in Lyrica.",
+      "request": {
+        "catalog_id": "893291710",
+        "artist": "Jeff Chang",
+        "title": "愛如潮水",
+        "album": "永恆金曲 (典藏精選)",
+        "duration": 272.64,
+        "storefront": "ca"
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "apple-893291710-reviewed-netease",
+        "observedAt": "2026-12-04",
+        "source": {
+          "provider": "NeteaseAPI",
+          "itemID": "28819834",
+          "timing": "netease:28819834:yrc"
+        },
+        "measuredCues": 355,
+        "metadataOnly": true
+      }
     }
   ]
 }

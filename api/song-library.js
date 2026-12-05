@@ -32,6 +32,7 @@ import {withDeadline} from './utils/fetch-json.js';
 import {selectedSourceRequest,makeSelectedDocument} from './utils/song-library/selected-source.js';
 import {annotationFor,pronunciationKey,enabledProfiles} from './utils/pronunciation-aids.js';
 import {shouldRetainLyricDocument} from './utils/song-library/lyric-retention.js';
+import {reviewedWordTimingFor,reviewedWordTimingMarker,matchesReviewedWordTiming} from './utils/reviewed-word-timing.js';
 import {lyricResponseLifetimeMs} from './utils/lyric-selection.js';
 
 export const config={maxDuration:300,supportsResponseStreaming:true};
@@ -152,15 +153,18 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
       if(input.action==='lyrics') {
         if(input.refresh!==undefined && input.refresh!==true && input.refresh!=='true') throw new LibraryError('invalid_request',400);
         const recording=recordingRequest(input.recording),key=requestKey(recording),explicit=Boolean(input.refresh);
+        const exactRequest=Boolean(reviewedWordTimingFor(recording));
+        const invalid=value=>lyricSourceNeedsRefreshFn(value.response,recording)
+          ||(reviewedWordTimingMarker(value.response)&&!matchesReviewedWordTiming(value.response,recording));
         let doc=await measure('document_read',()=>db.documentForRequest(key,selectionRevision));
-        if(!doc && !explicit && !isSpotifyRecording(recording) && db.bindRecordingHead) doc=await measure('recording_bind',()=>db.bindRecordingHead(recording,key,selectionRevision));
+        if(!doc && !explicit && !exactRequest && !isSpotifyRecording(recording) && db.bindRecordingHead) doc=await measure('recording_bind',()=>db.bindRecordingHead(recording,key,selectionRevision));
         lyricCache='LIBRARY';
-        if(doc && !explicit && !lyricSourceNeedsRefreshFn(doc.response,recording) && req.lyricDelivery) {
+        if(doc && !explicit && !invalid(doc) && req.lyricDelivery) {
           const readable=structuredClone(publicDocument(doc,recording).response);
           if(doc.sourceCapsule)readable.recordingBinding=spotifyBinding(recording,doc.sourceCapsule,selectionRevision,doc.response);
           req.lyricDelivery.publish(readable,{cache:'LIBRARY',serverTiming:timings.join(', ')});
         }
-        const stale=value=>!value || lyricSourceNeedsRefreshFn(value.response,recording)
+        const stale=value=>!value || invalid(value)
           || Date.now()-new Date(value.checkedAt??0).getTime()>lyricResponseLifetimeMs({...value.response,song:{...value.response.song,
             duration:isSpotifyRecording(recording)?recording.metadata.duration_ms/1000:recording.duration}});
         if(explicit || stale(doc)) {
@@ -177,12 +181,12 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
               req.lyricDelivery?.signal.throwIfAborted();
               // Preserve valid line/word timing on a worse fallback. Equal
               // quality may replace the edition; rejected old sources cannot win.
-              const keep=doc&&!lyricSourceNeedsRefreshFn(doc.response,recording)
+              const keep=doc&&!invalid(doc)
                 &&shouldRetainLyricDocument(doc,candidate,recording);
-              doc=await measure('document_save',()=>db.saveDocument(keep?{...doc,requestKey:key}:candidate,{replaceID:doc?.id,lookupOwner:owner}));
+              doc=await measure('document_save',()=>db.saveDocument(keep?{...doc,requestKey:key}:candidate,{replaceID:doc?.id,lookupOwner:owner,exactRequest}));
             }
           } catch(error) {
-            if(!doc || explicit || lyricSourceNeedsRefreshFn(doc.response,recording)) throw error;
+            if(!doc || explicit || invalid(doc)) throw error;
             return send(200,{state:'ready',document:publicDocument(doc,recording),refreshError:error.code??'lyrics_unavailable'});
           } finally {await db.releaseLookup(key,selectionRevision,owner);}
         }

@@ -2,6 +2,7 @@ import {isSpotifyRecording,spotifyRecording,spotifyRequestHash,sourceCapsule,spo
 import {digest,LibraryError} from './store.js';
 import {reviewedSpeakerLabels,validLyricStructure} from '../lyric-annotations.js';
 import {isRejectedRecordingLyrics} from '../rejected-lyrics.js';
+import {reviewedWordTimingMarker,matchesReviewedWordTiming} from '../reviewed-word-timing.js';
 import {appleVocalHashes,bindAppleTimingRequest} from './apple-vocal-timing.js';
 
 // Source metadata carried forward from the reviewed corpus, not guessed from arbitrary colons.
@@ -41,6 +42,8 @@ export function makeDocument(request,response,selectionRevision,labels=isSpotify
         candidate:spotifyMatchEvidence(response)??{id:source.itemID,...(source.title?{title:source.title}:{}),...(source.artist?{artist:source.artist}:{}),...(source.album?{album:source.album}:{}),duration:response.song.duration??null}},
       recordingBinding:spotifyBinding(request,source,selectionRevision,response,{durable:true})};
   }
+  const reviewed=reviewedWordTimingMarker(response);
+  if(reviewed&&!matchesReviewedWordTiming(response,request))throw new LibraryError('recording_mismatch');
   const normalized=response.metadata.lyric_structure;
   if(normalized && !validLyricStructure(normalized,response.lines)) throw new LibraryError('invalid_source_structure',502);
   const speakers=normalized?.speakers??Object.entries(labels).map(([sourceLabel,displayName],i)=>({id:`S${i+1}`,sourceLabel,displayName}));
@@ -65,7 +68,7 @@ export function makeDocument(request,response,selectionRevision,labels=isSpotify
   let sourceHash=digest({language:response.song.language,lines:response.lines,structure});
   const resolution=response.metadata.catalog_resolution;
   const accepted=resolution?.accepted_request;
-  const canonicalRecordingID=resolution?.version==='catalog-recording-1'&&resolution.requested?.catalog_id===request.catalog_id
+  const canonicalRecordingID=!reviewed&&resolution?.version==='catalog-recording-1'&&resolution.requested?.catalog_id===request.catalog_id
     && resolution.requested?.storefront===request.storefront
     && accepted?.catalog_id===request.catalog_id&&accepted.artist===request.artist&&accepted.title===request.title
     && (accepted.album??null)===request.album&&accepted.duration===request.duration

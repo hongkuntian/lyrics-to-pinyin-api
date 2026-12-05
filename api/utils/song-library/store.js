@@ -134,7 +134,7 @@ export class SongLibraryStore {
       validateSelectedDocument(stored);return stored.sourceHash===doc.sourceHash;
     } catch {return false;}
   }
-  async saveDocument(value,{replaceID=null,lookupOwner=null}={}) {
+  async saveDocument(value,{replaceID=null,lookupOwner=null,exactRequest=false}={}) {
     // Selected sources use private registration, never automatic request maps.
     if(value.selectedSourceCapsule||value.selectedSource)throw new LibraryError('invalid_source',400);
     const spotify=Boolean(value.sourceCapsule);
@@ -171,6 +171,8 @@ export class SongLibraryStore {
       if(value.canonicalRecordingID) {
         await db.query(`UPDATE lyric_documents SET canonical_recording_id=$2,text_revision=$3,timing_revision=$4,reading_revision=$5 WHERE id=$1 AND canonical_recording_id IS NULL`,
           [value.id,value.canonicalRecordingID,value.textRevision,value.timingRevision,value.readingRevision]);
+      }
+      if(value.canonicalRecordingID&&!exactRequest) {
         const proof=value.response.metadata.catalog_resolution;
         for(const item of proof.catalog_items??[]) {
           await db.query(`INSERT INTO catalog_recording_bindings(catalog_id,storefront,canonical_recording_id,evidence)
@@ -192,7 +194,7 @@ export class SongLibraryStore {
         WHERE request_key=$1 AND selection_revision=$2 AND document_id=$4 AND EXISTS
           (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$5 AND expires_at>now())`,
         [value.requestKey,value.selectionRevision,value.id,replaceID,lookupOwner]);
-      if(!spotify && replaceID && lookupOwner && replaceID!==value.id) await db.query(`UPDATE lyric_requests SET document_id=$3,checked_at=now()
+      if(!spotify && !exactRequest && replaceID && lookupOwner && replaceID!==value.id) await db.query(`UPDATE lyric_requests SET document_id=$3,checked_at=now()
         WHERE selection_revision=$2 AND document_id=$4 AND EXISTS
           (SELECT 1 FROM lyric_requests WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3)`,
         [value.requestKey,value.selectionRevision,value.id,replaceID]);

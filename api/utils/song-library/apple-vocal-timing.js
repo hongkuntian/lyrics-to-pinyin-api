@@ -24,7 +24,11 @@ export function appleTimingOrigin(response) {
 export function appleVocalHashes(response,structure,{recordingKey,canonicalRecordingID,textRevision}) {
  const lyricTiming=appleTimingOrigin(response);
  if(!lyricTiming)return null;
- const sourceHash=hash({language:response.song.language,lines:response.lines,structure,lyricTiming});
+ const reviewed=response.metadata.reviewed_recording;
+ const sourceHash=hash({language:response.song.language,lines:response.lines,structure,lyricTiming,
+  ...(reviewed?.kind==='apple-yrc'?{
+   reviewedRecordingID:reviewed.id,approvedRequest:response.metadata.catalog_resolution?.accepted_request,
+  }:{})});
  return {sourceHash,timingRevision:hash({policy:'apple-vocal-timing-1',recording:canonicalRecordingID??recordingKey,textRevision,
   timestamps:response.lines.map(l=>l.timestamp??null),vocalTiming:response.lines.map(l=>l.vocalTiming??null),lyricTiming})};
 }
