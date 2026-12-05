@@ -339,4 +339,4 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
 export function createSongLibraryHandler(dependencies={}) {
   return withAppAuth(createSongLibraryService(dependencies),{...dependencies,libraryStore:dependencies.store,route:'library'});
 }
-export default createSongLibraryHandler();
+export default createSongLibraryHandler({explicitProFast:true});
