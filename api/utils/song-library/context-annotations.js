@@ -10,7 +10,7 @@ const sha256=text=>createHash('sha256').update(text).digest('hex');
 const noteID=anchors=>sha256(JSON.stringify(anchors.map(a=>[a.sourceID,a.lower,a.upper]).sort()));
 const utcDay="(date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
 const utcMonth="(date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
-// Covers both model responses, retrieved tokens, and up to three web-tool calls.
+// Covers model responses, retrieved tokens, and up to six web-tool calls.
 const reservedMicros=150_000;
 const leaseWindow="interval '6 minutes'";
 const expired="started_at<=clock_timestamp()-"+leaseWindow;
@@ -91,7 +91,7 @@ export async function reportAnnotation(database,user,doc,language,revision,note,
 }
 
 const operationFor=(db,id)=>first(db,'SELECT state,context_annotation_stages FROM library_spend_operations WHERE id=$1 FOR UPDATE',[id]);
-const checkpointProviderID=stages=>stages.verification?.responseID??stages.draft?.responseID??null;
+const checkpointProviderID=stages=>stages.connection_check?.responseID??stages.verification?.responseID??stages.draft?.responseID??null;
 const interruptedState=(micros,attempts)=>micros===null?'unknown':attempts<3?'queued':'failed';
 const finishJob=(db,id,state,attempts)=>db.query(`UPDATE context_annotation_sets SET state=$2,operation_id=NULL,
   eligible_at=clock_timestamp()+($3*interval '1 minute') WHERE id=$1`,[id,state,attempts*5]);
@@ -251,8 +251,8 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
     const expiredCount=await db.transaction(tx=>expire(tx));
     const summary={expired:expiredCount,examined:0,storageErrors:0,ready:0,failed:0,obsolete:0,queued:0,deferred:0,unknown:0};
     if(!enabled)return summary;
-    // A wave takes up to 150s in provider time. Reserve time for DB work and alerts.
-    const deadline=Date.now()+90_000;
+    // A wave takes up to 210s in provider time. Reserve time for DB work and alerts.
+    const deadline=Date.now()+60_000;
     const examined=[];
     while(summary.examined<12&&Date.now()<deadline) {
       const pending=await db.query(`SELECT id,document_id FROM context_annotation_sets

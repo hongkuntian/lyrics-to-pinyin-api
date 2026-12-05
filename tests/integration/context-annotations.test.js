@@ -109,11 +109,16 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
     sources:[{url:proposed,role:'connection',claim:'The songwriter describes the reference in this interview.'+citation}]};
   let calls=0;
   const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
-    const body=JSON.parse(request.body),search=++calls===2;
+    const body=JSON.parse(request.body),phase=++calls;
+    const input=JSON.parse(body.input);
+    if(phase===3)assert.equal(input.proposals[0].url,retrieved);
+    const outputText=phase===3?{connections:[{index:0,url:retrieved,
+      passage:`In ${input.title}, the songwriter references the Butterfly Lovers.`,reference:'Butterfly Lovers'}]}:{notes:[output]};
     return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',
       usage:{input_tokens:10,output_tokens:10},output:[
-        ...(search?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved},{url:background}]}}]:[]),
-        {type:'message',content:[{type:'output_text',text:JSON.stringify({notes:[output]}),annotations:[]}]}
+        ...(phase===2?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved},{url:background}]}}]:[]),
+        ...(phase===3?[{type:'web_search_call',status:'completed',action:{type:'open_page',url:retrieved}}]:[]),
+        {type:'message',content:[{type:'output_text',text:JSON.stringify(outputText),annotations:[]}]}
       ]}));
   }});
   assert.deepEqual(result.notes[0].anchors,[{sourceID:'L0001',quote:'今天',lower:1,upper:3}]);
@@ -150,6 +155,39 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
     /unretrieved_annotation_evidence/);
   assert.throws(()=>validateAnnotation(source,[{...article,anchors:[{sourceID:'L0001',quote:'「今 天」'}]}],
     {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation_anchor/);
+});
+
+test('background facts are kept separate from independently checked song connections',async()=>{
+  const url='https://example.org/daylily';
+  const falseConnection={...wordplay,kind:'cultural_reference',text:'This flower is an established reference in this particular song.',
+    sources:[{url,role:'connection',claim:'This subject appears in historical sources about botany and plant symbolism.'}]};
+  const contextualBackground={...wordplay,kind:'allusion',certainty:'possible',
+    text:'This phrase may suggest setting aside distress as a possible reading.',
+    anchors:[{sourceID:'L0001',quote:'一首歌'}],sources:[{url,role:'background',claim:'This subject appears in historical sources about botany and plant symbolism.'}]};
+
+  for(const {opened,passage} of [
+    {opened:url,passage:'This subject appears in historical sources about botany and plant symbolism.'},
+    {opened:'https://example.org/other',passage:'Original test song refers to daylilies.'},
+    {opened:url,passage:'Original test song is another recording from this artist.'}
+  ]) {
+    let phase=0;
+    const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+      const model=JSON.parse(request.body).model;
+      phase++;
+      const data=phase===3?{connections:[{index:0,url,passage,reference:'daylilies'}]}:{notes:[falseConnection,contextualBackground]};
+      const action=phase===2?{type:'search',sources:[{url}]}:{type:'open_page',url:opened};
+      return new Response(JSON.stringify({status:'completed',id:'test',model,service_tier:'default',
+        usage:{input_tokens:10,output_tokens:10},output:[
+          ...(phase>1?[{type:'web_search_call',status:'completed',action}]:[]),
+          {type:'message',content:[{type:'output_text',text:JSON.stringify(data),annotations:[]}]}
+        ]}));
+    }});
+    assert.equal(phase,3);
+    assert.equal(result.notes.length,1);
+    assert.equal(result.notes[0].sources[0].role,'background');
+    assert.deepEqual(result.audit.drops,['unconfirmed_song_connection']);
+    assert.equal(result.audit.searchCalls,2);
+  }
 });
 
 test('HTTP read automatically schedules a missing language in the background and fences the source hash',async t=>{
