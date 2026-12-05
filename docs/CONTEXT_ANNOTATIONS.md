@@ -19,10 +19,13 @@ access rules.
 A drafting pass proposes up to five notes. An independent pass checks the notes
 against the full source and can make up to three completed OpenAI search calls.
 Before a generated note can label a source as a direct connection, a separate
-check must open or find text on that exact retrieved page and return an
-continuous excerpt in which a single sentence names the song, its artist and the proposed
-external reference and supports the connection claimed in the note. Automatic
-direct connections are reserved for cultural references and allusions. That check can make up to three additional web-tool calls.
+check must open or find text on that exact retrieved page and return a
+continuous excerpt that names the song and performer. The relationship can
+appear in the same sentence or the next when that sentence also names the
+performer and refers to the same recording. Reviewed artist names can match
+across scripts. Conflicting parenthesized edition labels are rejected. Automatic
+direct connections are reserved for cultural references and allusions.
+That check can make up to three additional web-tool calls.
 Notes citing any unconfirmed direct source are omitted, which can yield a saved
 empty set. If this check fails with a known cost, independently supported notes
 can still publish. Background sources can support notes that stay within what

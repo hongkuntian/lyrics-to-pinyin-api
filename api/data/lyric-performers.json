@@ -1,6 +1,17 @@
 {
   "artists": [
     {
+      "id": "zhou-shen",
+      "names": ["Zhou Shen", "周深"],
+      "members": [],
+      "provenance": [
+        "https://music.apple.com/us/artist/zhou-shen/1154054707",
+        "https://music.apple.com/us/album/1837395764",
+        "https://music.apple.com/jp/album/1837395764"
+      ],
+      "note": "Apple Music lists this performer as Zhou Shen in the US storefront and 周深 on the same EP in the Japanese storefront."
+    },
+    {
       "id": "your-woman-sleep-with-others",
       "names": ["Your Woman Sleep with Others", "老王樂隊", "老王乐队"],
       "members": [],

@@ -116,7 +116,7 @@ test('automatic annotations recover an exact wrapped anchor and the retrieved Si
       assert.equal(input.proposals[0].reference,'Butterfly Lovers');
     }
     const outputText=phase===3?{connections:[{index:0,url:retrieved,
-      passage:`In ${input.title}, ${input.artist} references the Butterfly Lovers.`}]}:{notes:[output]};
+      passage:`In ${input.title}, ${input.performers[0]} references the Butterfly Lovers.`}]}:{notes:[output]};
     return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',
       usage:{input_tokens:10,output_tokens:10},output:[
         ...(phase===2?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved},{url:background}]}}]:[]),
@@ -174,15 +174,28 @@ test('direct evidence checks the exact page, recording and proposed reference be
   const found={type:'find_in_page',url};
   const searched={type:'search',sources:[{url},{url:other}]};
 
+  const recording=(title,artist)=>({...source,response:{...source.response,
+    song:{...source.response.song,title:{original:title},artist:{original:artist}}}});
   for(const {action=opened,passage=positive,note=direct,confirmed=false,doc=source} of [
     {confirmed:true},
     {action:found,confirmed:true},
+    {passage:'Test artist released Original test song in April. On the new single, Test artist refers to daylilies.',confirmed:true},
+    {passage:'Test artist released Original test song in April. Another artist references daylilies.'},
+    {passage:'Test artist performed Original test song (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed Original test song (2019 Original), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist performed Original test song, which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist recorded Daylilies Today, and Daylilies Today became an anthem.',
+      doc:recording('Daylilies Today (2019 Remaster)','Test artist')},
+    {passage:'周深的《花開忘憂》使用了daylilies的意象。',doc:recording('花开忘忧','Zhou Shen'),confirmed:true},
     {passage:'歌曲Original test song由Test artist演唱并提到daylilies的象征。',confirmed:true},
     {passage:'Daylilies have a long history in botany and plant symbolism.'},
     {passage:'Original test song by a different artist refers to daylilies.'},
     {passage:'Original test song by another artist refers to daylilies. Test artist attended the premiere.'},
     {passage:'Original test song by FakeTest artist初音 refers to daylilies.',
-      doc:{...source,response:{...source.response,song:{...source.response.song,artist:{original:'Test artist初音'}}}}},
+      doc:recording('Original test song','Test artist初音')},
     {passage:'Original test song by Test artist refers to lilies.'},
     {passage:'Original test song … Test artist … daylilies'},
     {passage:'Original test songwriter Test artist refers to daylilies.'},
