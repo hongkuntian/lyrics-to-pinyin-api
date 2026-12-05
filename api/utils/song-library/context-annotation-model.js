@@ -254,24 +254,12 @@ export function validateAnnotationLanguage(notes,language,doc) {
   }
 }
 
-// Compare full word boundaries in Latin-script names while allowing the
-// normalized form of Han titles to match within a running sentence.
-function editionDelimiters(text) {
-  return text.replace(/\[|【/gu,'(').replace(/\]|】/gu,')');
-}
+const editionBrackets=new Map([['(',')'],['[',']'],['【','】']]);
+const titleQuotes=new RegExp(quoteMarks.source+`|(?<![\\p{L}\\p{N}])'([^'\\n]+)'(?![\\p{L}\\p{N}])`,'gu');
+const months='january february march april may june july august september october november december'.split(' ');
 
-function evidenceIdentity(text) {
-  return chineseScript['zh-Hans'](text.normalize('NFKC')).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-}
-
-function passageIdentity(text) {
-  const withoutFootnotes=text.normalize('NFKC').replace(/\[\s*\d{1,3}\s*\]/gu,' ');
-  const delimited=editionDelimiters(withoutFootnotes).replace(/["'”’」』》〉»]/gu,
-    (mark,index,value)=>/^\s*\(/u.test(value.slice(index+mark.length))?'"':' ');
-  return chineseScript['zh-Hans'](delimited).toLowerCase().replace(/[^\p{L}\p{N}()"]+/gu,' ').trim();
-}
-
-const releaseDateAside=/^released (?:in|on) (?:(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{1,2})?(?: \d{4})?|(?:19|20)\d{2})$/u;
+const evidenceText=text=>chineseScript['zh-Hans'](text.normalize('NFKC')).toLowerCase();
+const evidenceIdentity=text=>evidenceText(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 
 function performerNames(artist) {
   const name=evidenceIdentity(artist);
@@ -285,18 +273,97 @@ function boundary(character,before) {
   return before?`(?<!${word})`:`(?!${word})`;
 }
 
-function identityPattern(identity) {
+// Replace punctuation without moving offsets so the title check can inspect
+// the original quote and edition boundaries around each match.
+function spans(text,identity) {
   const letters=[...identity];
-  return new RegExp(boundary(letters[0],true)+identity+boundary(letters.at(-1),false),'gu');
+  const phrase=identity.replaceAll(' ',' +');
+  const pattern=new RegExp(boundary(letters[0],true)+phrase+boundary(letters.at(-1),false),'gu');
+  return [...text.matchAll(pattern)].map(match=>[match.index,match.index+match[0].length]);
 }
 
-const spans=(text,phrase)=>[...text.matchAll(identityPattern(phrase))].map(match=>[match.index,match.index+match[0].length]);
 const separate=([start,end],[otherStart,otherEnd])=>end<=otherStart||otherEnd<=start;
+const quoteSpans=text=>[...text.matchAll(titleQuotes)].map(match=>[match.index+1,match.index+match[0].length-1]);
+
+function bracketAt(text,start) {
+  const closers=[editionBrackets.get(text[start])];
+  for(let index=start+1;index<text.length;index++) {
+    const character=text[index];
+    if(editionBrackets.has(character))closers.push(editionBrackets.get(character));
+    else if(character===closers.at(-1)) {
+      closers.pop();
+      if(!closers.length)return {start,end:index+1,text:text.slice(start+1,index),opener:text[start]};
+    }
+  }
+  return null;
+}
+
+function adjacentLabels(text,from,quotes=[]) {
+  const labels=[];
+  let end=from;
+  for(;;) {
+    const start=end+(/^\s*/u.exec(text.slice(end))[0].length);
+    if(quotes.some(([,close])=>close===start)) {
+      end=start+1;
+      continue;
+    }
+    if(!editionBrackets.has(text[start]))return {labels,end};
+    const label=bracketAt(text,start);
+    if(!label)return null;
+    labels.push(label);
+    end=label.end;
+  }
+}
+
+function recordingTitle(title) {
+  const text=evidenceText(title);
+  for(const match of text.matchAll(/[([【]/gu)) {
+    const suffix=adjacentLabels(text,match.index);
+    if(suffix&&!text.slice(suffix.end).trim())
+      return {name:evidenceIdentity(text.slice(0,match.index)),editions:suffix.labels.map(label=>evidenceIdentity(label.text))};
+  }
+  return {name:evidenceIdentity(text),editions:[]};
+}
+
+function isReleaseDate(text) {
+  const match=/^released (?:in|on) (?:(\p{L}+)(?: (\d{1,2}))?(?: ((?:19|20)\d{2}))?|((?:19|20)\d{2}))$/u.exec(text);
+  if(!match)return false;
+  const [,monthName,dayText,yearText,yearOnly]=match;
+  if(yearOnly)return true;
+  const month=months.indexOf(monthName);
+  if(month===-1)return false;
+  const year=Number(yearText??2000),day=Number(dayText??1);
+  return new Date(Date.UTC(year,month,day)).getUTCMonth()===month;
+}
+
+function recordingSpans(text,words,name,editions) {
+  const quotes=quoteSpans(text);
+  const recordings=[];
+  for(const [start,end] of spans(words,name)) {
+    // Internal quoted words are part of a name. A candidate cannot use part
+    // of somebody else's quote to supply one end of a title.
+    if(quotes.some(quote=>!separate([start,end],quote)&&
+      !(start<quote[0]&&end>=quote[1])&&!(start>=quote[0]&&end<=quote[1])))continue;
+    const containing=quotes.filter(([left,right])=>left<=start&&end<=right);
+    const suffix=adjacentLabels(text,end,containing);
+    if(!suffix)return null;
+    for(const label of suffix.labels) {
+      const value=evidenceIdentity(label.text);
+      const insideQuote=containing.some(([,right])=>label.start<right);
+      if(editions.includes(value))continue;
+      if(!insideQuote&&label.opener==='['&&/^\d{1,3}$/u.test(label.text.trim())&&
+        !editions.some(edition=>/^\d+$/u.test(edition)))continue;
+      if(!insideQuote&&containing.length&&label.opener==='('&&isReleaseDate(value))continue;
+      return null;
+    }
+    recordings.push([start,suffix.end]);
+  }
+  return recordings;
+}
 
 function namesInPassage(passage,{title,performers,album},reference) {
   if(!nonblank(passage,600)||/\.{3}|[…⋯]/u.test(passage)||!nonblank(title,300))return false;
-  const [,base,edition]=/^(.*?)\s*\(([^()]+)\)$/su.exec(editionDelimiters(title.normalize('NFKC')))??[];
-  const name=evidenceIdentity(base??title),qualifier=edition&&evidenceIdentity(edition);
+  const {name,editions}=recordingTitle(title);
   const artists=performers.map(value=>evidenceIdentity(value)).filter(Boolean);
   const entity=evidenceIdentity(reference),albumName=album&&evidenceIdentity(album);
   if(name.length<2||!artists.length||entity.length<2||
@@ -305,18 +372,13 @@ function namesInPassage(passage,{title,performers,album},reference) {
   // A period inside a slash-delimited credit (Co./Label) is not a sentence break.
   const sentenceText=passage.replace(/\.(?=\/\p{L})/gu,' ');
   for(const {segment} of sentences.segment(sentenceText)) {
-    const words=passageIdentity(segment);
-    const recordings=spans(words,name).map(([start,end])=>{
-      const suffix=/^\s*("?)\s*\(([^()]+)\)/u.exec(words.slice(end));
-      const label=suffix?.[2].trim();
-      // A release date following a quoted title can describe the song in prose.
-      if(suffix?.[1]&&releaseDateAside.test(label))return {range:[start,end]};
-      return {range:[start,end+(suffix?.[0].length??0)],suffix:label};
-    });
-    if(recordings.some(recording=>recording.suffix&&recording.suffix!==qualifier))return false;
+    const text=evidenceText(segment);
+    const words=text.replace(/[^\p{L}\p{N}]/gu,character=>' '.repeat(character.length));
+    const recordings=recordingSpans(text,words,name,editions);
+    if(!recordings)return false;
     const artistSpans=artists.flatMap(artist=>spans(words,artist));
-    const currentRecording=recordings.some(({range})=>artistSpans.some(artist=>separate(range,artist)));
-    const identitySpans=[...recordings.map(({range})=>range),...artistSpans,...(albumName?spans(words,albumName):[])];
+    const currentRecording=recordings.some(recording=>artistSpans.some(artist=>separate(recording,artist)));
+    const identitySpans=[...recordings,...artistSpans,...(albumName?spans(words,albumName):[])];
     // Adjacent prose must repeat a trusted performer name while making the connection.
     if((currentRecording||previousRecording&&artistSpans.length)&&
       spans(words,entity).some(reference=>identitySpans.every(identity=>separate(identity,reference))))confirmed=true;
