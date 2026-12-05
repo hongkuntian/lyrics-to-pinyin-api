@@ -40,8 +40,7 @@
     "node-fetch": "^3.3.2",
     "opencc-js": "1.4.2",
     "pg": "^8.23.0",
-    "pinyin-pro": "^3.26.0",
-    "tldts": "7.6.4"
+    "pinyin-pro": "^3.26.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

@@ -97,21 +97,31 @@ test('checked evidence is bound to tool citations, exact spans and the kind of c
   assert.throws(()=>validateAnnotation(source,[{...wordplay,anchors:[{sourceID:'L0001',quote:'false'}]}]),/invalid_annotation_anchor/);
 });
 
-test('automatic annotations recover an exact wrapped anchor and a unique retrieved article URL',async()=>{
+test('automatic annotations recover an exact wrapped anchor and the retrieved Sina article URL',async()=>{
   const filename='detail-abcdefg1234567.d.html';
-  const proposed=`https://www.example.com/news/${filename}`;
-  const retrieved=`https://ent.example.com/music/interviews/${filename}`;
-  const citation=` ([ent.example.com](${retrieved}?utm_source=openai#section))`;
+  const date='2006-05-11';
+  const proposed=`https://www.sina.cn/news/${date}/${filename}`;
+  const retrieved=`https://ent.sina.cn/music/ygangtai/${date}/${filename}`;
+  const background='https://www.example.org/Topic_(history)';
+  const citation=` ([example.org](${background}?utm_source=openai#section))`;
   const output={...wordplay,kind:'cultural_reference',text:wordplay.text+citation,
     anchors:[{sourceID:'L0001',quote:'「今天」'}],
-    sources:[{url:proposed,role:'connection',claim:'The songwriter describes the reference in this interview.'+citation}]};
+    sources:[{url:proposed,role:'connection',reference:'Butterfly Lovers',claim:'The songwriter describes the reference in this interview.'+citation}]};
   let calls=0;
   const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
-    const body=JSON.parse(request.body),search=++calls===2;
+    const body=JSON.parse(request.body),phase=++calls;
+    const input=JSON.parse(body.input);
+    if(phase===3) {
+      assert.equal(input.proposals[0].url,retrieved);
+      assert.equal(input.proposals[0].reference,'Butterfly Lovers');
+    }
+    const outputText=phase===3?{connections:[{index:0,url:retrieved,
+      passage:`In ${input.title}, ${input.performers[0]} references the Butterfly Lovers.`}]}:{notes:[output]};
     return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',
       usage:{input_tokens:10,output_tokens:10},output:[
-        ...(search?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved}]}}]:[]),
-        {type:'message',content:[{type:'output_text',text:JSON.stringify({notes:[output]}),annotations:[]}]}
+        ...(phase===2?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved},{url:background}]}}]:[]),
+        ...(phase===3?[{type:'web_search_call',status:'completed',action:{type:'open_page',url:retrieved}}]:[]),
+        {type:'message',content:[{type:'output_text',text:JSON.stringify(outputText),annotations:[]}]}
       ]}));
   }});
   assert.deepEqual(result.notes[0].anchors,[{sourceID:'L0001',quote:'今天',lower:1,upper:3}]);
@@ -124,25 +134,261 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
   const article={...output,text:wordplay.text,anchors:wordplay.anchors,
     sources:[{...output.sources[0],claim:'The songwriter describes the reference in this interview.'}]};
   assert.throws(()=>validateAnnotation(source,[{...article,text:output.text}],
-    {verifiedURLs:new Map()}),/invalid_annotation/);
-  assert.throws(()=>validateAnnotation(source,[{...article,text:wordplay.text+` ([wrong.example.com](${retrieved}))`}],
-    {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation/);
+    {verifiedURLs:new Map()}),{message:'invalid_annotation'});
+  assert.throws(()=>validateAnnotation(source,[{...article,text:wordplay.text+` ([wrong.example.org](${background}))`}],
+    {verifiedURLs:new Map([[retrieved,'Interview'],[background,'Background']])}),{message:'invalid_annotation'});
   assert.throws(()=>validateAnnotation(source,[{...article,text:output.text,sources:[{...article.sources[0],url:retrieved}]}]),
-    /invalid_annotation/);
+    {message:'invalid_annotation'});
 
   for(const candidates of [
     [`https://news.other.com/${filename}`],
     [retrieved+'?edition=2'],
-    [retrieved,`https://news.example.com/sports/${filename}`]
+    [retrieved.replace('/music/ygangtai/','/sports/')],
+    [retrieved.replace(date,'2006-05-12')]
   ]) {
     assert.throws(()=>validateAnnotation(source,[article],{verifiedURLs:new Map(candidates.map(url=>[url,'Interview']))}),
       /unretrieved_annotation_evidence/);
   }
+  const unrelated={...article,sources:[{...article.sources[0],url:`https://www.example.com/news/${filename}`}]};
+  assert.throws(()=>validateAnnotation(source,[unrelated],{
+    verifiedURLs:new Map([[`https://sports.example.com/results/${filename}`,'Unrelated']])
+  }),/unretrieved_annotation_evidence/);
   const hosted={...article,sources:[{...article.sources[0],url:`https://site1.github.io/news/${filename}`}]};
   assert.throws(()=>validateAnnotation(source,[hosted],{verifiedURLs:new Map([[`https://site2.github.io/news/${filename}`,'Interview']])}),
     /unretrieved_annotation_evidence/);
   assert.throws(()=>validateAnnotation(source,[{...article,anchors:[{sourceID:'L0001',quote:'「今 天」'}]}],
     {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation_anchor/);
+});
+
+test('direct evidence checks the exact page, recording and proposed reference before publication',async()=>{
+  const url='https://example.org/daylily';
+  const other='https://example.org/other';
+  const direct={...wordplay,kind:'cultural_reference',text:'This song makes a documented reference to daylilies.',
+    sources:[{url,role:'connection',reference:'daylilies',claim:'The songwriter describes the traditional significance of daylilies.'}]};
+  const background={...wordplay,kind:'allusion',certainty:'possible',
+    text:'This expression may suggest setting aside distress as a possible reading.',
+    anchors:[{sourceID:'L0001',quote:'一首歌'}],
+    sources:[{url:other,role:'background',claim:'This subject appears in historical sources about botany and plant symbolism.'}]};
+  const positive='Original test song by Test artist refers to daylilies.';
+  const opened={type:'open_page',url};
+  const found={type:'find_in_page',url};
+  const searched={type:'search',sources:[{url},{url:other}]};
+
+  const recording=(title,artist)=>({...source,response:{...source.response,
+    song:{...source.response.song,title:{original:title},artist:{original:artist}}}});
+  for(const {action=opened,passage=positive,note=direct,confirmed=false,doc=source} of [
+    {confirmed:true},
+    {action:found,confirmed:true},
+    {passage:'Test artist released Original test song in April. On the new single, Test artist refers to daylilies.',confirmed:true},
+    {passage:'Test artist released Original test song via Music Co./Records. On the new single, Test artist refers to daylilies.',
+      confirmed:true},
+    {passage:'Test artist released Original test song in April. Another artist references daylilies.'},
+    {passage:'Test artist performed Original test song (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed Original test song [2023 Remake], which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” – (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song,” — [2023 Remake], which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist said, “I wrote ‘Original test song’ (2023 Remake) about daylilies.”',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist said, “I wrote ‘Original test song’ (2019 Original) about daylilies.”',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist said, “My ‘Original Test’ song refers to daylilies.”'},
+    {passage:'A reporter said, “It was a big release. Test artist wrote ‘Original test song’ [1] about daylilies.”'},
+    {passage:'Test artist performed Say "Hello" (2023 Remake), which refers to daylilies.',
+      doc:recording('Say "Hello" (2019 Original)','Test artist')},
+    {passage:'Test artist performed Original test song” (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song!” (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song! (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” · (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” / (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song.” [1] Daylilies are perennial flowers.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist wrote Original test song.[1] Another artist references daylilies.'},
+    {passage:'Test artist wrote Original test song.[1] girl in red references daylilies.'},
+    {passage:'Test artist wrote Original test song.[1] 2024 recordings by another artist reference daylilies.'},
+    {passage:'Test artist wrote Original test song in 2019.[1024] girl in red references daylilies.'},
+    {passage:'Test artist wrote Original test song[1]. girl in red references daylilies.'},
+    {passage:'Test artist wrote Original test song[1]. 2024 recordings by another artist reference daylilies.'},
+    {passage:'Test artist wrote Original test song[1]. Test artist says the track references daylilies.',confirmed:true},
+    {passage:'Test artist wrote Original test song./Another artist references daylilies.'},
+    {passage:'Test artist wrote Original test song in 2019. [1] Another artist references daylilies.'},
+    {passage:'Test artist released Original test song in 2019.[2][3] Critics say another artist references daylilies.'},
+    {passage:'測試歌手演唱了《歌曲》。[1]另一位歌手的作品提到daylilies。',doc:recording('歌曲','測試歌手')},
+    {passage:'Test artist wrote Original test song in 2019. (Another artist’s cover references daylilies.)'},
+    {passage:'Test artist (who wrote Original test song. Another artist references daylilies.) toured.'},
+    {passage:'Test artist wrote Original test song in 2019 (see notes. Another artist references daylilies).'},
+    {passage:'Test artist released Original test song.[1] Test artist says the track references daylilies.',confirmed:true},
+    {passage:'Test artist performed “Original test song.” [1] Test artist said it references daylilies.',confirmed:true},
+    {passage:'Test artist’s “Another song (Stay With Me Live)” refers to daylilies.',
+      doc:recording('Stay With Me Live (BBC Session)','Test artist')},
+    {passage:'Test artist’s “Another song (‘Stay With Me Live’)” refers to daylilies.',
+      doc:recording('Stay With Me Live (BBC Session)','Test artist')},
+    {passage:'(Test artist’s “Another Song: ‘Original test song’” uses the image of daylilies).'},
+    {passage:'測試歌手演唱了《別首歌【歌曲】》，提到daylilies。',doc:recording('歌曲','測試歌手')},
+    {passage:'The liner notes cover various allusions (Test artist’s “Original test song” uses the image of daylilies).',confirmed:true},
+    {passage:'Test artist’s debut single (“Original test song”) uses the image of daylilies.',confirmed:true},
+    {passage:'Test artist’s debut single (“Original test song”) (2023 Remake) uses the image of daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist’s debut single (“Original test song”) [2023 Remake] uses the image of daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist’s debut single (“Original test song”) (2019 Original) uses the image of daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist’s debut single (“Original test song”) [2019 Original] uses the image of daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist’s debut single ((“Original test song”) (2019 Original)) [2023 Remake] uses the image of daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist recorded “Original test song” in 2019. Test artist said, “Our single (‘Original test song’) [2023 Remake] is about daylilies.”',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist recorded “Original test song” in 2019. Test artist said, “Our single (‘Original test song’) (2019 Original) is about daylilies.”',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist recorded “Original test song” in 2019. Test artist said, “Our single (titled ‘Original test song’) [2023 Remake] is about daylilies.”',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist recorded “Original test song” in 2019. Test artist said, “Our single (titled ‘Original test song’) [2019 Original] is about daylilies.”',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist’s Original test song refers to daylilies (in the remake, Original test song (2023 Remake)).',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed Original test song, which refers to daylilies [as Original test song (2023 Remake)].',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'【Original test song】 by Test artist refers to daylilies.',confirmed:true},
+    {passage:'測試歌手演唱了【歌曲】，提到daylilies。',doc:recording('歌曲','測試歌手'),confirmed:true},
+    {passage:'【Original test song】 (2023 Remake) by Test artist refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “(I Can’t Get No) Satisfaction” (2019 Original), which refers to daylilies.',
+      doc:recording('(I Can’t Get No) Satisfaction (2019 Original)','Test artist'),confirmed:true},
+    {passage:"Test artist performed 'Summer of '69', which refers to daylilies.",
+      doc:recording("Summer of '69",'Test artist'),confirmed:true},
+    {passage:'Test artist performed ‘Summer of ’69’, which refers to daylilies.',
+      doc:recording("Summer of '69",'Test artist'),confirmed:true},
+    {passage:'Test artist performed “Stay With Me (Live at Wembley)”, which refers to daylilies.',
+      doc:recording('Stay With Me Live (BBC Session)','Test artist')},
+    {passage:'Test artist performed “Stay With Me (Live) Tonight”, which refers to daylilies.',
+      doc:recording('Stay With Me Live Tonight','Test artist')},
+    {passage:'Test artist performed “Stay With Me (Live) Tonight”, which refers to daylilies.',
+      doc:recording('Stay With Me (Live) Tonight','Test artist'),confirmed:true},
+    {passage:'Test artist performed ‘Don’t Stop’, which refers to daylilies.',
+      doc:recording('Don’t Stop','Test artist'),confirmed:true},
+    {passage:"Test artist performed 'Don't Stop', which refers to daylilies.",
+      doc:recording("Don't Stop",'Test artist'),confirmed:true},
+    {passage:'Test artist refers to daylilies in “Original test song (Live at St. James Theatre)”.',
+      doc:recording('Original test song (Live at St. James Theatre)','Test artist'),confirmed:true},
+    {passage:'Test artist performed “Original test song (Live at St. James Theatre)”, which refers to daylilies.',
+      doc:recording('Original test song (Live at St. James Theatre)','Test artist'),confirmed:true},
+    {passage:"Test artist performed ‘Original test song’ [2023 Remake], which refers to daylilies.",
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'測試歌手演唱的《歌曲》(2023版)提到daylilies。',doc:recording('歌曲 (2019版)','測試歌手')},
+    {passage:'“Weird Al” Yankovic performed Original test song[1], which refers to daylilies.',
+      doc:recording('Original test song','Weird Al Yankovic'),confirmed:true},
+    {passage:'Test artist performed Say “Hello”, which refers to daylilies.',
+      doc:recording('Say "Hello"','Test artist'),confirmed:true},
+    {passage:'Test artist performed ‘Original test song’ (released in April), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist performed “Original test song” (released in April) [2023 Remake], which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song (2019 Original)” [2023 Remake], which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” [2023 Remake (Live)], which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song [101]”, which refers to daylilies.',
+      doc:recording('Original test song [102]','Test artist')},
+    {passage:'Test artist performed “Original test song [102]”, which refers to daylilies.',
+      doc:recording('Original test song [102]','Test artist'),confirmed:true},
+    {passage:'Test artist’s “Original Test” song refers to daylilies.'},
+    {passage:'Test artist performed “Original test song” (released on April 99, 2024), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” (released on February 29, 2020), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist performed “Original test song” (released in April), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist performed Original test song (2019 Original), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist performed Original test song, which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist'),confirmed:true},
+    {passage:'Test artist recorded Daylilies Today, and Daylilies Today became an anthem.',
+      doc:recording('Daylilies Today (2019 Remaster)','Test artist')},
+    {passage:'周深的《花開忘憂》使用了daylilies的意象。',doc:recording('花开忘忧','Zhou Shen'),confirmed:true},
+    {passage:'歌曲Original test song由Test artist演唱并提到daylilies的象征。',confirmed:true},
+    {passage:'Daylilies have a long history in botany and plant symbolism.'},
+    {passage:'Original test song by a different artist refers to daylilies.'},
+    {passage:'Original test song by another artist refers to daylilies. Test artist attended the premiere.'},
+    {passage:'Original test song by FakeTest artist初音 refers to daylilies.',
+      doc:recording('Original test song','Test artist初音')},
+    {passage:'Original test song by Test artist refers to lilies.'},
+    {passage:'Original test song … Test artist … daylilies'},
+    {passage:'Original test songwriter Test artist refers to daylilies.'},
+    {action:{type:'open_page',url:other}},
+    {action:searched},
+    {note:{...direct,sources:[{...direct.sources[0],reference:'Test artist'}]},
+      passage:'Original test song by Test artist is a popular release by Test artist.'},
+    {note:{...direct,sources:[{...direct.sources[0],reference:''}]}},
+    {note:{...direct,kind:'idiom'}}
+  ]) {
+    let phase=0;
+    const result=await generateContextAnnotations(doc,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+      const model=JSON.parse(request.body).model;
+      phase++;
+      const data=phase===3?{connections:[{index:0,url,passage}]}:{notes:[note,background]};
+      return annotationResponse(model,data,phase===2?[searched]:phase===3?[action]:[]);
+    }});
+    assert.deepEqual(result.notes.map(note=>note.sources[0].role),confirmed?['connection','background']:['background'],passage);
+    assert.deepEqual(result.audit.drops,confirmed?[]:['unconfirmed_song_connection']);
+    assert.equal(phase,note.kind!=='idiom'&&note.sources[0].reference?3:2);
+  }
+});
+
+function annotationResponse(model,data,actions=[]) {
+  return new Response(JSON.stringify({status:'completed',id:'test',model,service_tier:'default',
+    usage:{input_tokens:10,output_tokens:10},output:[
+      ...actions.map(action=>({type:'web_search_call',status:'completed',action})),
+      {type:'message',content:[{type:'output_text',text:JSON.stringify(data),annotations:[]}]}
+    ]}));
+}
+
+test('opening a guessed URL during verification cannot make it a publishable source',async()=>{
+  const url='https://example.org/guessed';
+  const note={...wordplay,kind:'idiom',sources:[{url,role:'background',claim:'This dictionary defines the traditional idiom.'}]};
+  let phase=0;
+  await assert.rejects(generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+    const model=JSON.parse(request.body).model;
+    return annotationResponse(model,{notes:[note]},++phase===2?[{type:'open_page',url}]:[]);
+  }}),{code:'invalid_annotation_set'});
+  assert.equal(phase,2);
+});
+
+test('a known-cost direct check failure retains background notes, and unknown cost follows recovery',async()=>{
+  const url='https://example.org/known';
+  const direct={...wordplay,kind:'cultural_reference',
+    sources:[{url,role:'connection',reference:'daylilies',claim:'A published interview names the song and its reference to daylilies.'}]};
+  // The background note shares the anchor of the earlier direct proposal.
+  const background={...wordplay,kind:'idiom',
+    sources:[{url,role:'background',claim:'This dictionary defines the traditional idiom.'}]};
+  for(const status of [429,503,'before_dispatch']) {
+    let phase=0;
+    const work=generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+      const model=JSON.parse(request.body).model;
+      if(++phase===3)return new Response(null,{status});
+      return annotationResponse(model,{notes:[direct,background]},phase===2?[{type:'search',sources:[{url}]}]:[]);
+    },onStage:async(stage,_,{starting})=>{
+      if(status==='before_dispatch'&&stage==='connection_check'&&starting)throw new Error('database unavailable');
+    }});
+    if(status===429) {
+      const result=await work;
+      assert.deepEqual(result.notes.map(note=>note.sources[0].role),['background']);
+      assert.equal(result.audit.connectionCheckError,'annotation_provider_busy');
+      assert.deepEqual(result.audit.drops,['unconfirmed_song_connection']);
+      assert.ok(result.micros>10_000);
+    } else if(status===503) {
+      await assert.rejects(work,{code:'annotation_provider_failed',micros:null,retryable:false});
+    } else await assert.rejects(work,{code:'annotation_stage_not_dispatched',retryable:true});
+    assert.equal(phase,status==='before_dispatch'?2:3);
+  }
 });
 
 test('HTTP read automatically schedules a missing language in the background and fences the source hash',async t=>{

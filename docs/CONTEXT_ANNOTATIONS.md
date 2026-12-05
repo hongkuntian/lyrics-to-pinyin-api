@@ -18,9 +18,22 @@ access rules.
 
 A drafting pass proposes up to five notes. An independent pass checks the notes
 against the full source and can make up to three completed OpenAI search calls.
-Every published external URL comes from a completed search. If the model
-rewrites a publisher's URL, the backend can recover a unique retrieved page
-with the same distinctive article filename, site, port and query. Known search
+Before a generated note can label a source as a direct connection, a separate
+check must open or find text on that exact retrieved page and return a
+continuous excerpt that names the song and performer. The relationship can
+appear in the same sentence or the next when that sentence also names the
+performer. The verifier checks that the statement refers to the same recording.
+Reviewed artist names can match across scripts. Conflicting edition labels
+in brackets or parentheses are rejected, including after a quoted title. Automatic
+direct connections are reserved for cultural references and allusions.
+That check can make up to three additional web-tool calls.
+Notes citing any unconfirmed direct source are omitted, which can yield a saved
+empty set. If this check fails with a known cost, independently supported notes
+can still publish. Background sources can support notes that stay within what
+those sources establish. Every published external URL comes from a completed
+search during verification. The backend resolves
+Sina's alternate entertainment article route only when the retrieved URL has
+the exact mapped date, article ID, port and query. Known search
 citation markup is removed from generated prose before validating it. Notes
 store a source title, link, evidence role and learner-language description of
 the claim it supports. Lyric-only wordplay uses the exact lyrics as evidence.
