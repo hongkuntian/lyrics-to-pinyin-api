@@ -9,7 +9,7 @@ import {migrateLibrary as migrateRegistered,migrationNames as registeredMigratio
 // Historical 036 qualification never applies the later namespace cutover,
 // 039 or 040, whose grants name the post-037 roles. Deletion uses no 039
 // column and no 040 table.
-const migrationNames=registeredMigrationNames.filter(name=>name!=='037-lyrica-namespace.sql'&&name!=='039-anonymous-accounts.sql'&&name!=='040-starter-song-totals.sql');
+const migrationNames=registeredMigrationNames.filter(name=>name!=='037-lyrica-namespace.sql'&&name!=='039-anonymous-accounts.sql'&&name!=='040-starter-song-totals.sql'&&name!=='044-context-annotations.sql');
 async function migrateLibrary(database,options) {
  const saved=[...registeredMigrationNames];registeredMigrationNames.splice(0,registeredMigrationNames.length,...migrationNames);
  try{return await migrateRegistered(database,options);}

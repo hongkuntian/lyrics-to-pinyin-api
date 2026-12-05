@@ -1,15 +1,33 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
+import {PGlite} from '@electric-sql/pglite';
 import {libraryDB,source} from '../helpers/library-db.js';
-import {contextAnnotationService,publishEditorialAnnotations,reportAnnotation} from '../../api/utils/song-library/context-annotations.js';
+import {contextAnnotationService,publishEditorialAnnotations,reportAnnotation,requeueAnnotation,settleUnknownAnnotationSpend} from '../../api/utils/song-library/context-annotations.js';
 import {generateContextAnnotations,validateAnnotation,validateAnnotationLanguage} from '../../api/utils/song-library/context-annotation-model.js';
 import {createSongLibraryService} from '../../api/song-library.js';
 import {validateSchema} from '../contracts/schema-validator.js';
+import {migrateLibrary} from '../../scripts/library-migrations.js';
+import {SongLibraryStore} from '../../api/utils/song-library/store.js';
+import {replayMembershipRoleGrants} from '../../scripts/membership-role-grants.js';
 import {TARGETS} from '../../api/utils/song-library/languages.js';
+
+const textFor={en:'The expression brings back memories of one person who understood the singer perfectly.',
+  fr:'Cette chanson évoque un récit célèbre que les lecteurs connaissent déjà.',
+  es:'La expresión recuerda una antigua historia que se sigue contando en muchos lugares.',
+  'zh-Hans':'这句话借用了一个广为流传的中国故事。','zh-Hant':'這句話借用了一個廣為流傳的中國故事。'};
 
 const wordplay={kind:'wordplay',certainty:'supported',text:'A play on the words in the lyric.',
   anchors:[{sourceID:'L0001',quote:'今天'}],sources:[]};
+
+const limits={enabled:true,daily:100,monthly:2000};
+const publishEmpty=async()=>({notes:[],micros:490,audit:{}});
+const request=async(service,doc,language,knownRevision,user='reader-a')=>
+  (await service.request(doc,language,user,knownRevision)).result;
+const prepare=async(service,doc,language,user='reader-a')=>{
+  const {dispatch}=await service.request(doc,language,user);
+  if(dispatch)await service.run(dispatch,doc);
+};
 
 async function fixture(t) {
   const {db,store}=await libraryDB();
@@ -23,32 +41,33 @@ async function fixture(t) {
 test('automatic preparation shares exact document and language, retains empty results and accepts every output language',async t=>{
   const {store,doc}=await fixture(t);
   const called=[];
-  const service=contextAnnotationService(store,{apiKey:'test',selectionRevision:source.selectionRevision,
-    generate:async(_,language)=>{called.push(language);return {notes:language==='en'?[wordplay]:[],audit:{tested:true}};}});
-  await Promise.all([service.ensure(doc,'en'),service.ensure(doc,'en')]);
-  const ready=await service.read(doc,'en');
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async(_,language)=>{called.push(language);return {notes:language==='en'?[wordplay]:[{...wordplay,text:textFor[language]}],micros:490,audit:{tested:true}};}});
+  await Promise.all([prepare(service,doc,'en'),prepare(service,doc,'en')]);
+  const ready=await request(service,doc,'en');
   assert.equal(ready.state,'ready');
   assert.deepEqual(ready.notes[0].anchors,[{sourceID:'L0001',quote:'今天',lower:1,upper:3}]);
-  assert.deepEqual(await service.read(doc,'en',ready.revisionID),{state:'unchanged',revisionID:ready.revisionID});
+  assert.deepEqual(await request(service,doc,'en',ready.revisionID),{state:'unchanged',revisionID:ready.revisionID});
   for(const language of Object.keys(TARGETS).filter(target=>target!=='en')) {
-    await service.ensure(doc,language);
-    assert.deepEqual((await service.read(doc,language)).notes,[]);
-    await service.ensure(doc,language);
+    await prepare(service,doc,language);
+    assert.equal((await request(service,doc,language)).notes[0].text,textFor[language]);
+    await prepare(service,doc,language);
   }
   assert.deepEqual(called,Object.keys(TARGETS));
 });
 
 test('editorial revision and exact historical report survive subsequent reads',async t=>{
   const {db,store,doc}=await fixture(t);
-  const service=contextAnnotationService(store,{apiKey:'test',selectionRevision:source.selectionRevision,generate:async()=>({notes:[wordplay],audit:{}})});
-  await service.ensure(doc,'en');
-  const ready=await service.read(doc,'en');
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,generate:async()=>({notes:[wordplay],micros:490,audit:{}})});
+  await prepare(service,doc,'en');
+  const ready=await request(service,doc,'en');
   const replacement=await publishEditorialAnnotations(db,doc,'en',ready.revisionID,[]);
-  assert.equal((await service.read(doc,'en')).revisionID,replacement);
-  assert.deepEqual((await service.read(doc,'en')).notes,[]);
+  assert.equal((await request(service,doc,'en')).revisionID,replacement);
+  assert.deepEqual((await request(service,doc,'en')).notes,[]);
   await assert.rejects(publishEditorialAnnotations(db,doc,'en',ready.revisionID,[wordplay]),{code:'annotation_revision_changed'});
-  const report=await reportAnnotation(db,'reader-a',doc,'en',ready.revisionID,ready.notes[0].id,'Please check');
-  assert.deepEqual(await reportAnnotation(db,'reader-a',doc,'en',ready.revisionID,ready.notes[0].id,'Please check'),report);
+  const detail='請'.repeat(2000);
+  const report=await reportAnnotation(db,'reader-a',doc,'en',ready.revisionID,ready.notes[0].id,detail);
+  assert.deepEqual(await reportAnnotation(db,'reader-a',doc,'en',ready.revisionID,ready.notes[0].id,detail),report);
   await assert.rejects(reportAnnotation(db,'reader-a',doc,'fr',ready.revisionID,ready.notes[0].id,'Please check'),{code:'invalid_annotation_report'});
 });
 
@@ -61,12 +80,14 @@ test('checked evidence is bound to tool citations, exact spans and the kind of c
     const body=JSON.parse(request.body);
     calls++;
     assert.equal(body.tools?.[0]?.type,calls===2?'web_search':undefined);
-    const annotations=calls===2?[{type:'url_citation',url:cited,title:'Dictionary'}]:[];
-    return {ok:true,json:async()=>({status:'completed',id:'test',output:[...(calls===2?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:cited}]}}]:[]),{type:'message',content:[{
-      type:'output_text',text:JSON.stringify({notes:[output]}),annotations}]}]})};
+    const annotations=[];
+    return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',usage:{input_tokens:10,output_tokens:10},output:[...(calls===2?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{type:'url',url:cited+'/?utm_source=openai#section'}]}}]:[]),{type:'message',content:[{
+      type:'output_text',text:JSON.stringify({notes:calls===2?[{...output,anchors:[{sourceID:'L0001',quote:'missing'}]},output]:[output]}),annotations}]}]}));
   };
   const result=await generateContextAnnotations(source,'fr',{apiKey:'test',fetchFn});
-  assert.equal(result.notes[0].sources[0].title,'Dictionary');
+  assert.equal(result.notes[0].sources[0].title,'example.org');
+  assert.deepEqual(result.audit.drops,['invalid_annotation_anchor']);
+  assert.equal(result.notes[0].sources[0].url,cited);
   assert.throws(()=>validateAnnotation(source,[output],{verifiedURLs:new Map()}),/unretrieved_annotation_evidence/);
   assert.throws(()=>validateAnnotation(source,[{...output,certainty:'supported'}],{verifiedURLs:new Map([[cited,'Dictionary']])}),/missing_annotation_connection_evidence/);
   assert.throws(()=>validateAnnotation(source,[{...wordplay,anchors:[{sourceID:'L0001',quote:'false'}]}]),/invalid_annotation_anchor/);
@@ -76,69 +97,83 @@ test('HTTP read automatically schedules a missing language in the background and
   const {store,doc}=await fixture(t);
   const tasks=[];
   const route=createSongLibraryService({store,apiKey:'test',selectionRevision:source.selectionRevision,waitUntilFn(work){tasks.push(work);},
-    annotationFactory:(db,options)=>contextAnnotationService(db,{...options,generate:async()=>({notes:[],audit:{}})})});
+    annotationFactory:(db,options)=>contextAnnotationService(db,{...options,limits,generate:publishEmpty})});
   const call=async overrides=>{
     const req={method:'POST',lyricaUser:{id:'reader-a'},body:{action:'annotations',documentID:doc.id,sourceHash:doc.sourceHash,language:'zh-Hant',...overrides}};
     const res={setHeader(){},status(code){this.code=code;return this;},json(body){return {code:this.code,body};}};
     return route(req,res);
   };
   assert.equal((await call({sourceHash:'different'})).code,409);
-  assert.equal((await call({})).body.annotationResult.state,'missing');
+  const pending=await call({});
+  assert.equal(pending.code,202);
+  assert.equal(pending.body.annotationResult.state,'queued');
   await Promise.all(tasks);
   const ready=(await call({})).body.annotationResult;
   assert.deepEqual(ready.notes,[]);
-  const contract=JSON.parse(await readFile(new URL('../../contracts/context-annotations.schema.json',import.meta.url),'utf8'));
-  assert.deepEqual(validateSchema(contract,ready),[]);
+  const contract=JSON.parse(await readFile(new URL('../../contracts/song-library.schema.json',import.meta.url),'utf8'));
+  assert.deepEqual(validateSchema(contract,{version:1,annotationResult:ready}),[]);
   const {notes,...malformed}=ready;
-  assert.ok(validateSchema(contract,malformed).length);
+  assert.ok(validateSchema(contract,{version:1,annotationResult:malformed}).length);
   assert.equal(tasks.length,1);
 });
 
 test('known target controls catch confident wrong-language and wrong-script text',()=>{
-  const examples={en:'The expression brings back memories of one person who understood the singer perfectly.',
-    fr:'Cette chanson évoque un récit célèbre que les lecteurs connaissent déjà.',
-    es:'La expresión recuerda una antigua historia que se sigue contando en muchos lugares.',
-    'zh-Hans':'这句话借用了一个广为流传的中国故事。','zh-Hant':'這句話借用了一個廣為流傳的中國故事。'};
-  for(const [language,text] of Object.entries(examples))
+  for(const [language,text] of Object.entries(textFor))
     validateAnnotationLanguage([{...wordplay,text}],language);
-  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:examples.en}],'fr'),/invalid_annotation_language/);
-  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:examples['zh-Hans']}],'zh-Hant'),/invalid_annotation_language/);
-  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:examples['zh-Hant']}],'zh-Hans'),/invalid_annotation_language/);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:textFor.en}],'fr'),/invalid_annotation_language/);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:textFor['zh-Hans']}],'zh-Hant'),/invalid_annotation_language/);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:textFor['zh-Hant']}],'zh-Hans'),/invalid_annotation_language/);
 });
 
 test('spend ceiling prevents dispatch and a worker with no queued work expires stale claims',async t=>{
   const {store,db,doc}=await fixture(t);
-  const service=contextAnnotationService(store,{apiKey:'test',selectionRevision:source.selectionRevision,
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
     generate:async()=>assert.fail('provider should not be called')});
   await db.query('UPDATE library_settings SET emergency_daily_micros=1 WHERE id=1');
-  await service.ensure(doc,'en');
-  assert.equal((await service.read(doc,'en')).state,'queued');
-  assert.equal((await db.query('SELECT count(*)::int AS count FROM context_annotation_attempts')).rows[0].count,0);
-  await db.query("UPDATE context_annotation_jobs SET state='running',started_at=now()-interval '7 minutes'");
+  await prepare(service,doc,'en');
+  assert.equal((await request(service,doc,'en')).state,'queued');
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM library_spend_operations WHERE context_annotation_id IS NOT NULL')).rows[0].count,0);
+  await db.query('UPDATE library_settings SET emergency_daily_micros=10000000 WHERE id=1');
+  let begin,finish;
+  const entered=new Promise(resolve=>{begin=resolve;});
+  const hold=new Promise(resolve=>{finish=resolve;});
+  const stalled=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async()=>{begin();await hold;return {notes:[wordplay],micros:490};}});
+  const work=prepare(stalled,doc,'en');
+  await entered;
+  await db.query("UPDATE context_annotation_sets SET started_at=now()-interval '7 minutes'");
   assert.equal((await service.drain()).expired,1);
-  assert.equal((await service.read(doc,'en')).state,'unknown');
+  assert.equal((await request(service,doc,'en')).state,'unknown');
+  assert.equal((await db.query("SELECT state FROM library_spend_operations WHERE kind='context_annotation'")).rows[0].state,'unknown');
+  finish();await work;
+  assert.equal((await request(service,doc,'en')).state,'unknown');
+  assert.equal((await db.query("SELECT state FROM library_spend_operations WHERE kind='context_annotation'")).rows[0].state,'settled');
 });
 
-test('serving lyrics queues the requested language and rereads cost no new provider call',async t=>{
+test('ordinary lyrics and translations are independent of localized annotation preparation',async t=>{
   const {store}=await fixture(t);
   const tasks=[],languages=[];
   const route=createSongLibraryService({store,apiKey:'test',selectionRevision:source.selectionRevision,
     loadLyrics:async()=>structuredClone(source.response),waitUntilFn(work){tasks.push(work);},
-    annotationFactory:(db,options)=>contextAnnotationService(db,{...options,
+    annotationFactory:(db,options)=>contextAnnotationService(db,{...options,limits,
       generate:async(_,language)=>{languages.push(language);return {notes:[],micros:490,audit:{}};}})});
   const call=async body=>{
     const req={method:'POST',lyricaUser:{id:'reader-a'},body};
     const res={setHeader(){},status(code){this.code=code;return this;},json(body){return {code:this.code,body};}};
     return route(req,res);
   };
-  const lyrics={action:'lyrics',recording:{catalog_id:'1234',artist:'Test artist',title:'Original test song',duration:12},annotationLanguage:'es'};
+  const lyrics={action:'lyrics',recording:{catalog_id:'1234',artist:'Test artist',title:'Original test song',duration:12}};
   const first=await call(lyrics);
   assert.equal(first.body.state,'ready');
-  await Promise.all(tasks);
-  assert.equal((await call(lyrics)).body.document.id,first.body.document.id);
-  await Promise.all(tasks);
-  assert.deepEqual(languages,['es']);
+  assert.equal(tasks.length,0);
   const {id,sourceHash}=first.body.document;
+  assert.equal((await call(lyrics)).body.document.id,id);
+  const annotation={action:'annotations',documentID:id,sourceHash,language:'es'};
+  assert.equal((await call(annotation)).body.annotationResult.state,'queued');
+  await Promise.all(tasks);
+  assert.equal((await call(annotation)).body.annotationResult.state,'ready');
+  assert.equal(tasks.length,1);
+  assert.deepEqual(languages,['es']);
   assert.equal((await call({action:'current',documentID:id,sourceHash})).body.state,'missing');
 });
 
@@ -155,16 +190,95 @@ test('editorial publication wins an in-flight job and operator can withdraw a su
   let markStarted,finish;
   const started=new Promise(resolve=>{markStarted=resolve;});
   const hold=new Promise(resolve=>{finish=resolve;});
-  const service=contextAnnotationService(store,{apiKey:'test',selectionRevision:source.selectionRevision,
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
     generate:async()=>{markStarted();await hold;return {notes:[wordplay],micros:500,audit:{}};}});
-  const work=service.ensure(doc,'en');
+  const work=prepare(service,doc,'en');
   await started;
   const chosen=await publishEditorialAnnotations(db,doc,'en',null,[{...wordplay,text:'This editorial note deliberately replaces the automatic candidate.'}]);
   finish();
   await work;
-  assert.equal((await service.read(doc,'en')).revisionID,chosen);
+  assert.equal((await request(service,doc,'en')).revisionID,chosen);
   await db.query('UPDATE lyric_documents SET superseded_by=id WHERE id=$1',[doc.id]);
   const withdrawal=await publishEditorialAnnotations(db,doc,'en',chosen,[]);
-  assert.equal((await service.read(doc,'en')).revisionID,withdrawal);
-  assert.deepEqual((await service.read(doc,'en')).notes,[]);
+  assert.equal((await request(service,doc,'en')).revisionID,withdrawal);
+  assert.deepEqual((await request(service,doc,'en')).notes,[]);
+});
+
+
+test('known-cost failures retry through the ledger and an explicit regeneration preserves the automatic head',async t=>{
+  const {store,db,doc}=await fixture(t);
+  let calls=0;
+  const service=contextAnnotationService(store,{apiKey:'test',limits,logger:{error(){}},selectionRevision:source.selectionRevision,
+    generate:async()=>{
+      if(++calls===1)throw Object.assign(new Error('busy'),{code:'annotation_provider_busy',retryable:true,micros:0});
+      return {notes:[wordplay],micros:800};
+    }});
+  await prepare(service,doc,'en');
+  const intermediate=await service.request(doc,'en','reader-a');
+  assert.deepEqual(intermediate,{result:{state:'queued'},dispatch:null});
+  await db.query("UPDATE context_annotation_sets SET eligible_at=now()");
+  assert.equal((await service.drain()).ready,1);
+  const previous=await request(service,doc,'en');
+  assert.equal(previous.state,'ready');
+  assert.deepEqual((await db.query("SELECT state,accounted_micros FROM library_spend_operations ORDER BY created_at")).rows,
+    [{state:'settled',accounted_micros:0},{state:'settled',accounted_micros:800}]);
+  await assert.rejects(requeueAnnotation(db,doc,'en',source.selectionRevision),{code:'annotation_not_retryable'});
+  await requeueAnnotation(db,doc,'en',source.selectionRevision,previous.revisionID);
+  assert.equal((await request(service,doc,'en')).revisionID,previous.revisionID);
+  assert.equal((await service.drain()).ready,1);
+  const next=await request(service,doc,'en');
+  assert.notEqual(next.revisionID,previous.revisionID);
+  const editorial=await publishEditorialAnnotations(db,doc,'en',next.revisionID,[]);
+  await assert.rejects(requeueAnnotation(db,doc,'en',source.selectionRevision,editorial),{code:'annotation_not_retryable'});
+});
+
+test('unknown provider outcome is charged and fenced until the operator reconciles it',async t=>{
+  const {store,db,doc}=await fixture(t);
+  const service=contextAnnotationService(store,{apiKey:'test',limits,logger:{error(){}},selectionRevision:source.selectionRevision,
+    generate:async()=>{throw Object.assign(new Error('transport'),{code:'annotation_provider_unknown'});}});
+  await prepare(service,doc,'en');
+  assert.equal((await request(service,doc,'en')).state,'unknown');
+  assert.equal((await db.query('SELECT held FROM library_spend_totals')).rows[0].held,'150000');
+  await assert.rejects(requeueAnnotation(db,doc,'en',source.selectionRevision),{code:'annotation_not_retryable'});
+  const {id}=(await db.query("SELECT id FROM library_spend_operations WHERE kind='context_annotation'")).rows[0];
+  await settleUnknownAnnotationSpend(db,id,1000);
+  assert.equal((await db.query('SELECT held FROM library_spend_totals')).rows[0].held,'0');
+  await requeueAnnotation(db,doc,'en',source.selectionRevision);
+  assert.equal((await request(service,doc,'en')).state,'queued');
+});
+
+test('disabled configuration and imported sources do not enqueue paid work',async t=>{
+  const {store,db,doc}=await fixture(t);
+  const disabled=contextAnnotationService(store,{apiKey:'test',limits:{...limits,enabled:false},selectionRevision:source.selectionRevision});
+  assert.equal((await request(disabled,doc,'en')).state,'unavailable');
+  const enabled=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision});
+  assert.equal((await request(enabled,{...doc,selectedSource:true},'en')).state,'unavailable');
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM context_annotation_sets')).rows[0].n,0);
+});
+
+test('late role provision grants only annotation deletion predicates and attribution cleanup to the account role',async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await migrateLibrary({transaction:fn=>db.transaction(tx=>fn({query:async(text,args)=>args?.length?tx.query(text,args):(await tx.exec(text)).at(-1)}))});
+  await db.exec('CREATE ROLE lyrica_runtime_v1 NOLOGIN; CREATE ROLE lyrica_account_v1 NOLOGIN;');
+  await replayMembershipRoleGrants(db);
+  const adapter={query:(...args)=>db.query(...args),transaction:fn=>db.transaction(fn)};
+  const store=new SongLibraryStore(adapter);
+  await store.createUser('reader-a','token-a');
+  const doc=await store.saveDocument(source);
+  const rev=await publishEditorialAnnotations(adapter,doc,'en',null,[wordplay]);
+  const {id:note}=(await db.query('SELECT content FROM context_annotation_revisions WHERE id=$1',[rev])).rows[0].content[0];
+  await reportAnnotation(adapter,'reader-a',doc,'en',rev,note,'report');
+  await db.query("UPDATE context_annotation_sets SET queued_by='reader-a' WHERE document_id=$1",[doc.id]);
+  await db.transaction(async tx=>{
+    await tx.exec('SET LOCAL ROLE lyrica_account_v1');
+    await tx.query('DELETE FROM public.context_annotation_reports WHERE user_id=$1',['reader-a']);
+    await tx.query('UPDATE public.context_annotation_sets SET queued_by=NULL WHERE queued_by=$1',['reader-a']);
+  });
+  await assert.rejects(db.transaction(async tx=>{
+    await tx.exec('SET LOCAL ROLE lyrica_account_v1');
+    return tx.query('SELECT detail FROM context_annotation_reports');
+  }),{code:'42501'});
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM context_annotation_reports')).rows[0].n,0);
+  assert.equal((await db.query('SELECT queued_by FROM context_annotation_sets')).rows[0].queued_by,null);
 });

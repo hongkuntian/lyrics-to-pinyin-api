@@ -35,7 +35,7 @@ import {shouldRetainLyricDocument} from './utils/song-library/lyric-retention.js
 import {lyricResponseLifetimeMs} from './utils/lyric-selection.js';
 
 export const config={maxDuration:300,supportsResponseStreaming:true};
-const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh','annotationLanguage'],annotations:['documentID','sourceHash','language','revisionID'],report_annotation:['documentID','sourceHash','language','revisionID','noteID','detail'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
+const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh'],annotations:['documentID','sourceHash','language','revisionID'],report_annotation:['documentID','sourceHash','language','revisionID','noteID','detail'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
   starters:['languages'],starter_event:['shown','picked'],...preparedActions};
 export function lyricLoader(handler=createMusicRomanizeService()) {
   return async (recording,{refresh=false,delivery}={})=> {
@@ -48,7 +48,7 @@ export function lyricLoader(handler=createMusicRomanizeService()) {
 export function createSongLibraryService({store,loadLyrics=lyricLoader(),generateFn=generate,explainFn=generateExplanation,lineFn=generateLine,apiKey=process.env.OPENAI_API_KEY,
   selectionRevision=SELECTION_REVISION,waitUntilFn=waitUntil,logger=console,languagePolicy=null,pronunciationFn=annotationFor,pronunciationProfiles=enabledProfiles,
   lyricSourceNeedsRefreshFn=lyricSourceNeedsRefresh,loadSelectedSource=createLyricSourceLoader(),selectedSourceTimeoutMs=6000,
-  preparedStore,annotationFactory=store?null:contextAnnotationService,verifiedTerritory=async()=>null,preparedReader,
+  preparedStore,annotationFactory=contextAnnotationService,verifiedTerritory=async()=>null,preparedReader,
   translationAccess=(store,userID,documentID,options)=>admitLibraryTranslation(store.db,userID,documentID,options),randomIndex}={}) {
   const getStore=()=>store??new SongLibraryStore(database());
   const execute=(db,id,doc,observer=null)=>executeTranslationJob(db,id,{apiKey,generateFn,doc,observer});
@@ -76,10 +76,6 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
       const generationCurrent=doc=>db.isGenerationDocumentCurrent?db.isGenerationDocumentCurrent(doc,selectionRevision):db.isCurrentDocument(doc.id,selectionRevision);
       if(Object.hasOwn(preparedActions,input.action))return send(200,await readPreparedContent(input,{store:preparedStore??new PreparedEditionStore(db.db),territory:await verifiedTerritory(user),read:preparedReader??sharedPreparedReader()}));
       const policy=languagePolicy??environmentLanguagePolicy();
-      const context=annotationFactory?.(db,{apiKey,selectionRevision,logger});
-      const prepareContext=(doc,language)=>{
-        if(context)waitUntilFn(context.ensure(doc,language).catch(()=>logger.error('context_annotation_queue_unavailable')));
-      };
       if(input.action==='annotations'||input.action==='report_annotation') {
         if(typeof input.documentID!=='string'||!/^[a-f0-9]{64}$/.test(input.documentID)||
           typeof input.sourceHash!=='string'||typeof input.language!=='string'||
@@ -94,9 +90,12 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
           const report=await reportAnnotation(db.db,user.id,doc,language,input.revisionID,input.noteID,input.detail);
           return send(200,{report:{id:report.id,status:'pending'}});
         }
-        const result=await (context??contextAnnotationService(db,{limits:{enabled:false}})).read(doc,language,input.revisionID);
-        if(result.state==='missing'||result.state==='queued')prepareContext(doc,language);
-        return send(200,{annotationResult:{documentID:doc.id,sourceHash:doc.sourceHash,language,...result}});
+        const context=annotationFactory(db,{apiKey,selectionRevision,logger});
+        const {result,dispatch}=await context.request(doc,language,user.id,input.revisionID);
+        if(dispatch)waitUntilFn(context.run(dispatch,doc).catch(()=>logger.error('context_annotation_worker_unavailable')));
+        const pending=result.state==='queued'||result.state==='running';
+        if(pending)res.setHeader('Retry-After','5');
+        return send(pending?202:200,{annotationResult:{documentID:doc.id,sourceHash:doc.sourceHash,language,...result}});
       }
       if(input.delivery!==undefined&&input.delivery!=='progressive-v1')throw new LibraryError('invalid_request',400);
       const launch=async(job,doc,target)=>{
@@ -127,7 +126,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         const doc=await db.saveSelectedDocument(value,user.id);
         return send(200,{state:'ready',document:publicDocument(doc)});
       }
-      if(input.action==='capabilities')return send(200,{capabilities:{...capabilities(policy),translationDelivery:['progressive-v1'],contextAnnotations:{languages:Object.keys(TARGETS)},lineHelp:{contractVersion:1,recipe:LINE_RECIPE,maxSelections:32,languages:Object.keys(TARGETS)},pronunciation:{contractVersion:1,profiles:pronunciationProfiles()}}});
+      if(input.action==='capabilities')return send(200,{capabilities:{...capabilities(policy),translationDelivery:['progressive-v1'],contextAnnotations:{enabled:annotationFactory(db,{apiKey,selectionRevision,logger}).enabled,languages:Object.keys(TARGETS)},lineHelp:{contractVersion:1,recipe:LINE_RECIPE,maxSelections:32,languages:Object.keys(TARGETS)},pronunciation:{contractVersion:1,profiles:pronunciationProfiles()}}});
       // The whole pool per requested language in a fresh order; nothing is written.
       if(input.action==='starters')return send(200,{starters:starterSongs(input.languages,randomIndex)});
       // Two running totals per song; nothing about the caller is stored.
@@ -151,7 +150,6 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         return send(200,{state:'ready',pronunciation:row.annotation});
       }
       if(input.action==='lyrics') {
-        const annotationLanguage=canonicalTarget(input.annotationLanguage);
         if(input.refresh!==undefined && input.refresh!==true && input.refresh!=='true') throw new LibraryError('invalid_request',400);
         const recording=recordingRequest(input.recording),key=requestKey(recording),explicit=Boolean(input.refresh);
         let doc=await measure('document_read',()=>db.documentForRequest(key,selectionRevision));
@@ -188,7 +186,6 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
             return send(200,{state:'ready',document:publicDocument(doc,recording),refreshError:error.code??'lyrics_unavailable'});
           } finally {await db.releaseLookup(key,selectionRevision,owner);}
         }
-        prepareContext(doc,annotationLanguage);
         return send(200,{state:'ready',document:publicDocument(doc,recording)});
       }
       if(input.action==='translate'||input.action==='current') {

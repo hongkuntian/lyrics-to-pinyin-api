@@ -1,69 +1,95 @@
 # Lyric context annotations
 
-Each set belongs to an immutable lyric document, its source hash, and a
-learner-facing text language. A note can anchor across multiple occurrences.
-Anchors are grapheme ranges into the original lyric body. The backend validates
-the model's exact quote against stored source text and computes the ranges.
-The API admits each existing explanation target for every supported lyric source
-language. It generates the requested target on demand. Existing ordinary lyric
-requests default to English; an optional annotationLanguage selects another target.
-Reading another language's annotation set does not require a translation.
+Annotations explain cultural references, idioms, register, literary allusions and
+wordplay that a translation may leave implicit. The authenticated Song Library
+endpoint accepts an exact lyric document and a learner language. English,
+French, Spanish, Simplified Chinese and Traditional Chinese are available for all
+eligible source languages. Translation direction settings do not govern this
+feature.
 
-## Generation and evidence
+When enabled, the first annotation request automatically queues eligible catalog
+lyrics for that language. Ordinary lyric and translation requests never submit
+annotation work. Private user-selected sources, incomplete lyrics, instrumental
+tracks and lyric documents with embedded credits are ineligible for automatic
+generation. Existing saved annotations remain readable under normal document
+access rules.
 
-Song-library lyrics requests schedule work in the background after resolving
-accepted complete lyrics. The authenticated annotations read also schedules
-missing or pending content automatically. Source-selected documents are
-access-controlled and only schedule through the annotations read. Drafting and
-independent evidence verification use the same song context. Verification may
-invoke up to three OpenAI search tool calls. Actual retrieved citations are
-required for external claims. The response stores the title, URL, claim, and
-evidence role for each source. Lyric-only wordplay can use the verified spans as
-evidence. Links from search output must be displayed prominently and be clickable
-when a client adds presentation. The response does not embed remote HTML.
+## Evidence and publication
 
-The verifier distinguishes a documented reference from a possible connection
-to a song. A successful result can be empty. Bad anchors, fabricated citations,
-language errors detected by the output guard, and incomplete provider replies
-cannot publish a result. Automatic checks are model and source checks, not
-a guarantee of literary intent or a substitute for reports and correction.
+A drafting pass proposes up to five notes. An independent pass checks the notes
+against the full source and can make up to three completed OpenAI search calls.
+Every external URL must match a source returned by a completed search. Notes
+store a source title, link, evidence role and learner-language description of
+the claim it supports. Lyric-only wordplay uses the exact lyrics as evidence.
+Background evidence explains a reference. A documented connection to the song
+requires direct evidence, or authoritative lyric evidence of an explicit name
+alongside authoritative background. Plausible allusions with weaker evidence
+are labeled possible.
 
-## Storage and operation
+The backend verifies exact lyric quotes and calculates grapheme ranges for each
+occurrence. Within a line an ambiguous repeated quote anchors to its first
+occurrence. Models can use a longer quote to identify a later occurrence. The
+backend checks each note and retains valid siblings when a note fails validation.
+A completed verification can return an empty set. A malformed nonempty set
+with no valid notes fails instead of being published as empty. Future clients
+can show the clickable evidence links alongside the relevant explanation.
 
-Postgres stores one durable set and one job per source and target, separate
-from translation snapshots. Immutable revisions identify the published payload.
-A background worker claims jobs atomically. Eligible queued work can also be
-recovered by the existing daily review route. Running attempts that outlast
-the execution window become unknown and are not resubmitted automatically.
-Provider 429 and 5xx responses can use up to two delayed retries. Each claim
-counts toward the backend's separate limits and reserves against the existing
-library and emergency dollar ceilings before dispatch. Provider usage is settled
-conservatively when known. Uncertain charges retain the reservation.
-Automatic work does not consume Pro allowances or acquire a listener's Study
-generation slot. The global library generation switch also gates new attempts.
+## Storage and recovery
 
-LYRICA_CONTEXT_ANNOTATIONS_ENABLED=0 pauses generation. The default maximum
-is 100 attempts per UTC day, 2,000 per UTC month and four active workers across
-instances. LYRICA_CONTEXT_ANNOTATIONS_DAILY and LYRICA_CONTEXT_ANNOTATIONS_MONTHLY
-override the defaults. These operation caps apply in addition to the library dollar budget.
+Postgres stores one set for each immutable lyric document and learner language.
+A set carries the published head and its generation state. Its revisions are
+immutable. Automatic revisions identify their recipe and retain provider usage
+and response IDs. Editorial publication compares the expected current revision
+and wins over in-flight automatic generation. An empty editorial revision can
+withdraw old notes for a superseded lyric document.
 
-The annotations action takes documentID, sourceHash, language and optional
-revisionID. It returns annotationResult with identity, state and, when ready,
-a revision and notes. Ready with an empty notes array is distinct from missing.
-The report_annotation action takes the same identity, a required revisionID,
-noteID and detail. It validates the reported note against the historical
-revision. Report detail is removed on account deletion. Other clients can
-continue using the original song library actions.
+Claims reserve the cost of both model stages and web search through the existing
+spend ledger before contacting the provider. Unknown spend holds the reservation
+in daily and monthly totals. The shared emergency and ordinary dollar ceilings
+apply. Annotation work does not consume a learner's Study or translation
+allowance. The default limits are 100 attempted jobs per UTC day, 2,000 per UTC
+month, four concurrent jobs, and five new sets per account per UTC day.
+`LYRICA_CONTEXT_ANNOTATIONS_DAILY` and `LYRICA_CONTEXT_ANNOTATIONS_MONTHLY`
+override the global counts. A bounded queue limits outstanding work.
 
-For an editorial correction or withdrawal, call song-library-admin.js
-publish-annotations with --apply and --annotation-file. The file contains
-documentID, sourceHash, language, expectedRevision (null for first publication),
-and notes. An empty set withdraws the current notes. The compare-and-swap
-protects concurrent changes, and a late worker cannot replace an editorial head.
-Use annotation-reports to list recent reports. Retry a failed or obsolete job
-with retry-annotations, passing the exact documentID, sourceHash and language
-in --annotation-file. Unknown attempts are kept separate for operator review.
+A request starts a due job in the background. The existing daily review schedule
+also drains due work and expires abandoned claims, even when the queue is empty.
+A known-cost retryable failure can retry twice with a delay. An interrupted
+request with uncertain billing will not be dispatched again automatically.
+Provider settings drift and spend exceeding the reservation use the shared
+generation pause. The review response reports annotation drain counts separately.
 
-Apply the checksummed migration before deploying. No catalog-wide backfill
-is needed for automatic generation on demand. Read-only prepared editions keep
-their existing publication and serving contract.
+## API and operator actions
+
+The `annotations` action accepts `documentID`, `sourceHash`, `language` and an
+optional `revisionID`. HTTP 202 with `Retry-After` indicates queued or running work.
+A ready payload includes the revision and notes. A matching revision returns
+`unchanged`. `unavailable` indicates that the current request cannot start
+generation. The API also reports `failed` and `unknown` for operator recovery.
+The `capabilities.contextAnnotations` response lists learner languages and
+whether new generation is configured.
+
+The `report_annotation` action accepts the same identity, a required
+`revisionID`, `noteID` and report detail. It validates the note against the
+historical revision. Account deletion removes the report and the account's
+link to admitted sets. Shared published content stays available.
+
+Use these commands in `scripts/song-library-admin.js`:
+
+- `annotation-reports` lists recent reports with exact document and note identity.
+- `annotation-jobs` shows outstanding jobs, their last operation and billing state.
+- `publish-annotations --apply --annotation-file <path>` compares the exact
+  `documentID`, `sourceHash`, `language`, and `expectedRevision` and publishes
+  `notes`. Use a null revision for initial publication and an empty array to
+  withdraw notes.
+- `retry-annotations --apply --annotation-file <path>` requeues a failed or
+  obsolete set with exact document and language identity. Specify the
+  `expectedRevision` to regenerate an automatic set while retaining its current
+  revision until replacement is ready.
+- `settle-annotation-spend --apply --id <operation> --actual-usd <amount>`
+  records a known billed amount for an uncertain operation. A set with resolved
+  spend can then be requeued explicitly.
+
+Apply the checksummed migration before deploying. New deployments leave
+generation disabled until `LYRICA_CONTEXT_ANNOTATIONS_ENABLED=1` is configured.
+On-demand preparation needs no catalog-wide backfill.

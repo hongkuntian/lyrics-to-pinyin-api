@@ -210,6 +210,10 @@ export class AccountStore {
       // The locked exact source decides; revalidate pinned its access kind.
       if(scope.accessKind!=='guest')throw new LibraryError('account_not_deletable',403);
       await scrubRetainedAccountData(db,user.id);
+      if((await first(db,"SELECT to_regclass('public.context_annotation_reports') AS name")).name) {
+        await db.query('DELETE FROM public.context_annotation_reports WHERE user_id=$1',[user.id]);
+        await db.query('UPDATE public.context_annotation_sets SET queued_by=NULL WHERE queued_by=$1',[user.id]);
+      }
       await db.query('UPDATE library_users SET disabled=true WHERE id=$1',[user.id]);
       await db.query('DELETE FROM selected_source_access WHERE user_id=$1',[user.id]);
       await db.query('UPDATE library_tokens SET revoked=true WHERE user_id=$1',[user.id]);

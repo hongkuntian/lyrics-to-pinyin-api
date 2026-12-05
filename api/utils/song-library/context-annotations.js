@@ -1,55 +1,62 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {budget,checkBudget} from './spending.js';
+import {hasEmbeddedLyricCredits} from '../lyric-annotations.js';
+import {budget,checkBudget,settleSubmittedOperation} from './spending.js';
 import {LibraryError,SongLibraryStore} from './store.js';
 import {ANNOTATION_RECIPE,generateContextAnnotations,validateAnnotation,validateAnnotationLanguage} from './context-annotation-model.js';
 
 const first=async(db,sql,args=[]) => (await db.query(sql,args)).rows[0];
-const identity=(doc,language)=>[doc.id,doc.sourceHash,language];
-const nowUTC="(now() AT TIME ZONE 'UTC')";
-const noteID=anchors=>createHash('sha256').update(JSON.stringify(anchors.map(a=>[a.sourceID,a.lower,a.upper]).sort())).digest('hex');
-const docMatch='document_id=$1 AND source_hash=$2 AND language=$3';
-// Bound both model stages plus three web searches and conservatively priced retrieved tokens.
+const sha256=text=>createHash('sha256').update(text).digest('hex');
+const noteID=anchors=>sha256(JSON.stringify(anchors.map(a=>[a.sourceID,a.lower,a.upper]).sort()));
+const utcDay="(date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
+const utcMonth="(date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
+// Covers both model responses, retrieved tokens, and up to three web-tool calls.
 const reservedMicros=150_000;
-const expireSQL=`UPDATE context_annotation_jobs SET state='unknown',finished_at=now()
-  WHERE state='running' AND started_at<now()-interval '6 minutes'`;
+const expired="started_at<now()-interval '6 minutes'";
 const revisionFormat=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const validLimit=(value,fallback)=>typeof value==='string'&&/^\d{1,6}$/u.test(value)?Number(value):fallback;
 
 export function annotationLimits(env=process.env) {
-  return {enabled:env.LYRICA_CONTEXT_ANNOTATIONS_ENABLED!=='0',
+  return {enabled:env.LYRICA_CONTEXT_ANNOTATIONS_ENABLED==='1',
     daily:validLimit(env.LYRICA_CONTEXT_ANNOTATIONS_DAILY,100),
     monthly:validLimit(env.LYRICA_CONTEXT_ANNOTATIONS_MONTHLY,2000)};
 }
 
 function eligible(doc) {
   const {quality,song}=doc.response;
-  return !quality.partial&&!quality.instrumental&&Boolean(song.language)&&
-    doc.structure.occurrences.length>0&&doc.structure.occurrences.length<=350&&
-    doc.structure.occurrences.reduce((size,row)=>size+Buffer.byteLength(row.lyricText),0)<=32_000;
+  const occurrences=doc.structure.occurrences;
+  return !doc.selectedSource&&!doc.selectedSourceCapsule&&!quality.partial&&!quality.instrumental&&Boolean(song.language)&&
+    occurrences.length>0&&occurrences.length<=350&&
+    occurrences.reduce((size,row)=>size+Buffer.byteLength(row.lyricText),0)<=32_000&&!hasEmbeddedLyricCredits(doc.response);
 }
 
-async function lockSet(db,key) {
-  await db.query('INSERT INTO context_annotation_sets(document_id,source_hash,language) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',key);
-  return first(db,`SELECT current_revision FROM context_annotation_sets WHERE ${docMatch} FOR UPDATE`,key);
+async function lockDocument(db,doc,{archived=false}={}) {
+  return first(db,`SELECT id FROM lyric_documents WHERE id=$1 AND source_hash=$2
+    AND ($3 OR superseded_by IS NULL) FOR SHARE`,[doc.id,doc.sourceHash,archived]);
 }
+const byDocument='document_id=$1 AND language=$2';
+const lockSet=(db,id)=>first(db,'SELECT * FROM context_annotation_sets WHERE id=$1 FOR UPDATE',[id]);
 
-async function putRevision(db,doc,language,origin,rawNotes) {
+async function putRevision(db,id,doc,language,origin,rawNotes,audit=null) {
   const notes=validateAnnotation(doc,rawNotes).map(note=>({id:noteID(note.anchors),...note}));
   validateAnnotationLanguage(notes,language);
-  const key=identity(doc,language),id=randomUUID();
-  await db.query(`INSERT INTO context_annotation_revisions(document_id,source_hash,language,id,origin,content)
-    VALUES($1,$2,$3,$4,$5,$6)`,[...key,id,origin,JSON.stringify(notes)]);
-  await db.query(`UPDATE context_annotation_sets SET current_revision=$4 WHERE ${docMatch}`,[...key,id]);
-  return id;
+  const revision=randomUUID();
+  await db.query(`INSERT INTO context_annotation_revisions(id,set_id,origin,content,recipe,audit)
+    VALUES($1,$2,$3,$4,$5,$6)`,[revision,id,origin,JSON.stringify(notes),
+    origin==='automatic'?ANNOTATION_RECIPE:null,JSON.stringify(audit)]);
+  await db.query('UPDATE context_annotation_sets SET current_revision=$2 WHERE id=$1',[id,revision]);
+  return revision;
 }
 
 export async function publishEditorialAnnotations(database,doc,language,expectedRevision,notes) {
   return database.transaction(async db=>{
-    const key=identity(doc,language),head=await lockSet(db,key);
+    const key=[doc.id,language];
+    await db.query(`INSERT INTO context_annotation_sets(id,document_id,language) VALUES($1,$2,$3)
+      ON CONFLICT(document_id,language) DO NOTHING`,[randomUUID(),...key]);
+    const head=await first(db,`SELECT id,current_revision FROM context_annotation_sets WHERE ${byDocument} FOR UPDATE`,key);
     if(head.current_revision!==expectedRevision)throw new LibraryError('annotation_revision_changed',409);
-    if(!await first(db,'SELECT id FROM lyric_documents WHERE id=$1 AND source_hash=$2 AND ($3 OR superseded_by IS NULL) FOR SHARE',[...key.slice(0,2),Array.isArray(notes)&&notes.length===0&&head.current_revision!==null]))
-      throw new LibraryError('source_changed',409);
-    return putRevision(db,doc,language,'editorial',notes);
+    const archived=Array.isArray(notes)&&notes.length===0&&head.current_revision!==null;
+    if(!await lockDocument(db,doc,{archived}))throw new LibraryError('source_changed',409);
+    return putRevision(db,head.id,doc,language,'editorial',notes);
   });
 }
 
@@ -60,131 +67,159 @@ export async function reportAnnotation(database,user,doc,language,revision,note,
     if(!await first(db,'SELECT id FROM library_users WHERE id=$1 AND NOT disabled FOR UPDATE',[user]))
       throw new LibraryError('app_access_revoked',403);
     await new SongLibraryStore(db).assertDocumentAccess(user,doc);
-    const matched=await first(db,`SELECT id FROM context_annotation_revisions WHERE ${docMatch} AND id=$4
-      AND content @> $5::jsonb`,[...identity(doc,language),revision,JSON.stringify([{id:note}])]);
+    const matched=await first(db,`SELECT r.id FROM context_annotation_revisions r JOIN context_annotation_sets s ON s.id=r.set_id
+      WHERE s.document_id=$1 AND s.language=$2 AND r.id=$3 AND r.content @> $4::jsonb`,
+      [doc.id,language,revision,JSON.stringify([{id:note}])]);
     if(!matched)throw new LibraryError('invalid_annotation_report',400);
-    const args=[user,revision,note,detail.trim()];
-    const prior=await first(db,'SELECT id FROM context_annotation_reports WHERE user_id=$1 AND revision_id=$2 AND note_id=$3 AND detail=$4',args);
+    const args=[user,revision,note,sha256(detail.trim())];
+    const prior=await first(db,'SELECT id FROM context_annotation_reports WHERE user_id=$1 AND revision_id=$2 AND note_id=$3 AND detail_hash=$4',args);
     if(prior)return prior;
     const count=await first(db,"SELECT count(*) AS count FROM context_annotation_reports WHERE user_id=$1 AND created_at>now()-interval '1 day'",[user]);
     if(Number(count.count)>=20)throw new LibraryError('report_allowance_exhausted',429);
-    return first(db,'INSERT INTO context_annotation_reports(user_id,revision_id,note_id,detail,id) VALUES($1,$2,$3,$4,$5) RETURNING id',[...args,randomUUID()]);
+    return first(db,`INSERT INTO context_annotation_reports(user_id,revision_id,note_id,detail_hash,detail,id)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[...args,detail.trim(),randomUUID()]);
   });
+}
+
+async function expire(tx,id=null) {
+  // Same lock order as dispatch and settlement. A reservation survives expiry.
+  await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
+  const stale=await tx.query(`SELECT id,operation_id FROM context_annotation_sets
+    WHERE state='running' AND ${expired} AND ($1::uuid IS NULL OR id=$1) FOR UPDATE`,[id]);
+  for(const row of stale.rows) {
+    await settleSubmittedOperation(tx,row.operation_id,{actualMicros:null,errorCode:'annotation_worker_expired'});
+    await tx.query("UPDATE context_annotation_sets SET state='unknown',operation_id=NULL WHERE id=$1",[row.id]);
+  }
+  return stale.rows.length;
 }
 
 export function contextAnnotationService(store,{apiKey,generate=generateContextAnnotations,limits=annotationLimits(),selectionRevision,logger=console}={}) {
   const db=store.db;
-  const active=Boolean(apiKey&&limits.enabled&&limits.daily&&limits.monthly);
-  const read=async(doc,language,knownRevision)=>{
-    const key=identity(doc,language);
-    const row=await first(db,`SELECT r.id,r.content FROM context_annotation_sets s
-      JOIN context_annotation_revisions r ON r.id=s.current_revision
-      WHERE s.document_id=$1 AND s.source_hash=$2 AND s.language=$3`,key);
-    if(row)return row.id===knownRevision?{state:'unchanged',revisionID:row.id}:{state:'ready',revisionID:row.id,notes:row.content};
-    const job=await first(db,`SELECT state FROM context_annotation_jobs WHERE ${docMatch}`,key);
-    return {state:job?.state??'missing'};
-  };
+  const enabled=Boolean(apiKey&&limits.enabled&&limits.daily&&limits.monthly);
+  const current=(db,doc)=>new SongLibraryStore(db).isGenerationDocumentCurrent(doc,selectionRevision);
+  const entry=(doc,language)=>first(db,`SELECT s.id,s.state,r.id AS revision,r.content,
+      s.eligible_at<=now() AS due, s.started_at<now()-interval '6 minutes' AS expired
+    FROM context_annotation_sets s LEFT JOIN context_annotation_revisions r ON r.id=s.current_revision
+    WHERE s.document_id=$1 AND s.language=$2`,[doc.id,language]);
 
-  async function claim(doc,language,key) {
+  function publicResult(row,knownRevision) {
+    if(row?.revision)return row.revision===knownRevision
+      ?{state:'unchanged',revisionID:row.revision}
+      :{state:'ready',revisionID:row.revision,notes:row.content};
+    return {state:!enabled||!row||row.state==='idle'||row.state==='obsolete'?'unavailable':row.state};
+  }
+
+  async function admit(doc,language,user) {
+    if(!eligible(doc)||!await current(db,doc))return;
     return db.transaction(async tx=>{
-      // All paid library work serializes its reservation on this row.
+      if(!await first(tx,'SELECT id FROM library_users WHERE id=$1 AND NOT disabled FOR UPDATE',[user]))
+        throw new LibraryError('app_access_revoked',403);
+      const count=await first(tx,`SELECT count(*) AS n FROM context_annotation_sets WHERE queued_by=$1 AND created_at>=${utcDay}`,[user]);
+      if(Number(count.n)>=5)return;
+      const settings=await first(tx,'SELECT enabled FROM library_settings WHERE id=1 FOR UPDATE');
+      if(!settings?.enabled)return;
+      const queued=await first(tx,"SELECT count(*) AS n FROM context_annotation_sets WHERE state='queued'");
+      if(Number(queued.n)>=Math.min(500,limits.daily*2))return;
+      await tx.query(`INSERT INTO context_annotation_sets(id,document_id,language,queued_by,state)
+        VALUES($1,$2,$3,$4,'queued') ON CONFLICT(document_id,language) DO UPDATE
+        SET state='queued',eligible_at=now() WHERE context_annotation_sets.state='obsolete'
+        AND context_annotation_sets.current_revision IS NULL AND context_annotation_sets.attempts<3`,
+        [randomUUID(),doc.id,language,user]);
+    });
+  }
+
+  async function request(doc,language,user,knownRevision) {
+    let row=await entry(doc,language);
+    if(!row?.revision&&enabled&&(!row||row.state==='obsolete')) {
+      await admit(doc,language,user);
+      row=await entry(doc,language);
+    }
+    if(row?.state==='running'&&row.expired) {
+      await db.transaction(tx=>expire(tx,row.id));
+      row=await entry(doc,language);
+    }
+    return {result:publicResult(row,knownRevision),
+      dispatch:enabled&&row?.state==='queued'&&row.due?row.id:null};
+  }
+
+  async function claim(id,doc) {
+    return db.transaction(async tx=>{
+      // Same row and admission trigger as all other paid Song Library work.
       const settings=await first(tx,'SELECT * FROM library_settings WHERE id=1 FOR UPDATE');
       if(!settings?.enabled)return null;
-      await tx.query(expireSQL);
-      const head=await lockSet(tx,key);
-      const job=await first(tx,`SELECT selection_revision,recipe,attempts FROM context_annotation_jobs
-        WHERE ${docMatch} AND state='queued' AND eligible_at<=now() FOR UPDATE`,key);
-      if(!job)return null;
-      const valid=await first(tx,'SELECT id FROM lyric_documents WHERE id=$1 AND source_hash=$2 AND superseded_by IS NULL FOR SHARE',key.slice(0,2));
-      const state=head.current_revision?'ready':!valid||job.recipe!==ANNOTATION_RECIPE||job.selection_revision!==selectionRevision||
-        !await new SongLibraryStore(tx).isGenerationDocumentCurrent(doc,selectionRevision)?'obsolete':null;
-      if(state) {
-        await tx.query(`UPDATE context_annotation_jobs SET state=$4,finished_at=now() WHERE ${docMatch}`,[...key,state]);
+      const set=await lockSet(tx,id);
+      if(set?.state!=='queued'||set.document_id!==doc.id||
+          !await first(tx,'SELECT 1 FROM context_annotation_sets WHERE id=$1 AND eligible_at<=now()',[id]))return null;
+      if(set.current_revision!==set.generation_base||!eligible(doc)||!await lockDocument(tx,doc)||!await current(tx,doc)) {
+        await tx.query("UPDATE context_annotation_sets SET state='obsolete' WHERE id=$1",[id]);
         return null;
       }
       const counts=await first(tx,`SELECT
-        count(*) FILTER(WHERE started_at>=date_trunc('day',${nowUTC}) AT TIME ZONE 'UTC') AS daily,
-        count(*) FILTER(WHERE started_at>=date_trunc('month',${nowUTC}) AT TIME ZONE 'UTC') AS monthly,
-        (SELECT count(*) FROM context_annotation_jobs WHERE state='running') AS running FROM context_annotation_attempts`);
+        count(*) FILTER(WHERE created_at>=${utcDay}) AS daily,count(*) AS monthly,
+        (SELECT count(*) FROM context_annotation_sets WHERE state='running' AND NOT (${expired})) AS running
+        FROM library_spend_operations WHERE kind='context_annotation' AND created_at>=${utcMonth}`);
       if(Number(counts.daily)>=limits.daily||Number(counts.monthly)>=limits.monthly||Number(counts.running)>=4)return null;
       try {checkBudget(settings,await budget(tx),reservedMicros);}
       catch(error) {if(error instanceof LibraryError&&error.status===429)return null;throw error;}
-      await tx.query(`UPDATE context_annotation_jobs SET state='running',started_at=now(),attempts=attempts+1
-        WHERE ${docMatch}`,key);
-      const attemptID=randomUUID();
-      await tx.query('INSERT INTO context_annotation_attempts(document_id,source_hash,language,id,accounted_micros) VALUES($1,$2,$3,$4,$5)',[...key,attemptID,reservedMicros]);
-      return {attemptID,attempts:job.attempts+1};
+      const operation=randomUUID();
+      await tx.query(`INSERT INTO library_spend_operations(id,operation_key,kind,context_annotation_id,state,reserved_micros,accounted_micros)
+        VALUES($1,$2,'context_annotation',$3,'reserved',$4,$4)`,[operation,`context-annotation:${operation}`,id,reservedMicros]);
+      await tx.query("UPDATE library_spend_operations SET state='submitted',submitted_at=now() WHERE id=$1",[operation]);
+      await tx.query("UPDATE context_annotation_sets SET state='running',operation_id=$2,started_at=now(),attempts=attempts+1 WHERE id=$1",[id,operation]);
+      return {operation,attempts:set.attempts+1,language:set.language};
     });
   }
 
-  async function run(doc,language) {
-    if(!active)return 'deferred';
-    const key=identity(doc,language);
-    const job=await claim(doc,language,key);
+  async function run(id,doc) {
+    if(!enabled)return 'deferred';
+    const job=await claim(id,doc);
     if(!job)return 'deferred';
+    let candidate,error;
     try {
-      const result=await generate(doc,language,{apiKey});
-      return await db.transaction(async tx=>{
-        await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
-        const head=await lockSet(tx,key);
-        if(!await first(tx,`SELECT 1 FROM context_annotation_jobs WHERE ${docMatch} AND state='running' FOR UPDATE`,key))return 'unknown';
-        const charged=Number.isSafeInteger(result.micros)&&result.micros>=0?result.micros:null;
-        if(charged!==null)await tx.query('UPDATE context_annotation_attempts SET accounted_micros=$2,settled_at=now() WHERE id=$1',[job.attemptID,charged]);
-        if(charged!==null&&charged>reservedMicros) {
-          await tx.query('UPDATE library_settings SET enabled=false,review_enabled=false WHERE id=1');
-          await tx.query(`UPDATE context_annotation_jobs SET state='failed',finished_at=now(),audit=$4 WHERE ${docMatch}`,
-            [...key,JSON.stringify({reason:'cost_reservation_exceeded'})]);
-          return 'failed';
-        }
-        const valid=await first(tx,'SELECT id FROM lyric_documents WHERE id=$1 AND source_hash=$2 AND superseded_by IS NULL FOR SHARE',key.slice(0,2));
-        const current=valid&&await new SongLibraryStore(tx).isGenerationDocumentCurrent(doc,selectionRevision);
-        if(current&&!head.current_revision)await putRevision(tx,doc,language,'automatic',result.notes);
-        const state=current?'ready':'obsolete';
-        await tx.query(`UPDATE context_annotation_jobs SET state=$4,finished_at=now(),audit=$5 WHERE ${docMatch}`,
-          [...key,state,JSON.stringify(result.audit??null)]);
-        return state;
-      });
-    } catch(error) {
-      if(error?.retryable&&job.attempts<3) {
-        await db.query(`UPDATE context_annotation_jobs SET state='queued',eligible_at=now()+($4*interval '1 minute')
-          WHERE ${docMatch} AND state='running'`,[...key,job.attempts*5]);
-        return 'queued';
-      }
-      logger.error('context_annotation_generation_failed');
-      await db.query(`UPDATE context_annotation_jobs SET state='failed',finished_at=now() WHERE ${docMatch} AND state='running'`,key);
-      return 'failed';
-    }
-  }
-
-  async function ensure(doc,language) {
-    if(!active||!eligible(doc))return;
-    const key=identity(doc,language);
-    const existing=await read(doc,language);
-    if(existing.state==='queued')return run(doc,language);
-    if(existing.state!=='missing'||!await store.isGenerationDocumentCurrent(doc,selectionRevision))return;
-    await db.transaction(async tx=>{
-      const head=await lockSet(tx,key);
-      if(head.current_revision)return;
-      await tx.query(`INSERT INTO context_annotation_jobs(document_id,source_hash,language,selection_revision,recipe)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[...key,selectionRevision,ANNOTATION_RECIPE]);
+      candidate=await generate(doc,job.language,{apiKey});
+      validateAnnotationLanguage(validateAnnotation(doc,candidate.notes),job.language);
+    } catch(failure) {error=failure;}
+    const micros=error?.micros??candidate?.micros;
+    const charged=Number.isSafeInteger(micros)&&micros>=0?micros:null;
+    const reason=error?.code??(error?'invalid_annotation_set':charged===null?'annotation_usage_unknown':null);
+    return db.transaction(async tx=>{
+      await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
+      const set=await lockSet(tx,id);
+      const code=await settleSubmittedOperation(tx,job.operation,{actualMicros:charged,
+        providerID:candidate?.audit?.verificationID??candidate?.audit?.draftID??null,errorCode:reason});
+      // An expired operation can settle billing but cannot publish.
+      if(set.operation_id!==job.operation)return 'unknown';
+      let state='idle',outcome='ready';
+      if(charged===null||code) {
+        state=code==='provider_configuration_changed'||code==='cost_reservation_exceeded'?'failed'
+          :charged===null?'unknown':error?.retryable&&job.attempts<3?'queued':'failed';
+        outcome=state;
+        logger.error('context_annotation_generation_failed',{code});
+      } else if(set.current_revision!==set.generation_base) {
+        // An editorial revision replaced the generation baseline.
+      } else if(await lockDocument(tx,doc)&&await current(tx,doc)) {
+        await putRevision(tx,id,doc,job.language,'automatic',candidate.notes,candidate.audit);
+      } else {state='obsolete';outcome=state;}
+      await tx.query(`UPDATE context_annotation_sets SET state=$2,operation_id=NULL,
+        eligible_at=now()+($3*interval '1 minute') WHERE id=$1`,[id,state,job.attempts*5]);
+      return outcome;
     });
-    return run(doc,language);
   }
 
   async function drain() {
-    const expiry=await db.query(expireSQL);
-    const summary={expired:expiry.rowCount??0,examined:0,ready:0,failed:0,obsolete:0,queued:0,deferred:0,unknown:0};
-    if(!active)return summary;
+    const expiredCount=await db.transaction(tx=>expire(tx));
+    const summary={expired:expiredCount,examined:0,ready:0,failed:0,obsolete:0,queued:0,deferred:0,unknown:0};
+    if(!enabled)return summary;
+    // A wave takes at most 150s in provider time. Stop admitting by 120s.
     const deadline=Date.now()+120_000;
     while(summary.examined<12&&Date.now()<deadline) {
-      const pending=await db.query(`SELECT document_id,source_hash,language FROM context_annotation_jobs
-        WHERE state='queued' AND eligible_at<=now() ORDER BY created_at LIMIT 4`);
+      const pending=await db.query(`SELECT id,document_id FROM context_annotation_sets
+        WHERE state='queued' AND eligible_at<=now() ORDER BY eligible_at,created_at LIMIT 4`);
       if(!pending.rows.length)break;
       const outcomes=await Promise.all(pending.rows.map(async row=>{
         const doc=await store.document(row.document_id);
-        if(doc?.sourceHash===row.source_hash&&eligible(doc))return run(doc,row.language);
-        await db.query(`UPDATE context_annotation_jobs SET state='obsolete',finished_at=now()
-          WHERE ${docMatch} AND state='queued'`,[row.document_id,row.source_hash,row.language]);
+        if(doc)return run(row.id,doc);
+        await db.query("UPDATE context_annotation_sets SET state='obsolete' WHERE id=$1 AND state='queued'",[row.id]);
         return 'obsolete';
       }));
       summary.examined+=outcomes.length;
@@ -194,15 +229,33 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
     return summary;
   }
 
-  return {read,ensure,drain};
+  return {enabled,request,run,drain};
 }
 
-export async function requeueAnnotation(database,doc,language,selectionRevision) {
-  const key=identity(doc,language);
+export async function requeueAnnotation(database,doc,language,selectionRevision,expectedRevision) {
   if(!eligible(doc)||!await new SongLibraryStore(database).isGenerationDocumentCurrent(doc,selectionRevision))
     throw new LibraryError('source_changed',409);
-  const row=await first(database,`UPDATE context_annotation_jobs SET state='queued',eligible_at=now(),finished_at=NULL,
-    attempts=0,selection_revision=$4,recipe=$5 WHERE ${docMatch} AND state IN ('failed','obsolete') RETURNING state`,[...key,selectionRevision,ANNOTATION_RECIPE]);
+  const row=await first(database,`UPDATE context_annotation_sets s
+    SET state='queued',generation_base=s.current_revision,eligible_at=now(),attempts=0
+    WHERE s.document_id=$1 AND s.language=$2 AND
+      ((s.current_revision IS NULL AND s.state IN ('failed','unknown','obsolete')) OR
+      (s.state IN ('idle','failed','unknown','obsolete') AND s.current_revision=$3 AND EXISTS
+      (SELECT 1 FROM context_annotation_revisions r WHERE r.id=s.current_revision AND r.origin='automatic')))
+      AND NOT EXISTS (SELECT 1 FROM library_spend_operations o WHERE o.context_annotation_id=s.id AND o.state='unknown')
+    RETURNING state`,[doc.id,language,expectedRevision??null]);
   if(!row)throw new LibraryError('annotation_not_retryable',409);
   return row;
+}
+
+export async function settleUnknownAnnotationSpend(database,id,actualMicros) {
+  if(typeof id!=='string'||!revisionFormat.test(id)||!Number.isSafeInteger(actualMicros)||actualMicros<0)
+    throw new LibraryError('invalid_usage',400);
+  return database.transaction(async tx=>{
+    await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
+    const row=await first(tx,`SELECT provider_id FROM library_spend_operations
+      WHERE id=$1 AND kind='context_annotation' AND state='unknown' FOR UPDATE`,[id]);
+    if(!row)throw new LibraryError('annotation_spend_not_unknown',409);
+    const code=await settleSubmittedOperation(tx,id,{actualMicros,providerID:row.provider_id,errorCode:'annotation_usage_reconciled'});
+    return {id,actualMicros,code};
+  });
 }

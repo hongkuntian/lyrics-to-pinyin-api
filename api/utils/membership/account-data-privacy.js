@@ -7,8 +7,6 @@ export async function assertRetainedAccountDeletionAvailable(db){
 
 export async function scrubRetainedAccountData(db,userID){
  await assertRetainedAccountDeletionAvailable(db);
- const reports=(await db.query("SELECT to_regclass('public.context_annotation_reports') AS name")).rows[0]?.name;
- if(reports)await db.query('DELETE FROM public.context_annotation_reports WHERE user_id=$1',[userID]);
  const table=(await db.query("SELECT to_regclass('public.listening_rooms') AS name")).rows[0]?.name;
  if(!table)return;
  await db.query('DELETE FROM listening_rooms WHERE owner_id=$1',[userID]);

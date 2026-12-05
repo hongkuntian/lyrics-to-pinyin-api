@@ -6,7 +6,7 @@ import {randomBytes} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {database} from '../api/utils/song-library/database.js';
 import {SongLibraryStore} from '../api/utils/song-library/store.js';
-import {publishEditorialAnnotations,requeueAnnotation} from '../api/utils/song-library/context-annotations.js';
+import {publishEditorialAnnotations,requeueAnnotation,settleUnknownAnnotationSpend} from '../api/utils/song-library/context-annotations.js';
 import {canonicalTarget} from '../api/utils/song-library/languages.js';
 import {migrateLibrary} from './library-migrations.js';
 import {repairTranslationReuse} from './repair-translation-reuse.js';
@@ -19,7 +19,7 @@ const {values,positionals}=parseArgs({allowPositionals:true,options:{
   'user-daily':{type:'string',default:'10'},'user-monthly':{type:'string',default:'50'},'max-daily':{type:'string',default:'5'},
   unlimited:{type:'boolean'},limited:{type:'boolean'},apply:{type:'boolean'},execute:{type:'boolean'},
   'expected-attempt':{type:'string'},'request-key':{type:'string'},actor:{type:'string'},reason:{type:'string'},
-  'database-config-file':{type:'string'},'annotation-file':{type:'string'}
+  'database-config-file':{type:'string'},'annotation-file':{type:'string'},'actual-usd':{type:'string'}
 }});
 const dollars=value=> {
   if(typeof value!=='string'||!/^\d+(\.\d{1,6})?$/.test(value))throw new Error('Specify an explicit nonnegative USD amount.');
@@ -49,16 +49,29 @@ try {
     console.log(JSON.stringify({revision}));
   } else if(command==='retry-annotations') {
     if(!values.apply||!values['annotation-file'])throw new Error('retry-annotations requires --apply and --annotation-file.');
-    const {documentID,sourceHash,language}=JSON.parse(await readFile(values['annotation-file'],'utf8'));
+    const {documentID,sourceHash,language,expectedRevision}=JSON.parse(await readFile(values['annotation-file'],'utf8'));
     if(typeof language!=='string')throw new Error('Specify language.');
     const doc=await store.document(documentID);
     if(!doc||doc.sourceHash!==sourceHash)throw new Error('The exact source document is unavailable.');
     const {SELECTION_REVISION}=await import('../api/music-romanize.js');
-    console.log(JSON.stringify(await requeueAnnotation(db,doc,canonicalTarget(language),SELECTION_REVISION)));
+    console.log(JSON.stringify(await requeueAnnotation(db,doc,canonicalTarget(language),SELECTION_REVISION,expectedRevision)));
+  } else if(command==='annotation-jobs') {
+    const result=await db.query(`SELECT s.document_id,d.source_hash,s.language,s.state,s.current_revision,
+      s.attempts,s.eligible_at,o.id AS operation_id,o.state AS spend_state,o.accounted_micros,o.error_code
+      FROM context_annotation_sets s JOIN lyric_documents d ON d.id=s.document_id
+      LEFT JOIN LATERAL (SELECT id,state,accounted_micros,error_code FROM library_spend_operations
+        WHERE context_annotation_id=s.id ORDER BY created_at DESC LIMIT 1) o ON true
+      WHERE s.state<>'idle' ORDER BY s.created_at DESC LIMIT 100`);
+    console.log(JSON.stringify(result.rows,null,2));
+  } else if(command==='settle-annotation-spend') {
+    if(!values.apply)throw new Error('settle-annotation-spend requires --apply and a reconciled --actual-usd amount.');
+    console.log(JSON.stringify(await settleUnknownAnnotationSpend(db,values.id,dollars(values['actual-usd']))));
   } else if(command==='annotation-reports') {
     const result=await db.query(`SELECT p.id,p.revision_id,p.note_id,p.detail,p.created_at,
-      r.document_id,r.source_hash,r.language FROM context_annotation_reports p
-      JOIN context_annotation_revisions r ON r.id=p.revision_id ORDER BY p.created_at DESC LIMIT 100`);
+      s.document_id,d.source_hash,s.language FROM context_annotation_reports p
+      JOIN context_annotation_revisions r ON r.id=p.revision_id
+      JOIN context_annotation_sets s ON s.id=r.set_id JOIN lyric_documents d ON d.id=s.document_id
+      ORDER BY p.created_at DESC LIMIT 100`);
     console.log(JSON.stringify(result.rows,null,2));
   } else if(command==='repair-translations') {
     console.log(JSON.stringify(await repairTranslationReuse(db,{dryRun:!values.apply})));
@@ -106,7 +119,7 @@ try {
   } else if(command==='reports') {
     const result=await db.query('SELECT id,document_id,translation_id,source_id,category,detail,status,created_at FROM correction_reports ORDER BY created_at DESC LIMIT 100');
     console.log(JSON.stringify(result.rows,null,2));
-  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, publish-annotations, retry-annotations, annotation-reports.');
+  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, publish-annotations, retry-annotations, annotation-reports, annotation-jobs, settle-annotation-spend.');
 } catch(error) {
   // Never print connection strings, tokens, provider bodies or driver diagnostics.
   console.error(error.code??'admin_command_failed');process.exitCode=1;
