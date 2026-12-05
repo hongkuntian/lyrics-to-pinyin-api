@@ -223,7 +223,7 @@ async function response({apiKey,fetchFn,onStage,operationID},instructions,input,
   } catch {throw providerError('invalid_annotation_set',{micros,retryable:micros!==null,searchCalls});}
 }
 
-const quoteMarks=/“([^”]+)”|「([^」]+)」|『([^』]+)』|《([^》]+)》|〈([^〉]+)〉|«([^»]+)»|‘((?:[^’]|(?<=\p{L})’(?=\p{L}))+)’(?!\p{L})|"([^"]+)"/gu;
+const quoteMarks=/“([^”]+)”|「([^」]+)」|『([^』]+)』|《([^》]+)》|〈([^〉]+)〉|«([^»]+)»|‘([^’]+)’|"([^"]+)"/gu;
 
 export function validateAnnotationLanguage(notes,language,doc) {
   const target={en:'eng',fr:'fra',es:'spa'}[language];
@@ -255,8 +255,8 @@ export function validateAnnotationLanguage(notes,language,doc) {
 }
 
 const editionBrackets=new Map([['(',')'],['[',']'],['【','】']]);
-const singleTitleQuotes=/(?<![\p{L}\p{N}])'((?:[^'\r\n]|(?<=\p{L})'(?=\p{L}))+)'(?![\p{L}\p{N}])/u;
-const titleQuotes=new RegExp(quoteMarks.source+'|'+singleTitleQuotes.source,'gu');
+const quotePairs=new Map([['“','”'],['‘','’'],['「','」'],['『','』'],['《','》'],['〈','〉'],['«','»'],['"','"'],["'","'"]]);
+const labelSeparators=/^[\s,;:\p{Sentence_Terminal}\p{Pd}”’」』》〉»"']*/u;
 const months='january february march april may june july august september october november december'.split(' ');
 
 const evidenceText=text=>chineseScript['zh-Hans'](text.normalize('NFKC')).toLowerCase();
@@ -289,7 +289,20 @@ function spans(text,identity) {
 }
 
 const separate=([start,end],[otherStart,otherEnd])=>end<=otherStart||otherEnd<=start;
-const quoteSpans=text=>[...text.matchAll(titleQuotes)].map(match=>[match.index+1,match.index+match[0].length-1]);
+
+function quoteSpans(text) {
+  const apostrophes=new Set([...text.matchAll(/(?<=\p{L})['’](?=\p{L})/gu)].map(({index})=>index));
+  const opens=[],spans=[];
+  for(const {0:mark,index} of text.matchAll(/[“”‘’「」『』《》〈〉«»"']/gu)) {
+    if(apostrophes.has(index))continue;
+    if(opens.at(-1)?.close===mark) {
+      spans.push([opens.pop().start,index]);
+    } else if(quotePairs.has(mark)&&!(mark==="'"&&/[\p{L}\p{N}]/u.test(text[index-1]??''))) {
+      opens.push({start:index+1,close:quotePairs.get(mark)});
+    }
+  }
+  return spans;
+}
 
 function bracketAt(text,start) {
   const closers=[editionBrackets.get(text[start])];
@@ -304,20 +317,11 @@ function bracketAt(text,start) {
   return null;
 }
 
-function adjacentLabels(text,from,quotes=[]) {
+function adjacentLabels(text,from) {
   const labels=[];
   let end=from;
   for(;;) {
-    let start=end+(/^\s*/u.exec(text.slice(end))[0].length);
-    const separator=/^[,:\p{Pd}]\s*/u.exec(text.slice(start));
-    if(separator) {
-      const next=start+separator[0].length;
-      if(editionBrackets.has(text[next])||quotes.some(([,close])=>close===next))start=next;
-    }
-    if(quotes.some(([,close])=>close===start)) {
-      end=start+1;
-      continue;
-    }
+    const start=end+labelSeparators.exec(text.slice(end))[0].length;
     if(!editionBrackets.has(text[start]))return {labels,end};
     const label=bracketAt(text,start);
     if(!label)return null;
@@ -347,8 +351,7 @@ function isReleaseDate(text) {
   return new Date(Date.UTC(year,month,day)).getUTCMonth()===month;
 }
 
-function recordingSpans(text,words,name,syntax,editions) {
-  const quotes=quoteSpans(text);
+function recordingSpans(text,words,name,syntax,editions,quotes) {
   const recordings=[];
   for(const [start,end] of spans(words,name)) {
     // The alphanumeric match cannot borrow words from an edition label.
@@ -357,16 +360,16 @@ function recordingSpans(text,words,name,syntax,editions) {
     // of somebody else's quote to supply one end of a title.
     if(quotes.some(quote=>!separate([start,end],quote)&&
       !(start<quote[0]&&end>=quote[1])&&!(start>=quote[0]&&end<=quote[1])))continue;
-    const containing=quotes.filter(([left,right])=>left<=start&&end<=right);
-    const suffix=adjacentLabels(text,end,containing);
+    const quoted=quotes.some(([left,right])=>left<=start&&end<=right);
+    const suffix=adjacentLabels(text,end);
     if(!suffix)return null;
     for(const label of suffix.labels) {
       const value=evidenceIdentity(label.text);
-      const insideQuote=containing.some(([,right])=>label.start<right);
+      const insideQuote=quotes.some(([left,right])=>left<=label.start&&label.start<right);
       if(editions.includes(value))continue;
       if(!insideQuote&&label.opener==='['&&/^\d{1,3}$/u.test(label.text.trim())&&
         !editions.some(edition=>/^\d+$/u.test(edition)))continue;
-      if(!insideQuote&&containing.length&&label.opener==='('&&isReleaseDate(value))continue;
+      if(!insideQuote&&quoted&&label.opener==='('&&isReleaseDate(value))continue;
       return null;
     }
     recordings.push([start,suffix.end]);
@@ -398,12 +401,21 @@ function namesInPassage(passage,{title,performers,album},reference) {
     [name,evidenceIdentity(title),albumName,...artists].includes(entity))return false;
   let previousRecording=false,confirmed=false;
   // A period inside a slash-delimited credit (Co./Label) is not a sentence break.
-  const original=passage.normalize('NFKC');
-  const sentenceText=maskBracketSentenceBreaks(original).replace(/\.(?=\/\p{L})/gu,' ');
+  const original=chineseScript['zh-Hans'](passage.normalize('NFKC'));
+  const quotes=quoteSpans(original);
+  const sentenceText=maskBracketSentenceBreaks(original)
+    .replace(/\.(?=\/\p{L})/gu,' ')
+    .replace(/[\p{Sentence_Terminal}](?=[\s,;:\p{Pd}”’」』》〉»"']*[([【])/gu,character=>' '.repeat(character.length));
   for(const {segment,index} of sentences.segment(sentenceText)) {
-    const text=evidenceText(original.slice(index,index+segment.length));
+    const end=index+segment.length;
+    const originalSegment=original.slice(index,end);
+    const text=originalSegment.toLowerCase();
     const words=text.replace(/[^\p{L}\p{N}]/gu,character=>' '.repeat(character.length));
-    const recordings=recordingSpans(text,words,name,syntax,editions);
+    const sentenceQuotes=quotes.filter(([left,right])=>left<end&&index<right).map(([left,right])=>[
+      original.slice(index,Math.max(left,index)).toLowerCase().length,
+      original.slice(index,Math.min(right,end)).toLowerCase().length
+    ]);
+    const recordings=recordingSpans(text,words,name,syntax,editions,sentenceQuotes);
     if(!recordings)return false;
     const artistSpans=artists.flatMap(artist=>spans(words,artist));
     const currentRecording=recordings.some(recording=>artistSpans.some(artist=>separate(recording,artist)));
