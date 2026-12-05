@@ -381,9 +381,9 @@ function recordingSpans(text,name,syntax,editions) {
     if(quotes.some(quote=>!separate([start,end],quote)&&
       !(start<quote[0]&&end>=quote[1])&&!(start>=quote[0]&&end<=quote[1])))continue;
     const quoted=quotes.some(([left,right])=>left<=start&&end<=right);
-    // Walk past brackets wrapping the title itself so a following edition
-    // label is still checked. The scan stops at any intervening prose.
-    const titleClosers=embedded?undefined:new Set(enclosingBrackets
+    // Even an embedded mention can name a conflicting edition. The scan
+    // walks past title wrappers and stops at any intervening prose.
+    const titleClosers=new Set(enclosingBrackets
       .filter(label=>!/[\p{L}\p{N}]/u.test(text.slice(label.start+1,start)))
       .map(label=>label.end-1));
     const suffix=adjacentLabels(text,end,titleClosers);
