@@ -10,7 +10,8 @@ import {performance} from 'node:perf_hooks';
 import {createMusicRomanizeService,SELECTION_REVISION} from './music-romanize.js';
 import {SongLibraryStore,LibraryError} from './utils/song-library/store.js';
 import {database} from './utils/song-library/database.js';
-import {makeDocument,recordingRequest,requestKey} from './utils/song-library/document.js';
+import {hasHanLyricText} from './utils/lyric-language.js';
+import {makeDocument,recordingRequest,requestKey,lyricRequestKey} from './utils/song-library/document.js';
 import {lyricSourceNeedsRefresh} from './utils/timing-corrections.js';
 import {hasEmbeddedLyricCredits} from './utils/lyric-annotations.js';
 import {LEGACY_MODEL} from './utils/song-library/model-policy.js';
@@ -152,11 +153,14 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
       }
       if(input.action==='lyrics') {
         if(input.refresh!==undefined && input.refresh!==true && input.refresh!=='true') throw new LibraryError('invalid_request',400);
-        const recording=recordingRequest(input.recording),key=requestKey(recording),explicit=Boolean(input.refresh);
+        const recording=recordingRequest(input.recording),key=lyricRequestKey(recording),explicit=Boolean(input.refresh);
+        const legacyKey=requestKey(recording);
+        const readDocument=async()=>await db.documentForRequest(key,selectionRevision)
+          ??(legacyKey===key?null:await db.documentForRequest(legacyKey,selectionRevision));
         const exactRequest=Boolean(reviewedWordTimingFor(recording));
         const invalid=value=>lyricSourceNeedsRefreshFn(value.response,recording)
           ||(reviewedWordTimingMarker(value.response)&&!matchesReviewedWordTiming(value.response,recording));
-        let doc=await measure('document_read',()=>db.documentForRequest(key,selectionRevision));
+        let doc=await measure('document_read',readDocument);
         if(!doc && !explicit && !exactRequest && !isSpotifyRecording(recording) && db.bindRecordingHead) doc=await measure('recording_bind',()=>db.bindRecordingHead(recording,key,selectionRevision));
         lyricCache='LIBRARY';
         if(doc && !explicit && !invalid(doc) && req.lyricDelivery) {
@@ -172,7 +176,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
           const owner=await db.claimLookup(key,selectionRevision);
           if(!owner) {res.setHeader('Retry-After','2');return send(202,{state:'loading_lyrics'});}
           try {
-            doc=await db.documentForRequest(key,selectionRevision);
+            doc=await readDocument();
             if(explicit || stale(doc)) {
               // First acquisition may reuse the current selection policy's
               // already-verified provider cache. Existing stale documents and
@@ -183,7 +187,11 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
               // quality may replace the edition; rejected old sources cannot win.
               const keep=doc&&!invalid(doc)
                 &&shouldRetainLyricDocument(doc,candidate,recording);
-              doc=await measure('document_save',()=>db.saveDocument(keep?{...doc,requestKey:key}:candidate,{replaceID:doc?.id,lookupOwner:owner,exactRequest}));
+              const isolated=exactRequest||(!isSpotifyRecording(recording)
+                &&(hasHanLyricText(doc?.response)||hasHanLyricText(candidate.response)));
+              doc=await measure('document_save',()=>db.saveDocument({...(keep?doc:candidate),requestKey:key},{
+                replaceID:doc?.id,lookupOwner:owner,exactRequest:isolated,legacyRequestKey:key===legacyKey?null:legacyKey,
+              }));
             }
           } catch(error) {
             if(!doc || explicit || invalid(doc)) throw error;

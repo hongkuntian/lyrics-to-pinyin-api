@@ -38,6 +38,11 @@ export function indonesianOrMalay(text) {
 }
 // Apple's catalog files some songs under these national genres.
 const malayicCategory=category=>/\bmalaysian pop\b/.test(category)?'ms':/\bindo pop\b/.test(category)?'id':null;
+export function hasHanLyricText(response) {
+ const text=response?.lines?.map(line=>line.original??'').join('\n')??'';
+ const scripts=scriptsOf(text);
+ return scripts.includes('Hani')&&!scripts.includes('Jpan')&&!scripts.includes('Kore');
+}
 function classify(text,malayicHint=null) {
  const scripts=scriptsOf(text);
  if(scripts.includes('Jpan'))return {language:'ja',confidence:'script',scripts};
@@ -66,7 +71,7 @@ function classify(text,malayicHint=null) {
  if(best==='und'||score-second<margin)return {language:'und',confidence:'unknown',scripts};
  return {language:toTag[best]??best,confidence:'estimated',scripts};
 }
-export function analyzeLyricLanguage(lines,{genres=[],verified=false,providerEvidence,providerSource}={}) {
+export function analyzeLyricLanguage(lines,{genres=[],verified=false,versionLanguage,providerEvidence,providerSource}={}) {
  const malayicHint=verified?malayicCategory(genres.join(' ').toLowerCase()):null;
  const text=lines.join('\n'),overall=classify(text,malayicHint),scripts=[...new Set(lines.flatMap(scriptsOf))];
  // Within a romanized-Hindi song, a short Hindi line keeps the song's label.
@@ -83,13 +88,16 @@ export function analyzeLyricLanguage(lines,{genres=[],verified=false,providerEvi
  const mixed=hanLatin || significant.size>1 || (languages.length>1 && rows.filter(r=>r.language!==overall.language && r.language!=='und').length>=2);
  let pronunciation=['ja','ko','ru'].includes(overall.language)?overall.language:null,basis=overall.confidence;
  if(overall.language==='zh') {
-  const markers=new Set('嘅咗咁啲嘢佢哋唔冇嚟喺'),used=new Set();let marked=0;
-  for(const line of lines){const found=[...line].filter(c=>markers.has(c));if(found.length)marked++;found.forEach(c=>used.add(c));}
+  const markers=new Set('嘅咗咁啲嘢佢哋唔冇嚟喺'),used=new Set(),markedRows=new Set();let marked=0;
+  for(const line of lines){const found=[...line].filter(c=>markers.has(c));if(found.length){marked++;markedRows.add(line.replace(/\s+/gu,''));}found.forEach(c=>used.add(c));}
   const recurring=marked>=2&&used.size>=3;
   const category=verified?genres.join(' ').toLowerCase():'';
   const mandarin=/mandopop|mandarin pop|国语流行|國語流行|华语流行|華語流行/.test(category);
   const cantonese=/cantopop|cantonese pop|粤语流行|粵語流行|廣東流行|广东流行/.test(category);
-  if(!significant.has('Jpan')&&!significant.has('Kore') && !(mandarin&&(cantonese||recurring))) {
+  const explicit=verified&&['zh','yue','conflict'].includes(versionLanguage)?versionLanguage:null;
+  if(explicit&&!significant.has('Jpan')&&!significant.has('Kore')) {
+   if(explicit!=='conflict'&&!(explicit==='zh'&&recurring&&markedRows.size>=2)){pronunciation=explicit;basis='catalog_recording_version';}
+  } else if(!significant.has('Jpan')&&!significant.has('Kore') && !(mandarin&&(cantonese||recurring))) {
    if(cantonese||recurring){pronunciation='yue';basis=cantonese?'catalog_category':'cantonese_wording';}
    else if(mandarin){pronunciation='zh';basis='catalog_category';}
   }

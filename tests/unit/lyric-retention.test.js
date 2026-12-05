@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isMeasuredTimingDowngrade,shouldRetainLyricDocument} from '../../api/utils/song-library/lyric-retention.js';
-import {makeDocument} from '../../api/utils/song-library/document.js';
+import {lyricRequestKey,makeDocument} from '../../api/utils/song-library/document.js';
+import {bindAppleTimingRequest} from '../../api/utils/song-library/apple-vocal-timing.js';
 import {sourceCapsule,spotifyBinding} from '../../api/utils/song-library/spotify-recording.js';
 import {completenessTarget,completenessCandidate,fullerCandidate} from '../helpers/lyric-completeness-fixture.js';
 const apple={catalog_id:'123',duration:120};
@@ -60,6 +61,14 @@ test('Apple catalog aliases require shared validated canonical and exact request
  assert.equal(shouldRetainLyricDocument(full,excerpt,recording),true);
  for(const alternative of [completenessDocument(recording,localized),completenessDocument(recording,localized,{canonicalID:'apple:456'}),
   structuredClone(full)])assert.equal(shouldRetainLyricDocument(excerpt,alternative,recording),true);
+});
+test('Apple completeness uses the current lookup scope alongside legacy timing bindings',()=>{
+ const recording={catalog_id:'123',...completenessTarget,account_storefront:'hk'};
+ const excerpt=completenessDocument(recording,completenessCandidate()),full=completenessDocument(recording,fullerCandidate());
+ bindAppleTimingRequest(excerpt,lyricRequestKey(recording));
+ assert.equal(shouldRetainLyricDocument(excerpt,full,recording),false);
+ bindAppleTimingRequest(excerpt,lyricRequestKey({...recording,account_storefront:'us'}));
+ assert.equal(shouldRetainLyricDocument(excerpt,full,recording),true);
 });
 for(const [platform,recording] of [['apple',apple],['spotify',spotify]]) {
  test(`${platform}: retention compares meaningful coverage rather than segment count and allows ties`,()=>{

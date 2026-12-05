@@ -13,6 +13,7 @@ export function verifiedCatalogProof(proof,request){
   &&accepted?.catalog_id===(request.catalog_id??accepted?.catalog_id)&&/^\d{1,20}$/.test(accepted?.catalog_id??'')
   &&accepted.artist===request.artist&&accepted.title===request.title&&(accepted.album??null)===(request.album??null)&&accepted.duration===request.duration
   &&Number.isFinite(request.duration)&&Array.isArray(proof.catalog_items)&&proof.catalog_items.every(i=>i&&typeof i==='object'&&/^\d{1,20}$/.test(i.catalog_id??''))&&proof.catalog_items.some(i=>i.catalog_id===accepted.catalog_id)
+  &&(proof.version_language===undefined||(request.catalog_id!=null&&['zh','yue','conflict'].includes(proof.version_language)))
   &&(proof.catalog_has_lyrics==null||typeof proof.catalog_has_lyrics==='boolean')
   &&Array.isArray(proof.searches)&&proof.searches.length>0&&proof.searches.length<=8
   &&proof.searches.every(s=>s&&typeof s.artist==='string'&&s.artist&&typeof s.title==='string'&&s.title&&Number.isFinite(s.duration));

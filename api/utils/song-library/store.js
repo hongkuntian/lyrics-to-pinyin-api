@@ -3,6 +3,7 @@ import {canonicalTarget} from './languages.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {currentTranslationSQL,publishRevision,revisions} from './revisions.js';
 import {budget,checkBudget,checkEmergencyBudget,configureReviews,reserveReview,claimReviewOperation,finishReviewOperation,releaseReviewOperation} from './spending.js';
+import {hasHanLyricText} from '../lyric-language.js';
 import {translationIdentity} from './translation-identity.js';
 import {reusableTranslation,jobForDocument} from './translation-reuse.js';
 import {hasActivePro,reserveMemberUsage,settleMemberUsage} from '../membership/store.js';
@@ -135,7 +136,7 @@ export class SongLibraryStore {
       validateSelectedDocument(stored);return stored.sourceHash===doc.sourceHash;
     } catch {return false;}
   }
-  async saveDocument(value,{replaceID=null,lookupOwner=null,exactRequest=false}={}) {
+  async saveDocument(value,{replaceID=null,lookupOwner=null,exactRequest=false,legacyRequestKey=null}={}) {
     // Selected sources use private registration, never automatic request maps.
     if(value.selectedSourceCapsule||value.selectedSource)throw new LibraryError('invalid_source',400);
     const spotify=Boolean(value.sourceCapsule);
@@ -195,10 +196,20 @@ export class SongLibraryStore {
         WHERE request_key=$1 AND selection_revision=$2 AND document_id=$4 AND EXISTS
           (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$5 AND expires_at>now())`,
         [value.requestKey,value.selectionRevision,value.id,replaceID,lookupOwner]);
-      if(!spotify && !exactRequest && replaceID && lookupOwner && replaceID!==value.id) await db.query(`UPDATE lyric_requests SET document_id=$3,checked_at=now()
-        WHERE selection_revision=$2 AND document_id=$4 AND EXISTS
-          (SELECT 1 FROM lyric_requests WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3)`,
-        [value.requestKey,value.selectionRevision,value.id,replaceID]);
+      if(!spotify && replaceID && lookupOwner && replaceID!==value.id) {
+        if(legacyRequestKey) {
+          // This lease only owns its scoped pointer. Retire a replaced legacy
+          // pointer so it cannot keep admitting generation for the old source.
+          await db.query(`DELETE FROM lyric_requests WHERE request_key=$5 AND selection_revision=$2 AND document_id=$4 AND EXISTS
+            (SELECT 1 FROM lyric_requests WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3)`,
+            [value.requestKey,value.selectionRevision,value.id,replaceID,legacyRequestKey]);
+        } else if(!exactRequest) {
+          await db.query(`UPDATE lyric_requests SET document_id=$3,checked_at=now()
+            WHERE selection_revision=$2 AND document_id=$4 AND EXISTS
+              (SELECT 1 FROM lyric_requests WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3)`,
+            [value.requestKey,value.selectionRevision,value.id,replaceID]);
+        }
+      }
       if(spotify) {
         // Only the locked, unexpired lease may publish evidence for this exact
         // requestHash + selectionRevision and its actually associated source.
@@ -207,9 +218,6 @@ export class SongLibraryStore {
             (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$6 AND expires_at>now())`,
           [value.requestKey,value.selectionRevision,value.id,JSON.stringify(value.requestRecording),JSON.stringify(value.requestEvidence),lookupOwner]);
       }
-      // Equivalent aliases must move together, otherwise an old alias could
-      // continue admitting paid work for a superseded source document.
-      // A refresh may advance the head only while its lease and previous head match.
       return document(await first(db,`SELECT d.*,r.checked_at,r.selection_revision AS selection_revision,r.request_key,r.request_recording,r.request_evidence,x.song_details,x.provider_translation FROM lyric_requests r JOIN lyric_documents d ON d.id=r.document_id LEFT JOIN lyric_document_extras x ON x.document_id=d.id
         WHERE r.request_key=$1 AND r.selection_revision=$2`,[value.requestKey,value.selectionRevision]));
     });
@@ -237,7 +245,7 @@ export class SongLibraryStore {
         JOIN lyric_documents d ON d.id=h.document_id LEFT JOIN lyric_document_extras x ON x.document_id=d.id
         WHERE b.catalog_id=$1 AND b.storefront=$2 AND h.selection_revision=$3 AND b.checked_at>now()-interval '1 day'
           AND d.superseded_by IS NULL`,[request.catalog_id,request.storefront,revision]);
-      if(!row)return null;
+      if(!row||hasHanLyricText(row.response))return null;
       // Metadata validation is replayed by the resolver before new bindings are
       // created; this path accepts only a previously checked request signature.
       const proof=row.evidence;

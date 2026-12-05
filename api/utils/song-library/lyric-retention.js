@@ -2,7 +2,7 @@ import {chooseMeasuredLyricCandidate,hasMeasuredVocalTiming,measuredSelectionPro
 import {validTimingProvenance} from '../vocal-timing.js';
 import {qualifyLyricCompleteness} from '../lyric-completeness.js';
 import {independentProvider,isSpotifyRecording,spotifySearchRequest} from './spotify-recording.js';
-import {appleTimingRequest} from './apple-vocal-timing.js';
+import {matchesAppleTimingRequest} from './document.js';
 
 function candidate(response,recording) {
  const timing=response.metadata?.lyric_timing,source=independentProvider(response.metadata?.source),id=String(response.song.id);
@@ -28,8 +28,10 @@ function documentCandidate(document,recording) {
 }
 
 export function shouldRetainLyricDocument(current,incoming,recording) {
- const key=document=>isSpotifyRecording(recording)?document.requestKey:appleTimingRequest(document);
- if(key(current)&&key(current)===key(incoming)) {
+ const sameRequest=isSpotifyRecording(recording)
+  ?current.requestKey&&current.requestKey===incoming.requestKey
+  :matchesAppleTimingRequest(current,recording)&&matchesAppleTimingRequest(incoming,recording);
+ if(sameRequest) {
   const before=documentCandidate(current,recording),after=documentCandidate(incoming,recording);
   const beforePartial=Boolean(qualifyLyricCompleteness(before,after).lyrics.partial);
   const afterPartial=Boolean(qualifyLyricCompleteness(after,before).lyrics.partial);

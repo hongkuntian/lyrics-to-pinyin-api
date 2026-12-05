@@ -4,7 +4,7 @@ import {createMusicRomanizeService,SELECTION_REVISION} from '../../api/music-rom
 import {createSongLibraryService,lyricLoader} from '../../api/song-library.js';
 import {parseKRC} from '../../api/utils/kugou-krc.js';
 import {annotationFor} from '../../api/utils/pronunciation-aids.js';
-import {makeDocument,requestKey} from '../../api/utils/song-library/document.js';
+import {lyricRequestKey,makeDocument,requestKey} from '../../api/utils/song-library/document.js';
 import {sourceCapsule,spotifyBinding,verifySpotifyBinding} from '../../api/utils/song-library/spotify-recording.js';
 import {libraryDB} from '../helpers/library-db.js';
 import {createMockReq,createMockRes} from '../helpers/mock-http.js';
@@ -96,7 +96,8 @@ for(const platform of ['apple','spotify']){
   assert.notEqual(response.body.document.id,old.id);
   assert.deepEqual((await store.document(old.id)).response,original.response);
   assert.deepEqual((await store.document(old.id)).structure,original.structure);
-  assert.equal((await store.documentForRequest(requestKey(request),SELECTION_REVISION)).id,response.body.document.id);
+  assert.equal((await store.documentForRequest(lyricRequestKey(request),SELECTION_REVISION)).id,response.body.document.id);
+  if(platform==='apple')assert.equal(await store.documentForRequest(requestKey(request),SELECTION_REVISION),null);
   const annotation=await annotationFor(original,'ja-kana');
   assert.equal(annotation.documentID,old.id);assert.equal(annotation.sourceHash,old.sourceHash);
   assert.deepEqual(annotation.lines.map(line=>line.text),['はばたいたら','ゆめ','あずけて']);

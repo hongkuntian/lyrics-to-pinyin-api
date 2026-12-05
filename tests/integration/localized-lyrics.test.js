@@ -349,3 +349,34 @@ test('the reported Douyin recording resolves through its Traditional Chinese cat
  }
  assert.deepEqual(calls.slice(0,2),[{artist:request.artist,title:request.title},{artist:native.artistName,title:native.trackName}]);
 });
+
+test('verified requested-storefront title drives ordinary Apple response readings ahead of genre', async()=>{
+ const track={artist:'Eason Chan',title:'新美人主義',album:'U87',duration:218.187,catalog_id:'1443369524'};
+ const placements={hk:'新美人主義（國）',us:'新美人主義',jp:'新美人主義 (Cantonese Version)'};
+ const appleCatalog={lookup:async(id,storefront)=>[{
+  ...track,catalog_id:id,storefront,title:placements[storefront]??track.title,genres:['Cantopop'],provenance:'apple_music'
+ }]};
+ const api={name:'Fixture',searchSong:async(artist,title)=>({id:7,artist,title,album:track.album,duration:track.duration}),
+  getLyrics:async()=>({lines:[{text:'一起唱',timestamp:2},{text:'天空很藍',timestamp:6}]})};
+ const service=createMusicRomanizeHandler({redis:null,getAvailableAPIsFn:()=>[api],speculativeDiscovery:false,
+  resolveCatalogAliasesFn:(request,context)=>resolveCatalogAliases(request,{...context,appleCatalog}),
+  lookupReviewedRecordingFn:async()=>null,lookupListeningReviewedRecordingFn:async()=>null,
+  lookupOfficialTranscriptionFn:async()=>null,logger:{info(){},error(){}}});
+ async function acquire(extra) {
+  const res=createMockRes();await service(createMockReq({body:{...track,...extra}}),res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.metadata.version,'2.5.0');
+  assert.equal(res.body.metadata.catalog_resolution.version_language,undefined);
+  return res.body;
+ }
+ const hk=await acquire({storefront:'hk',account_storefront:'jp'});
+ assert.equal(hk.metadata.language_details.pronunciation_basis,'catalog_recording_version');
+ assert.equal(hk.song.language,'zh');
+ assert.equal(hk.song.romanization_system,'pinyin');
+ assert.match(hk.lines[0].romanized,/chàng/u);
+ const us=await acquire({storefront:'us',account_storefront:'hk'});
+ assert.equal(us.song.language,'yue');
+ assert.equal(us.metadata.language_details.pronunciation_basis,'catalog_category');
+ const warm=await acquire({storefront:'hk',account_storefront:'jp'});
+ assert.deepEqual(warm.lines,hk.lines);
+});

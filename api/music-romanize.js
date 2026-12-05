@@ -3,7 +3,7 @@ import {NETEASE_ACQUISITION_CACHE_CAPABILITY} from './utils/netease-yrc.js';
 import {attachVocalTiming,verifiedTimingAlias,stripVocalTiming} from './utils/vocal-timing.js';
 import {startSpeculativeDiscovery} from './utils/speculative-discovery.js';
 import {withLyricsDelivery} from './utils/lyrics-delivery.js';
-import {createVerifiedContextCache,contextSignature,sourceTarget} from './utils/verified-lyric-context.js';
+import {createVerifiedContextCache,contextSignature,sourceTarget,verifiedCatalogProof} from './utils/verified-lyric-context.js';
 import {hintedRecording,prioritizeHintedTargets} from './utils/source-hint.js';
 import {createSpotifyLyricsService} from './utils/spotify-lyrics.js';
 import {createLyricSearchService} from './utils/lyric-search.js';
@@ -36,6 +36,7 @@ import {isLatinScriptFallback} from './utils/lyric-script.js';
 import {isRejectedRecordingLyrics} from './utils/rejected-lyrics.js';
 import {reviewedWordTimingFor,permitsReviewedWordTiming,readReviewedNetEaseWordTiming,matchesReviewedWordTiming,reviewedWordTimingMarker} from './utils/reviewed-word-timing.js';
 import {logLookup} from './utils/lookup-diagnostics.js';
+import {CATALOG_VERSION_LANGUAGE_POLICY} from './utils/catalog-version-language.js';
 export const RESPONSE_VERSION='2.5.0';
 export const config={supportsResponseStreaming:true};
 export const SELECTION_REVISION=LYRIC_SELECTION_REVISION;
@@ -55,7 +56,7 @@ export function createMusicRomanizeService(dependencies={}) {
   }=dependencies;
   const spotifyService=createSpotifyLyricsService(dependencies);
   const searchService=createLyricSearchService(dependencies);
-  const contexts=createVerifiedContextCache({redis,getFn:dependencies.getContextFn??getCachedFn,setFn:dependencies.setContextFn??setCachedFn,waitUntilFn,now:contextNow,ttlMs:contextTTLms,cacheTimeoutMs,policy:{response:RESPONSE_VERSION,selection:SELECTION_REVISION,normalization:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,catalogLyricsEvidence:1}});
+  const contexts=createVerifiedContextCache({redis,getFn:dependencies.getContextFn??getCachedFn,setFn:dependencies.setContextFn??setCachedFn,waitUntilFn,now:contextNow,ttlMs:contextTTLms,cacheTimeoutMs,policy:{response:RESPONSE_VERSION,selection:SELECTION_REVISION,normalization:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,catalogLyricsEvidence:1,catalogVersionLanguage:CATALOG_VERSION_LANGUAGE_POLICY}});
   const inflight=new Map(),sourceAcquisitions=new SourceAcquisitions({waitUntilFn});
   const canonicalCache=new BoundedCache();
   const verifiedRouting=new BoundedCache({ttlMs:contextTTLms,now:contextNow});
@@ -106,7 +107,7 @@ export function createMusicRomanizeService(dependencies={}) {
       const stableOptions=Object.fromEntries(Object.entries(options).filter(([key])=>key!=='refresh').sort(([a],[b])=>a.localeCompare(b)));
       const request={artist,title,album,duration,catalog_id,storefront,...(account_storefront?{account_storefront}:{}),...(isrc?{isrc}:{})};
       const wordTimingReview=!preferred&&reviewedWordTimingFor(request);
-      const key=getCacheKeyFn(JSON.stringify({artist,title,album,duration,catalog_id,storefront,isrc,requestedSource:music_platform || 'auto',sources:apis.map(api=>api.name),version:RESPONSE_VERSION,cachePolicy:2,selectionPolicy:SELECTION_REVISION,normalizationPolicy:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,
+      const key=getCacheKeyFn(JSON.stringify({artist,title,album,duration,catalog_id,storefront,account_storefront,isrc,catalogVersionLanguage:CATALOG_VERSION_LANGUAGE_POLICY,requestedSource:music_platform || 'auto',sources:apis.map(api=>api.name),version:RESPONSE_VERSION,cachePolicy:2,selectionPolicy:SELECTION_REVISION,normalizationPolicy:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,
         ...(wordTimingReview?{reviewedWordTiming:wordTimingReview.id,reviewedRevision:wordTimingReview.revision}:{})}),searchScript,searchSystem,stableOptions);
       const rejectsCached=response=>(!preferred&&response.quality?.instrumental===true)||lyricSourceNeedsRefresh(response,request)
         ||(reviewedWordTimingMarker(response)&&!matchesReviewedWordTiming(response,request));
@@ -253,7 +254,8 @@ export function createMusicRomanizeService(dependencies={}) {
         }
         else diagnose('catalog','alias_evidence_missing');
         if(typeof resolution?.explicit==='boolean')request.explicit=resolution.explicit;
-        const {searches:resolvedSearches,genres,artist_entities,catalog_has_lyrics:catalogHasLyrics,...proof}=resolution??{};
+        const {searches:resolvedSearches,genres,artist_entities,version_language:catalogVersionLanguage,catalog_has_lyrics:catalogHasLyrics,...proof}=resolution??{};
+        const versionLanguage=verifiedCatalogProof(resolution,request)?catalogVersionLanguage:undefined;
         const automaticInstrumental=candidate=>!preferred && candidate?.lyrics.instrumental;
         const saveResolvedContext=result=>{
           if(wordTimingReview||!verifiedContext||!result.selectedCandidate)return;
@@ -270,7 +272,7 @@ export function createMusicRomanizeService(dependencies={}) {
         if(artist_entities?.length)request.artist_entities=artist_entities;
         // Never join work by names or client ISRC. Only server-verified catalog
         // evidence establishes the shared recording, then each caller is rebound.
-        const canonicalKey=wordTimingReview?null:canonicalAcquisitionKey(request,resolution,{language:language??null,reading:romanization_system??null,source:music_platform??null,sources:apis.map(a=>a.name),selection:SELECTION_REVISION,normalization:LYRIC_NORMALIZATION_VERSION,response:RESPONSE_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,catalogHasLyrics:catalogHasLyrics===undefined?'unknown':catalogHasLyrics,options:stableOptions});
+        const canonicalKey=wordTimingReview?null:canonicalAcquisitionKey(request,resolution,{language:language??null,reading:romanization_system??null,source:music_platform??null,sources:apis.map(a=>a.name),selection:SELECTION_REVISION,normalization:LYRIC_NORMALIZATION_VERSION,response:RESPONSE_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,catalogVersionLanguage:CATALOG_VERSION_LANGUAGE_POLICY,versionLanguage:versionLanguage??null,catalogHasLyrics:catalogHasLyrics===undefined?'unknown':catalogHasLyrics,options:stableOptions});
         const canonicalWorkKey=canonicalKey&&(options.refresh===true?canonicalKey+':refresh:'+acquisitionStartedAt:canonicalKey);
         const bind=body=>{
           const bound={...body,metadata:{...body.metadata,catalog_resolution:proof},song_details:{...body.song_details,catalog_id:catalog_id??null}};
@@ -296,7 +298,7 @@ export function createMusicRomanizeService(dependencies={}) {
           const {song,api,target}=result;
           const lyrics=cleanLyrics(result.lyrics,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames,catalogID:catalog_id});
           const cacheable=result.timingCorrection?.status!=='untimed_fallback';
-          const languageDetails=analyzeLyricLanguageFn(lyrics.lines.map(line=>line.text || ''),{genres:resolution?.genres??[],verified:Boolean(resolution),
+          const languageDetails=analyzeLyricLanguageFn(lyrics.lines.map(line=>line.text || ''),{genres:resolution?.genres??[],verified:Boolean(resolution),versionLanguage,
             providerEvidence:lyrics.providerLanguageEvidence,providerSource:providerLanguageSource(api.name,song.id)});
           const response=await measure('romanize',async()=> {
             const script=lyrics.instrumental ? searchScript : language || (dependencies.detectLanguageFn ? await detectLanguageFn(lyrics.lines.map(line=>line.text || '').join('\n')) : languageDetails.primary);

@@ -3,7 +3,7 @@ import {digest,LibraryError} from './store.js';
 import {reviewedSpeakerLabels,validLyricStructure} from '../lyric-annotations.js';
 import {isRejectedRecordingLyrics} from '../rejected-lyrics.js';
 import {reviewedWordTimingMarker,matchesReviewedWordTiming} from '../reviewed-word-timing.js';
-import {appleVocalHashes,bindAppleTimingRequest} from './apple-vocal-timing.js';
+import {appleVocalHashes,appleTimingRequest,bindAppleTimingRequest} from './apple-vocal-timing.js';
 
 // Source metadata carried forward from the reviewed corpus, not guessed from arbitrary colons.
 export function recordingRequest(value) {
@@ -21,6 +21,13 @@ export function recordingRequest(value) {
     duration:value.duration,storefront:value.storefront??null,...(value.account_storefront?{account_storefront:value.account_storefront}:{}),...(value.isrc?{isrc:value.isrc}:{})};
 }
 export const requestKey=request=>{if(isSpotifyRecording(request))return spotifyRequestHash(request);const {account_storefront,isrc,...identity}=recordingRequest(request);return digest(identity);};
+// Storefront scope is for the lookup lease and current pointer, not a document identity.
+export const lyricRequestKey=request=>isSpotifyRecording(request)?requestKey(request)
+  :digest(['apple-lyric-request-2',requestKey(request),request.account_storefront??null]);
+export function matchesAppleTimingRequest(document,request) {
+  const key=appleTimingRequest(document);
+  return key===requestKey(request)||key===lyricRequestKey(request);
+}
 export function makeDocument(request,response,selectionRevision,labels=isSpotifyRecording(request)?{}:reviewedSpeakerLabels(request.catalog_id)) {
   request=recordingRequest(request);
   if(!response?.song||!Array.isArray(response.lines)||!response.metadata||!response.quality) throw new LibraryError('invalid_source',502);

@@ -2,9 +2,9 @@ import {isSpotifyRecording,spotifyHashes,spotifyBinding,canonicalJSON,sourceCaps
 import {LYRIC_NORMALIZATION_VERSION,publicLyricStructure,publicRawLyrics} from '../lyric-annotations.js';
 import {digest,LibraryError} from './store.js';
 import {isRejectedRecordingLyrics} from '../rejected-lyrics.js';
-import {appleVocalHashes,appleTimingRequest,hasVocalTiming} from './apple-vocal-timing.js';
+import {appleVocalHashes,hasVocalTiming} from './apple-vocal-timing.js';
 import {reviewedWordTimingMarker,matchesReviewedWordTiming} from '../reviewed-word-timing.js';
-import {requestKey} from './document.js';
+import {matchesAppleTimingRequest} from './document.js';
 import {validateSelectedDocument} from './selected-source.js';
 
 const normalizedVersions=new Set(['lyric-annotations-1','lyric-annotations-2',LYRIC_NORMALIZATION_VERSION]);
@@ -27,7 +27,7 @@ export function publicDocument(doc,request=null) {
     try{hashes=appleVocalHashes(doc.response,doc.structure,doc);}catch{throw new LibraryError('recording_mismatch');}
     if(hashes.sourceHash!==doc.sourceHash||hashes.timingRevision!==doc.timingRevision
       ||digest({recordingKey:doc.recordingKey,sourceHash:doc.sourceHash})!==doc.id)throw new LibraryError('recording_mismatch');
-    if(request&&appleTimingRequest(doc)!==requestKey(request))throw new LibraryError('recording_mismatch');
+    if(request&&!matchesAppleTimingRequest(doc,request))throw new LibraryError('recording_mismatch');
     const p=doc.response.metadata.lyric_timing;
     if(request&&p.recordingID!==request.catalog_id){
       const proof=doc.response.metadata.catalog_resolution;

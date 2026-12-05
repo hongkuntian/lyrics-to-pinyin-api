@@ -66,3 +66,14 @@ test('Indonesian and Malay near-ties resolve by marker words, defaulting to Indo
  assert.equal(analyzeLyricLanguage(malayCasual,{genres:['Indo Pop'],verified:true}).primary,'ms','marker words outrank the genre');
  assert.equal(analyzeLyricLanguage(['Esta noche caminamos juntos por la ciudad y hablamos de nuestros recuerdos.','Quiero volver a verte cuando salga el sol, porque todavía pienso en ti.'],{genres:['Malaysian Pop'],verified:true}).primary,'es');
 });
+
+test('verified recording versions outrank genre and abstain on strong conflict',()=>{
+ const han=['我們曾在清晨的街上走過','後來那片海仍然平靜'];
+ assert.equal(analyzeLyricLanguage(han,{genres:['Cantopop'],verified:true,versionLanguage:'zh'}).pronunciation_language,'zh');
+ assert.equal(analyzeLyricLanguage(han,{genres:['Mandopop'],verified:true,versionLanguage:'yue'}).pronunciation_language,'yue');
+ assert.equal(analyzeLyricLanguage(han,{genres:['Cantopop'],verified:true,versionLanguage:'conflict'}).pronunciation_language,null);
+ assert.equal(analyzeLyricLanguage(han,{versionLanguage:'yue'}).pronunciation_language,null);
+ assert.equal(analyzeLyricLanguage(['佢哋唔肯走','我喺度等佢'],{genres:['Cantopop'],verified:true,versionLanguage:'zh'}).pronunciation_language,null);
+ assert.equal(analyzeLyricLanguage(['佢哋唔肯走','佢哋唔肯走'],{verified:true,versionLanguage:'zh'}).pronunciation_language,'zh');
+ assert.equal(analyzeLyricLanguage(['あなたと歩いている'],{verified:true,versionLanguage:'yue'}).pronunciation_language,'ja');
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSongLibraryService,lyricLoader} from '../../api/song-library.js';
 import {SELECTION_REVISION} from '../../api/music-romanize.js';
-import {requestKey} from '../../api/utils/song-library/document.js';
+import {lyricRequestKey} from '../../api/utils/song-library/document.js';
 import {executeTranslationJob} from '../../api/utils/song-library/translation-worker.js';
 import {requestBody} from '../../api/utils/song-library/translation.js';
 import {sourceCapsule,spotifyBinding} from '../../api/utils/song-library/spotify-recording.js';
@@ -54,7 +54,7 @@ for(const [platform,recording] of [['apple',appleRequest],['spotify',spotifyRequ
   f.state.mode='words';const next=await f.call({action:'lyrics',recording,refresh:true});
   assert.equal(next.statusCode,200);assert.ok(cueCount(next.body.document.response)>0);assert.notEqual(next.body.document.id,old.id);
   assert.deepEqual((await f.store.document(old.id)).response,stored.response);
-  assert.equal((await f.store.documentForRequest(requestKey(recording),SELECTION_REVISION)).id,next.body.document.id);
+  assert.equal((await f.store.documentForRequest(lyricRequestKey(recording),SELECTION_REVISION)).id,next.body.document.id);
  });
 
  test(`${platform}: unavailable or mismatched QQ keeps a readable line-timed fallback`,async t=>{
@@ -79,7 +79,7 @@ for(const [platform,recording] of [['apple',appleRequest],['spotify',spotifyRequ
   const reload=await f.call({action:'lyrics',recording,refresh:true},'token-a',createMockRes(),f.instance({loadLyrics:async()=>equal}));
   assert.equal(reload.statusCode,200);assert.notEqual(reload.body.document.id,old.id);
   assert.equal(cueCount(reload.body.document.response),cueCount(old.response));
-  assert.equal((await f.store.documentForRequest(requestKey(recording),SELECTION_REVISION)).id,reload.body.document.id);
+  assert.equal((await f.store.documentForRequest(lyricRequestKey(recording),SELECTION_REVISION)).id,reload.body.document.id);
   assert.deepEqual((await f.store.document(old.id)).response.lines,old.response.lines);
  });
 
@@ -90,7 +90,7 @@ for(const [platform,recording] of [['apple',appleRequest],['spotify',spotifyRequ
    f.instance({lyricSourceNeedsRefreshFn:response=>String(response.song.id)==='42'}));
   assert.equal(result.statusCode,200);assert.notEqual(result.body.document.id,old.id);
   assert.equal(result.body.document.response.metadata.source,'LRCAPI');assert.equal(cueCount(result.body.document.response),0);
-  assert.equal((await f.store.documentForRequest(requestKey(recording),SELECTION_REVISION)).id,result.body.document.id);
+  assert.equal((await f.store.documentForRequest(lyricRequestKey(recording),SELECTION_REVISION)).id,result.body.document.id);
   assert.deepEqual((await f.store.document(old.id)).response.lines,old.response.lines);
  });
 
@@ -104,7 +104,7 @@ for(const [platform,recording] of [['apple',appleRequest],['spotify',spotifyRequ
    gate.resolve();await work;const complete=frames(res).at(-1);
    assert.equal(complete.event,'complete');assert.equal(complete.document.response.metadata.source,'QQMusicAPI');
    assert.ok(cueCount(complete.document.response)>0);
-   assert.equal((await f.store.documentForRequest(requestKey(recording),SELECTION_REVISION)).id,complete.document.id);
+   assert.equal((await f.store.documentForRequest(lyricRequestKey(recording),SELECTION_REVISION)).id,complete.document.id);
   }finally{clearTimeout(timer);gate.resolve();await work;}
  });
 }
@@ -129,7 +129,7 @@ test('Spotify source replacement leaves peer fingerprints, learning records and 
  try {
   await started.promise;f.state.mode='words';const current=(await f.call({action:'lyrics',recording,refresh:true})).body.document;
   assert.notEqual(current.id,old.id);assert.ok(cueCount(current.response)>0);
-  assert.equal((await f.store.documentForRequest(requestKey(peer),SELECTION_REVISION)).id,peerDocument.id);
+  assert.equal((await f.store.documentForRequest(lyricRequestKey(peer),SELECTION_REVISION)).id,peerDocument.id);
   finish.resolve();await worker;
   assert.equal((await f.store.job(reserved.job.id)).documentID,old.id);
   assert.equal((await f.db.query('SELECT document_id FROM song_translations WHERE id=$1',[reserved.job.id])).rows[0].document_id,old.id);

@@ -1,3 +1,4 @@
+import {catalogVersionLanguage} from './catalog-version-language.js';
 import {createRequire} from 'node:module';
 import {fetchJSON,withDeadline} from './fetch-json.js';
 import {recordingScore,recordingNames,sameRecordingNames,normalizeRecordingText,normalizedAlbum,stripThemeDescriptionSuffix} from './recording-match.js';
@@ -59,7 +60,8 @@ function finish(request,songs,catalogID,method,reviewedSearches=[]) {
  const seen=new Set(),searches=candidates.filter(s=>{const k=key(s);if(seen.has(k))return false;seen.add(k);return true;}).map(s=>searchFields(s,explicit)).slice(0,8);
  const canonical=ordered.find(s=>s.storefront==='us')??ordered[0];
  const aliases=searches.filter(song=>key(song)!==key(request));
- const resolution={version:CATALOG_RESOLUTION_VERSION,method,requested:{catalog_id:request.catalog_id??null,storefront:request.storefront??null},
+ const versionLanguage=request.catalog_id?catalogVersionLanguage(ordered.filter(s=>s.storefront===(request.storefront??'us')&&matchesCatalogDuration(request,s)).map(s=>s.title)):undefined;
+ const resolution={...(versionLanguage?{version_language:versionLanguage}:{}),version:CATALOG_RESOLUTION_VERSION,method,requested:{catalog_id:request.catalog_id??null,storefront:request.storefront??null},
   canonical_recording_id:'apple:'+ordered.map(s=>s.catalog_id).sort((a,b)=>BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0)[0],canonical_context:{title:canonical.title,artist:canonical.artist},
   accepted_request:{catalog_id:request.catalog_id??catalogID,artist:request.artist,title:request.title,album:request.album??null,duration:request.duration},
   catalog_items:[...new Map(ordered.map(s=>[s.storefront+':'+s.catalog_id,{catalog_id:s.catalog_id,storefront:s.storefront,provenance:s.provenance}])).values()],

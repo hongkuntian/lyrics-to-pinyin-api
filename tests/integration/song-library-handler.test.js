@@ -6,7 +6,7 @@ import {libraryDB} from '../helpers/library-db.js';
 import {createSongLibraryService as createSongLibraryHandler} from '../../api/song-library.js';
 import {lyricsFingerprint} from '../../api/utils/rejected-lyrics.js';
 import {lyricSourceNeedsRefresh} from '../../api/utils/timing-corrections.js';
-import {requestKey} from '../../api/utils/song-library/document.js';
+import {lyricRequestKey,makeDocument,requestKey} from '../../api/utils/song-library/document.js';
 import {sourceCapsule,spotifyBinding} from '../../api/utils/song-library/spotify-recording.js';
 import {completenessTarget,completenessCandidate,fullerCandidate} from '../helpers/lyric-completeness-fixture.js';
 const recording={catalog_id:'123',artist:'Test artist',title:'Original song',duration:15};
@@ -18,6 +18,8 @@ test('durable verified recording head binds another storefront and rejects unval
  const {call}=await setup(t,{loadLyrics:async request=>{
   calls++;if(request.artist!==recording.artist)throw new LibraryError('recording_mismatch');
   const value=structuredClone(response);
+  value.song.language='en';
+  value.lines=[{original:'We sing together.',romanized:'We sing together.',timestamp:0}];
   value.metadata.catalog_resolution={version:'catalog-recording-1',method:'same_catalog_id',requested:{catalog_id:'123',storefront:request.storefront},
    canonical_recording_id:'apple:123',canonical_context:{title:recording.title,artist:recording.artist},
    accepted_request:{catalog_id:'123',artist:request.artist,title:request.title,album:request.album??null,duration:request.duration},
@@ -218,7 +220,7 @@ test('stale plain documents upgrade with an immutable revision and fence old gen
   assert.equal(calls,2);
 });
 for(const platform of ['apple','spotify'])for(const measured of [false,true])test(`${platform}: corroborated fuller library text replaces a ${measured?'word':'line'}-timed excerpt without rewriting its source`,async t=>{
- const request=platform==='apple'?{catalog_id:'123',...completenessTarget}:{version:3,provider:'spotify',item_id:'0123456789ABCDEFGHIJKL',
+ const request=platform==='apple'?{catalog_id:'123',...completenessTarget,account_storefront:'hk'}:{version:3,provider:'spotify',item_id:'0123456789ABCDEFGHIJKL',
   metadata:{origin:'spotify',observation:'web_api',artists_complete:true,title:completenessTarget.title,artists:[completenessTarget.artist],album:completenessTarget.album,duration_ms:240000}};
  const edition=(candidate,words=false)=>{
   const value={song:{...candidate.song,title:{original:candidate.song.title},artist:{original:candidate.song.artist},language:'en',romanization_system:'identity'},
@@ -234,6 +236,7 @@ for(const platform of ['apple','spotify'])for(const measured of [false,true])tes
  let fresh=excerpt;const refreshes=[];
  const {call,db,store}=await setup(t,{loadLyrics:async(_,options)=>{refreshes.push(options.refresh);return fresh;}});
  const first=await call({action:'lyrics',recording:request});assert.equal(first.code,200,JSON.stringify(first.body));const old=first.body.document;
+ assert.equal((await store.documentForRequest(lyricRequestKey(request),'test')).id,old.id);
  const job=await store.reserve({userID:'reader-a',documentID:old.id,target:'en',recipe:'test',reservedMicros:1000});
  fresh=full;
  const refreshed=await call({action:'lyrics',recording:request,refresh:true});assert.equal(refreshed.code,200,JSON.stringify(refreshed.body));
@@ -283,7 +286,7 @@ test('explicit reload bypasses fresh head and failed refresh preserves the store
   assert.equal(reload.body.document.id,first.id);assert.equal(calls,2);
   const failed=await instance({loadLyrics:async()=>{throw new LibraryError('provider_timeout',504);}})({action:'lyrics',recording,refresh:true});
   assert.equal(failed.body.code,'provider_timeout');
-  assert.equal((await store.documentForRequest(first.requestKey??(await import('../../api/utils/song-library/document.js')).requestKey(recording),'test')).id,first.id);
+  assert.equal((await store.documentForRequest(first.requestKey??lyricRequestKey(recording),'test')).id,first.id);
 });
 
 test('credits and provider translation persist outside lyric document source arrays',async t=>{
@@ -378,7 +381,126 @@ test('wrong-version cached words refresh immediately and never survive as an out
  const current=await instance({lyricSourceNeedsRefreshFn:needsRefresh,loadLyrics:async()=>corrected})({action:'lyrics',recording});
  assert.equal(current.code,200);assert.notEqual(current.body.document.id,old.id);
  assert.deepEqual(current.body.document.response.lines,corrected.lines);
- assert.equal((await store.documentForRequest(requestKey(recording),'test')).id,current.body.document.id);
+ assert.equal((await store.documentForRequest(lyricRequestKey(recording),'test')).id,current.body.document.id);
  // Immutable historical evidence survives; it is no longer the served head.
  assert.deepEqual((await store.document(old.id)).response.lines,response.lines);
+});
+
+test('Han lyric requests isolate account storefronts and retain a saved translation after a language flip',async t=>{
+ const request={...recording,storefront:'us'};
+ const a={...request,account_storefront:'hk'};
+ const b={...request,account_storefront:'ca'};
+ let updated=false,fetches=0;
+ const {call,db,pending,store}=await setup(t,{loadLyrics:async r=>{
+  fetches++;
+  const result=structuredClone(response);
+  if(updated&&r.account_storefront==='hk') {
+   result.song.language='yue';
+   result.song.romanization_system='jyutping';
+   result.lines[0].romanized='jat1 hei2 coeng3';
+  }
+  return result;
+ }});
+ const initial=(await call({action:'lyrics',recording:a})).body.document;
+ assert.equal((await call({action:'lyrics',recording:b})).body.document.id,initial.id);
+ assert.equal((await call({action:'lyrics',recording:request})).body.document.id,initial.id);
+ assert.equal(fetches,3);
+ const old={action:'current',documentID:initial.id,sourceHash:initial.sourceHash};
+ assert.equal((await call({...old,action:'translate',allowGeneration:true})).code,202);
+ await Promise.all(pending);
+ const previous=await call(old);
+ assert.equal(previous.body.state,'ready');
+ const jobs=Number((await store.usage()).jobs);
+ updated=true;
+ await db.query("UPDATE lyric_requests SET checked_at=now()-interval '25 hours' WHERE request_key=$1",[lyricRequestKey(a)]);
+ const fresh=(await call({action:'lyrics',recording:a})).body.document;
+ assert.notEqual(fresh.id,initial.id);
+ assert.equal(fresh.response.song.language,'yue');
+ assert.equal(fresh.response.lines[0].romanized,'jat1 hei2 coeng3');
+ assert.equal((await call({action:'lyrics',recording:b})).body.document.id,initial.id);
+ assert.equal((await call({action:'lyrics',recording:request})).body.document.id,initial.id);
+ assert.equal((await call(old)).body.translation.id,previous.body.translation.id);
+ assert.equal((await call({...old,documentID:fresh.id,sourceHash:fresh.sourceHash})).body.state,'missing');
+ assert.equal(Number((await store.usage()).jobs),jobs);
+});
+
+test('concurrent Apple storefront refreshes only replace their leased lookup rows',async t=>{
+ const a={...recording,storefront:'us',account_storefront:'us'},b={...a,account_storefront:'hk'};
+ const english=text=>({...response,song:{...response.song,language:'en',romanization_system:'identity'},
+  lines:[{...response.lines[0],original:text,romanized:text}]});
+ let ready,release;
+ const held=new Promise(resolve=>ready=resolve),gate=new Promise(resolve=>release=resolve);
+ const {call,store}=await setup(t,{loadLyrics:async(request,{refresh})=>{
+  if(!refresh)return english('Our first chorus.');
+  if(request.account_storefront===a.account_storefront)return english('We sing a new chorus.');
+  ready();await gate;return response;
+ }});
+ const read=recording=>call({action:'lyrics',recording});
+ const refresh=recording=>call({action:'lyrics',recording,refresh:true});
+ const original=(await read(a)).body.document;
+ assert.equal((await read(b)).body.document.id,original.id);
+ const fetchingHan=refresh(b);
+ try {
+  await held;
+  const refreshed=await refresh(a);
+  assert.equal(refreshed.code,200);
+  assert.notEqual(refreshed.body.document.id,original.id);
+  assert.equal((await store.documentForRequest(lyricRequestKey(b),'test')).id,original.id);
+ } finally {release();await fetchingHan;}
+ const han=await fetchingHan;
+ assert.equal(han.code,200);
+ assert.equal(han.body.document.response.song.language,'zh');
+ assert.equal((await read(b)).body.document.id,han.body.document.id);
+ assert.equal((await read(a)).body.document.response.song.language,'en');
+});
+
+test('a refreshed Apple request retires the replaced legacy pointer from paid admission',async t=>{
+ const request={...recording,storefront:'us',account_storefront:'hk'};
+ const legacy=makeDocument(request,response,'test');
+ const {call,db,store,pending}=await setup(t,{languagePolicy:{translation:['*:en','*:fr'],explanation:['*:en']},loadLyrics:async()=>({
+  ...response,song:{...response.song,language:'yue',romanization_system:'jyutping'},
+  lines:[{...response.lines[0],romanized:'jat1 hei2 coeng3'}],
+ })});
+ await store.saveDocument(legacy);
+ assert.equal((await call({action:'lyrics',recording:request})).body.document.id,legacy.id);
+ const old={documentID:legacy.id,sourceHash:legacy.sourceHash};
+ assert.equal((await call({action:'translate',...old,allowGeneration:true})).code,202);
+ await Promise.all(pending);
+ const saved=(await call({action:'current',...old})).body.translation;
+ assert.ok(saved?.id);
+ await db.query("UPDATE lyric_requests SET checked_at=now()-interval '25 hours' WHERE request_key=$1",[requestKey(request)]);
+ const refreshed=await call({action:'lyrics',recording:request});
+ assert.equal(refreshed.code,200);
+ assert.notEqual(refreshed.body.document.id,legacy.id);
+ assert.equal((await call({action:'current',...old})).body.translation.id,saved.id);
+ const generation=await call({action:'translate',...old,target:'fr',allowGeneration:true});
+ assert.equal(generation.code,409);
+ assert.equal(generation.body.code,'source_revision_superseded');
+ assert.equal(Number((await store.usage()).jobs),1);
+});
+
+test('legacy Han documents remain readable but do not bind a shared head for a missing exact request',async t=>{
+ const request={...recording,storefront:'us',account_storefront:'hk'};
+ const {call,db,store}=await setup(t,{loadLyrics:async()=>{
+  fetches++;
+  return {...response,song:{...response.song,language:'yue',romanization_system:'jyutping'},
+   lines:[{...response.lines[0],romanized:'jat1 hei2 coeng3'}]};
+ }});
+ let fetches=0;
+ const value=structuredClone(response);
+ value.metadata.catalog_resolution={version:'catalog-recording-1',method:'same_catalog_id',requested:{catalog_id:'123',storefront:'us'},
+  accepted_request:{...recording,album:null},canonical_recording_id:'apple:123',
+  catalog_items:[{catalog_id:'123',storefront:'us',provenance:'apple_music'}]};
+ const legacy=makeDocument(request,value,'test');
+ await store.saveDocument(legacy);
+ assert.equal((await call({action:'lyrics',recording:request})).body.document.id,legacy.id);
+ assert.equal(fetches,0);
+ await db.query('DELETE FROM lyric_requests WHERE request_key=$1',[requestKey(request)]);
+ const fresh=await call({action:'lyrics',recording:request});
+ assert.equal(fresh.code,200);
+ assert.equal(fresh.body.document.response.song.language,'yue');
+ assert.equal(fetches,1);
+ assert.notEqual(fresh.body.document.id,legacy.id);
+ assert.equal((await store.document(legacy.id)).sourceHash,legacy.sourceHash);
+ assert.equal((await store.documentForRequest(lyricRequestKey(request),'test')).id,fresh.body.document.id);
 });

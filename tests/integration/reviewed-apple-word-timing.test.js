@@ -4,7 +4,7 @@ import {createMusicRomanizeService,SELECTION_REVISION} from '../../api/music-rom
 import {createSongLibraryService,lyricLoader} from '../../api/song-library.js';
 import {RecordingMismatchError} from '../../api/utils/recording-match.js';
 import {parseYRC} from '../../api/utils/netease-yrc.js';
-import {requestKey,recordingRequest} from '../../api/utils/song-library/document.js';
+import {lyricRequestKey,recordingRequest} from '../../api/utils/song-library/document.js';
 import {publicDocument} from '../../api/utils/song-library/public-content.js';
 import {createMockReq,createMockRes} from '../helpers/mock-http.js';
 import {libraryDB} from '../helpers/library-db.js';
@@ -110,9 +110,9 @@ test('stale line-only head upgrades in the library without moving a sibling requ
   const body={action:'lyrics',recording};
   const old=(await call(library,body)).document;
   assert.equal(old.response.song.id,25583659);
-  const siblingKey=requestKey(recordingRequest(control));
+  const siblingKey=lyricRequestKey(recordingRequest(control));
   await db.query('INSERT INTO lyric_requests(request_key,selection_revision,document_id) VALUES($1,$2,$3)',[siblingKey,SELECTION_REVISION,old.id]);
-  await db.query("UPDATE lyric_requests SET checked_at=now()-interval '6 minutes' WHERE request_key=$1",[requestKey(recording)]);
+  await db.query("UPDATE lyric_requests SET checked_at=now()-interval '6 minutes' WHERE request_key=$1",[lyricRequestKey(recording)]);
   approve();
   const upgraded=(await call(library,body)).document;
   assert.notEqual(upgraded.id,old.id);
@@ -123,7 +123,7 @@ test('stale line-only head upgrades in the library without moving a sibling requ
   assert.deepEqual(reopen.response.metadata.lyric_timing,upgraded.response.metadata.lyric_timing);
   assert.equal((await store.documentForRequest(siblingKey,SELECTION_REVISION)).id,old.id);
   assert.equal(await store.isGenerationDocumentCurrent(await store.document(upgraded.id),SELECTION_REVISION),true);
-  const stored=await store.documentForRequest(requestKey(recording),SELECTION_REVISION);
+  const stored=await store.documentForRequest(lyricRequestKey(recording),SELECTION_REVISION);
   assert.throws(()=>publicDocument(stored,recordingRequest(control)),{code:'recording_mismatch'});
   assert.ok(await store.document(old.id));
 
