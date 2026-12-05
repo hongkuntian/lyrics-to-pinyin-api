@@ -256,9 +256,14 @@ export function validateAnnotationLanguage(notes,language,doc) {
 
 // Compare full word boundaries in Latin-script names while allowing the
 // normalized form of Han titles to match within a running sentence.
-function evidenceIdentity(text,{preserveParentheses=false}={}) {
-  const punctuation=preserveParentheses?/[^\p{L}\p{N}()]+/gu:/[^\p{L}\p{N}]+/gu;
-  return chineseScript['zh-Hans'](text.normalize('NFKC')).toLowerCase().replace(punctuation,' ').trim();
+function editionDelimiters(text) {
+  return text.normalize('NFKC').replace(/\[|【/gu,'(').replace(/\]|】/gu,')');
+}
+
+function evidenceIdentity(text,{preserveDelimiters=false}={}) {
+  const punctuation=preserveDelimiters?/[^\p{L}\p{N}()"”」』》〉»]+/gu:/[^\p{L}\p{N}]+/gu;
+  const normalized=preserveDelimiters?editionDelimiters(text):text.normalize('NFKC');
+  return chineseScript['zh-Hans'](normalized).toLowerCase().replace(punctuation,' ').trim();
 }
 
 function performerNames(artist) {
@@ -283,16 +288,19 @@ const separate=([start,end],[otherStart,otherEnd])=>end<=otherStart||otherEnd<=s
 
 function namesInPassage(passage,{title,performers,album},reference) {
   if(!nonblank(passage,600)||/\.{3}|[…⋯]/u.test(passage)||!nonblank(title,300))return false;
-  const [,base,edition]=/^(.*?)\s*\(([^()]+)\)$/su.exec(title.normalize('NFKC'))??[];
+  const [,base,edition]=/^(.*?)\s*\(([^()]+)\)$/su.exec(editionDelimiters(title))??[];
   const name=evidenceIdentity(base??title),qualifier=edition&&evidenceIdentity(edition);
   const artists=performers.map(value=>evidenceIdentity(value)).filter(Boolean);
   const entity=evidenceIdentity(reference),albumName=album&&evidenceIdentity(album);
   if(name.length<2||!artists.length||entity.length<2||
     [name,evidenceIdentity(title),albumName,...artists].includes(entity))return false;
   let previousRecording=false,confirmed=false;
-  for(const {segment} of sentences.segment(passage)) {
-    const words=evidenceIdentity(segment,{preserveParentheses:true});
+  // A period inside a slash-delimited credit (Co./Label) is not a sentence break.
+  const sentenceText=passage.replace(/\.(?=\/\p{L})/gu,' ');
+  for(const {segment} of sentences.segment(sentenceText)) {
+    const words=evidenceIdentity(segment,{preserveDelimiters:true});
     const recordings=spans(words,name).map(([start,end])=>{
+      // A closing quote ends the title before any parenthesized prose that follows.
       const suffix=/^\s*\(([^()]+)\)/u.exec(words.slice(end));
       return {range:[start,end+(suffix?.[0].length??0)],suffix:suffix?.[1].trim()};
     });
