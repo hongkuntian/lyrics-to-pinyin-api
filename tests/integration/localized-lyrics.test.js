@@ -380,3 +380,64 @@ test('verified requested-storefront title drives ordinary Apple response reading
  const warm=await acquire({storefront:'hk',account_storefront:'jp'});
  assert.deepEqual(warm.lines,hk.lines);
 });
+
+test('Twins compilation and Mandarin release give the same reading for their shared lyric source',async()=>{
+ const compilation={catalog_id:'547990067',title:'莫斯科沒有眼淚',artist:'Twins',album:'相愛6年(珍藏版)',duration:211.182,storefront:'hk'};
+ const original={...compilation,catalog_id:'548168917',album:'見習愛神 (國)'};
+ const neighbor={...compilation,catalog_id:'547990068'};
+ const water={catalog_id:'1855243435',title:'水連天 (第十五屆全國運動會開幕式主題歌粵語版)',artist:'張學友',album:'水連天 - Single',duration:240,storefront:'hk'};
+ const catalog=[
+  {...compilation,genres:['Cantopop']},
+  {...original,genres:['Mandopop']},
+  {...neighbor,genres:['Cantopop']},
+  {...water,genres:['Mandopop']},
+ ];
+ const appleCatalog={lookup:async(id,storefront)=>catalog.filter(row=>row.catalog_id===id&&['hk','us'].includes(storefront))
+  .map(row=>({...row,storefront}))};
+ let lines=[{text:'一起唱',timestamp:10},{text:'天空很藍',timestamp:30}];
+ const api={name:'Fixture',searchSong:async(artist,title,{album,duration})=>({id:469065053,artist,title,album,duration}),
+  getLyrics:async()=>({lines})};
+ const service=createMusicRomanizeHandler({redis:null,getAvailableAPIsFn:()=>[api],speculativeDiscovery:false,
+  resolveCatalogAliasesFn:(request,context)=>resolveCatalogAliases(request,{...context,appleCatalog,fetchFn:async()=>new Response('{"results":[]}')}),
+  lookupReviewedRecordingFn:async()=>null,lookupListeningReviewedRecordingFn:async()=>null,
+  lookupOfficialTranscriptionFn:async()=>null,logger:{info(){},error(){}}});
+ async function acquire(request) {
+  const res=createMockRes();
+  await service(createMockReq({body:request}),res);
+  assert.equal(res.statusCode,200);
+  return res.body;
+ }
+ const first=await acquire(compilation),second=await acquire(original);
+ assert.equal(first.song.id,second.song.id);
+ assert.equal(first.song.romanization_system,'pinyin');
+ assert.deepEqual(first.lines,second.lines);
+ assert.match(first.lines[0].romanized,/chàng/u);
+ assert.equal(first.metadata.catalog_resolution.canonical_recording_id,'apple:547990067');
+ assert.equal(second.metadata.catalog_resolution.canonical_recording_id,'apple:548168917');
+ assert.equal((await acquire({...compilation,storefront:'us',duration:211})).song.romanization_system,'pinyin');
+ assert.equal((await acquire(neighbor)).song.romanization_system,'jyutping');
+ assert.notEqual((await acquire({...compilation,storefront:'tw',account_storefront:'hk'})).song.romanization_system,'pinyin');
+ for(const duration of [211.7,210.6])assert.notEqual((await acquire({...compilation,duration})).song.romanization_system,'pinyin');
+ const soundtrack=await acquire(water);
+ assert.equal(soundtrack.song.romanization_system,'jyutping');
+ assert.equal(soundtrack.metadata.language_details.pronunciation_basis,'catalog_recording_version');
+ lines=[{text:'佢哋喺度唱嘢',timestamp:10},{text:'我唔想咁樣',timestamp:30}];
+ const contradicted=await acquire({...compilation,options:{refresh:true}});
+ assert.equal(contradicted.metadata.language_details.pronunciation_language,null);
+ assert.equal(contradicted.song.romanization_system,'none');
+});
+
+test('reviewed Apple category abstains on a conflicting verified title and checks the reviewed duration',async()=>{
+ const track={catalog_id:'547990067',title:'莫斯科沒有眼淚',artist:'Twins',album:'相愛6年(珍藏版)',duration:211.182,storefront:'hk'};
+ async function resolve(recording) {
+  const aliases=await resolveCatalogAliases(recording,{appleCatalog:{lookup:async(id,store)=>store===recording.storefront?[{...recording,genres:['Cantopop']}]:[]},
+   fetchFn:async()=>new Response('{"results":[]}')});
+  assert.ok(aliases.resolution);
+  return aliases.resolution.version_language;
+ }
+ assert.equal(await resolve({...track,title:'莫斯科没有眼泪'}),'zh');
+ assert.equal(await resolve({...track,title:'莫斯科沒有眼淚 (粵)'}),'conflict');
+ assert.equal(await resolve({...track,title:'另一首歌'}),undefined);
+ assert.equal(await resolve({...track,duration:211.7}),undefined);
+ assert.equal(await resolve({...track,storefront:'gb'}),undefined);
+});

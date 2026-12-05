@@ -5,9 +5,22 @@ import {recordingScore,recordingNames,sameRecordingNames,normalizeRecordingText,
 import {configuredAppleCatalog,sameCatalogRecording,CATALOG_RESOLUTION_VERSION} from './apple-catalog.js';
 const require=createRequire(import.meta.url);
 const {recordings:reviewedAliases}=require('../data/reviewed-catalog-aliases.json');
+const {recordings:reviewedLanguages}=require('../data/reviewed-catalog-languages.json');
 const matchesCatalogDuration=(request,song)=>request.catalog_id===song.catalog_id&&Number.isFinite(request.duration)&&request.duration>0
  &&Number.isFinite(song.duration)&&song.duration>0&&(Math.abs(request.duration-song.duration)<=0.5
   ||Number.isInteger(request.duration)&&Math.floor(song.duration)===request.duration);
+function recordingVersionLanguage(request,songs) {
+ if(!request.catalog_id)return undefined;
+ const storefront=request.storefront??'us';
+ const rows=songs.filter(song=>song.storefront===storefront&&matchesCatalogDuration(request,song));
+ const titleLanguage=catalogVersionLanguage(rows.map(song=>song.title));
+ const reviewed=reviewedLanguages.find(entry=>entry.catalog_id===request.catalog_id&&entry.storefronts.includes(storefront)
+  &&rows.some(song=>matchesCatalogDuration(entry,song)));
+ if(!reviewed)return titleLanguage;
+ if(titleLanguage)return titleLanguage===reviewed.language?titleLanguage:'conflict';
+ if(rows.some(song=>matchesCatalogDuration(reviewed,song)&&normalizeRecordingText(reviewed.title)===normalizeRecordingText(song.title)))return reviewed.language;
+ return undefined;
+}
 const signature=(a,b)=>matchesCatalogDuration(a,b)
  &&['title','artist','album'].every(key=>typeof a[key]==='string'&&typeof b[key]==='string'&&normalizeRecordingText(a[key])===normalizeRecordingText(b[key]));
 const valid=song=>typeof song.title==='string'&&typeof song.artist==='string'&&Number.isFinite(song.duration);
@@ -60,7 +73,7 @@ function finish(request,songs,catalogID,method,reviewedSearches=[]) {
  const seen=new Set(),searches=candidates.filter(s=>{const k=key(s);if(seen.has(k))return false;seen.add(k);return true;}).map(s=>searchFields(s,explicit)).slice(0,8);
  const canonical=ordered.find(s=>s.storefront==='us')??ordered[0];
  const aliases=searches.filter(song=>key(song)!==key(request));
- const versionLanguage=request.catalog_id?catalogVersionLanguage(ordered.filter(s=>s.storefront===(request.storefront??'us')&&matchesCatalogDuration(request,s)).map(s=>s.title)):undefined;
+ const versionLanguage=recordingVersionLanguage(request,ordered);
  const resolution={...(versionLanguage?{version_language:versionLanguage}:{}),version:CATALOG_RESOLUTION_VERSION,method,requested:{catalog_id:request.catalog_id??null,storefront:request.storefront??null},
   canonical_recording_id:'apple:'+ordered.map(s=>s.catalog_id).sort((a,b)=>BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0)[0],canonical_context:{title:canonical.title,artist:canonical.artist},
   accepted_request:{catalog_id:request.catalog_id??catalogID,artist:request.artist,title:request.title,album:request.album??null,duration:request.duration},

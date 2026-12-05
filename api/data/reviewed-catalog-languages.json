@@ -1,0 +1,25 @@
+{
+  "recordings": [
+    {
+      "catalog_id": "547990067",
+      "title": "莫斯科沒有眼淚",
+      "duration": 211.182,
+      "storefronts": ["hk", "us", "tw", "cn", "jp", "kr"],
+      "language": "zh",
+      "reviewedDate": "2026-12-04",
+      "provenance": {
+        "mandarinRelease": "https://music.apple.com/us/song/548168917",
+        "labelRecording": "https://www.youtube.com/watch?v=yAvCkY6qins",
+        "previewStorefront": "hk",
+        "previewSHA256": "a2e4074ae249e2a52f8d988307f24271c7c950679ae4185a85728373b9073e1f",
+        "previewVerification": {
+          "model": "mlx-community/whisper-large-v3-turbo-4bit@0f058d38170d183f9fdee07908f5b515d91793a8",
+          "language": "zh",
+          "matchedLabelLyricFragments": 2
+        },
+        "lyricSource": "netease:469065053",
+        "lyricFingerprint": "11d5b57dbde9606106f996ab15f5b3674e3e205201a62a5716faca32ea1f6915"
+      }
+    }
+  ]
+}

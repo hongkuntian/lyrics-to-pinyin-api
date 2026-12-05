@@ -1,8 +1,9 @@
-export const CATALOG_VERSION_LANGUAGE_POLICY=1;
+export const CATALOG_VERSION_LANGUAGE_POLICY=2;
 
 const cantonese=/(?:粵語版|粤语版|廣東版|广东版|廣東話版|广东话版|cantonese(?:\s+ver(?:sion|\.?)?)?)/iu;
 const mandarin=/(?:國語版|国语版|普通話版|普通话版|mandarin(?:\s+ver(?:sion|\.?)?)?)/iu;
 const bounded=(pattern,text)=>new RegExp('^(?:'+pattern.source+')$',pattern.flags).test(text);
+const soundtrackVersion=/(?:主[題题][歌曲]|片[頭头尾]曲|插曲)\s*(\S+版)$/u;
 
 export function catalogVersionLanguage(titles) {
  const languages=new Set();
@@ -10,7 +11,11 @@ export function catalogVersionLanguage(titles) {
   let text=title.normalize('NFKC').trim();
   const suffixes=[];
   for(let match;(match=text.match(/(?:\(([^()]*)\)|\[([^\[\]]*)\])$/u));) {
-   suffixes.push((match[1]??match[2]).trim().replace(/^["“][^"”]{1,100}["”]\s*/u,''));
+   const suffix=(match[1]??match[2]).trim().replace(/^["“][^"”]{1,100}["”]\s*/u,'');
+   suffixes.push(suffix);
+   // A compound label must end the bracket, even when that bracket has separators.
+   const attached=suffix.match(soundtrackVersion)?.[1];
+   if(attached&&(bounded(cantonese,attached)||bounded(mandarin,attached)))suffixes.push(attached);
    text=text.slice(0,match.index).trimEnd();
   }
   if(!text)continue;
