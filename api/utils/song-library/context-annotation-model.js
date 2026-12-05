@@ -94,11 +94,15 @@ function providerError(code,{micros=null,retryable=false}={}) {
 async function response({apiKey,fetchFn,onStage,operationID},instructions,input,schema,search=false) {
   const stage=search?'verification':'draft';
   const clientRequestID=`${operationID}:${stage}`;
-  await onStage(stage,{clientRequestID},{starting:true});
+  try {await onStage(stage,{clientRequestID},{starting:true});}
+  catch {throw providerError('annotation_stage_not_dispatched',{micros:0,retryable:true});}
   let result,raw;
-  const checkpoint=async(fields={})=>onStage(stage,{
-    clientRequestID,requestID:result?.headers.get('x-request-id')??null,...fields
-  },{starting:false});
+  const checkpoint=async(fields)=>{
+    try {
+      await onStage(stage,{clientRequestID,requestID:result?.headers.get('x-request-id')??null,...fields},
+        {starting:false});
+    } catch {throw providerError('annotation_stage_checkpoint_failed',{micros:fields.estimatedMicros});}
+  };
   try {
     result=await fetchFn('https://api.openai.com/v1/responses',{
       method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json','X-Client-Request-Id':clientRequestID},
@@ -174,21 +178,24 @@ export function validateAnnotationLanguage(notes,language,doc) {
   const target={en:'eng',fr:'fra',es:'spa'}[language];
   const sourceText=doc?.structure.occurrences.map(row=>row.lyricText)??[];
   for(const note of notes) {
-    const quoted=[...sourceText,...note.anchors.map(anchor=>anchor.quote),doc?.response.song.title.original];
+    const quoted=[...sourceText,...note.anchors.map(anchor=>anchor.quote),doc?.response.song.title?.original];
     for(const text of [note.text,...note.sources.map(source=>source.claim)]) {
       const unquoted=text.replace(quoteMarks,(original,...captures)=>{
         const quotation=captures.slice(0,8).find(Boolean);
         return quoted.some(source=>source?.includes(quotation))?' ':original;
       });
+      const letters=(unquoted.match(/\p{L}/gu)??[]).length;
       if(target) {
         const prose=unquoted.replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu,' ');
-        if(!/[A-Za-z]{2}/u.test(prose))throw new Error('invalid_annotation_language');
-        const ranked=francAll(prose,{minLength:24,only:['eng','fra','spa','por','ita','deu']});
+        const latin=(prose.match(/\p{Script=Latin}/gu)??[]).length;
+        if(latin<12||latin*2<letters)throw new Error('invalid_annotation_language');
+        const ranked=francAll(prose,{minLength:12,only:['eng','fra','spa','por','ita','deu']});
         const confidence=ranked.find(([code])=>code===target)?.[1]??0;
-        if(ranked[0]?.[0]!=='und'&&confidence<0.94)throw new Error('invalid_annotation_language');
+        if(confidence<0.94)throw new Error('invalid_annotation_language');
       } else {
         const original=[...unquoted],converted=[...chineseScript[language](unquoted)];
-        if(!/\p{Script=Han}/u.test(unquoted)||original.length!==converted.length||
+        const han=(unquoted.match(/\p{Script=Han}/gu)??[]).length;
+        if(han<2||han*2<letters||original.length!==converted.length||
           original.some((character,index)=>character!==converted[index]&&!sharedHan.has(character)))
           throw new Error('invalid_annotation_language');
       }

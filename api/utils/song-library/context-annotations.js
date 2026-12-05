@@ -12,7 +12,8 @@ const utcDay="(date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
 const utcMonth="(date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
 // Covers both model responses, retrieved tokens, and up to three web-tool calls.
 const reservedMicros=150_000;
-const expired="started_at<now()-interval '6 minutes'";
+const leaseWindow="interval '6 minutes'";
+const expired="started_at<=clock_timestamp()-"+leaseWindow;
 const revisionFormat=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const validLimit=(value,fallback)=>typeof value==='string'&&/^\d{1,6}$/u.test(value)?Number(value):fallback;
 
@@ -37,16 +38,18 @@ async function lockDocument(db,doc,{archived=false}={}) {
     AND ($3 OR superseded_by IS NULL) FOR SHARE`,[doc.id,doc.sourceHash,archived]);
 }
 const byDocument='document_id=$1 AND language=$2';
-const lockSet=(db,id)=>first(db,`SELECT *,eligible_at<=now() AS due,${expired} AS expired
+const lockSet=(db,id)=>first(db,`SELECT *,eligible_at<=now() AS due
   FROM context_annotation_sets WHERE id=$1 FOR UPDATE`,[id]);
 
 async function putRevision(db,id,doc,language,origin,rawNotes,audit=null) {
   const notes=validateAnnotation(doc,rawNotes).map(note=>({id:noteID(note.anchors),...note}));
   validateAnnotationLanguage(notes,language,doc);
   const revision=randomUUID();
-  await db.query(`INSERT INTO context_annotation_revisions(id,set_id,origin,content,recipe,audit)
-    VALUES($1,$2,$3,$4,$5,$6)`,[revision,id,origin,JSON.stringify(notes),
-    origin==='automatic'?ANNOTATION_RECIPE:null,JSON.stringify(audit)]);
+  const inserted=await first(db,`INSERT INTO context_annotation_revisions(id,set_id,origin,content,recipe,audit)
+    SELECT $1,$2,$3,$4,$5,$6 FROM context_annotation_sets WHERE id=$2
+    AND ($3='editorial' OR started_at>clock_timestamp()-${leaseWindow}) RETURNING id`,
+    [revision,id,origin,JSON.stringify(notes),origin==='automatic'?ANNOTATION_RECIPE:null,JSON.stringify(audit)]);
+  if(!inserted)return null;
   await db.query('UPDATE context_annotation_sets SET current_revision=$2 WHERE id=$1',[id,revision]);
   return revision;
 }
@@ -87,14 +90,27 @@ export async function reportAnnotation(database,user,doc,language,revision,note,
   });
 }
 
+const operationFor=(db,id)=>first(db,'SELECT state,context_annotation_stages FROM library_spend_operations WHERE id=$1 FOR UPDATE',[id]);
+const checkpointProviderID=stages=>stages.verification?.responseID??stages.draft?.responseID??null;
+const interruptedState=(micros,attempts)=>micros===null?'unknown':attempts<3?'queued':'failed';
+const finishJob=(db,id,state,attempts)=>db.query(`UPDATE context_annotation_sets SET state=$2,operation_id=NULL,
+  eligible_at=clock_timestamp()+($3*interval '1 minute') WHERE id=$1`,[id,state,attempts*5]);
+
 async function expire(tx,id=null) {
-  // Same lock order as dispatch and settlement. A reservation survives expiry.
+  // Same lock order as dispatch and settlement. Only incomplete stage billing
+  // keeps a reservation. Every call must record its stage before dispatch.
   await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
-  const stale=await tx.query(`SELECT id,operation_id FROM context_annotation_sets
+  const stale=await tx.query(`SELECT id,operation_id,attempts,current_revision,generation_base FROM context_annotation_sets
     WHERE state='running' AND ${expired} AND ($1::uuid IS NULL OR id=$1) FOR UPDATE`,[id]);
   for(const row of stale.rows) {
-    await settleSubmittedOperation(tx,row.operation_id,{actualMicros:null,errorCode:'annotation_worker_expired'});
-    await tx.query("UPDATE context_annotation_sets SET state='unknown',operation_id=NULL WHERE id=$1",[row.id]);
+    const operation=await operationFor(tx,row.operation_id);
+    const stages=operation.context_annotation_stages;
+    const costs=Object.values(stages).map(stage=>stage.estimatedMicros);
+    const micros=costs.every(value=>Number.isSafeInteger(value)&&value>=0)?costs.reduce((sum,cost)=>sum+cost,0):null;
+    const code=await settleSubmittedOperation(tx,row.operation_id,{actualMicros:micros,
+      providerID:checkpointProviderID(stages),errorCode:'annotation_worker_expired'});
+    const state=row.current_revision!==row.generation_base?'idle':code==='cost_reservation_exceeded'?'failed':interruptedState(micros,row.attempts);
+    await finishJob(tx,row.id,state,row.attempts);
   }
   return stale.rows.length;
 }
@@ -104,7 +120,7 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
   const enabled=Boolean(apiKey&&limits.enabled&&limits.daily&&limits.monthly);
   const current=(db,doc)=>new SongLibraryStore(db).isGenerationDocumentCurrent(doc,selectionRevision);
   const entry=(doc,language)=>first(db,`SELECT s.id,s.state,r.id AS revision,r.content,
-      s.eligible_at<=now() AS due, s.started_at<now()-interval '6 minutes' AS expired
+      s.eligible_at<=now() AS due, s.started_at<=clock_timestamp()-${leaseWindow} AS expired
     FROM context_annotation_sets s LEFT JOIN context_annotation_revisions r ON r.id=s.current_revision
     WHERE s.document_id=$1 AND s.language=$2`,[doc.id,language]);
 
@@ -169,19 +185,22 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
       const operation=randomUUID();
       await tx.query(`INSERT INTO library_spend_operations(id,operation_key,kind,context_annotation_id,state,reserved_micros,accounted_micros)
         VALUES($1,$2,'context_annotation',$3,'reserved',$4,$4)`,[operation,`context-annotation:${operation}`,id,reservedMicros]);
-      await tx.query("UPDATE library_spend_operations SET state='submitted',submitted_at=now() WHERE id=$1",[operation]);
-      await tx.query("UPDATE context_annotation_sets SET state='running',operation_id=$2,started_at=now(),attempts=attempts+1 WHERE id=$1",[id,operation]);
+      await tx.query("UPDATE library_spend_operations SET state='submitted',submitted_at=clock_timestamp() WHERE id=$1",[operation]);
+      await tx.query("UPDATE context_annotation_sets SET state='running',operation_id=$2,started_at=clock_timestamp(),attempts=attempts+1 WHERE id=$1",[id,operation]);
       return {operation,attempts:set.attempts+1,language:set.language};
     });
   }
 
   async function recordStage(operation,stage,data,{starting}) {
-    const row=await first(db,`UPDATE library_spend_operations
+    const row=await db.transaction(async tx=>{
+      await operationFor(tx,operation);
+      return first(tx,`UPDATE library_spend_operations
       SET context_annotation_stages=jsonb_set(context_annotation_stages,ARRAY[$2]::text[],$3::jsonb)
       WHERE id=$1 AND (
-        (state='submitted' AND (NOT $4 OR submitted_at>=now()-interval '6 minutes'))
+        (state='submitted' AND (NOT $4 OR submitted_at>clock_timestamp()-${leaseWindow}))
         OR (state='unknown' AND NOT $4)
       ) RETURNING id`,[operation,stage,JSON.stringify(data),starting]);
+    });
     if(!row&&starting)throw new LibraryError('annotation_claim_expired',409);
   }
 
@@ -202,17 +221,15 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
       await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
       const set=await lockSet(tx,id);
       const matches=set.operation_id===job.operation;
-      const operation=await first(tx,'SELECT state,context_annotation_stages FROM library_spend_operations WHERE id=$1 FOR UPDATE',[job.operation]);
+      const operation=await operationFor(tx,job.operation);
       if(!matches&&(operation?.state!=='unknown'||charged===null))return 'unknown';
       const stages=operation.context_annotation_stages;
       const code=await settleSubmittedOperation(tx,job.operation,{actualMicros:charged,
-        providerID:stages.verification?.responseID??stages.draft?.responseID??null,errorCode:reason});
+        providerID:checkpointProviderID(stages),errorCode:reason});
       // A late response can settle billing, including before the sweeper runs.
       if(!matches)return 'unknown';
       let state='idle',outcome='ready';
-      if(set.expired){
-        state='unknown';outcome=state;
-      } else if(charged===null||code) {
+      if(charged===null||code) {
         state=code==='provider_configuration_changed'||code==='cost_reservation_exceeded'?'failed'
           :charged===null?'unknown':error?.retryable&&job.attempts<3?'queued':'failed';
         outcome=state;
@@ -220,11 +237,12 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
       } else if(set.current_revision!==set.generation_base) {
         // An editorial revision replaced the generation baseline.
       } else if(await lockDocument(tx,doc)&&await current(tx,doc)) {
-        await putRevision(tx,id,doc,job.language,'automatic',candidate.notes,candidate.audit);
+        const revision=await putRevision(tx,id,doc,job.language,'automatic',candidate.notes,candidate.audit);
+        if(!revision)state=outcome=interruptedState(charged,job.attempts);
       } else {state='obsolete';outcome=state;}
+      // Editorial publication ends generation even if its operation retains a hold.
       if(set.current_revision!==set.generation_base)state='idle';
-      await tx.query(`UPDATE context_annotation_sets SET state=$2,operation_id=NULL,
-        eligible_at=now()+($3*interval '1 minute') WHERE id=$1`,[id,state,job.attempts*5]);
+      await finishJob(tx,id,state,job.attempts);
       return outcome;
     });
   }
@@ -235,10 +253,13 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
     if(!enabled)return summary;
     // A wave takes up to 150s in provider time. Reserve time for DB work and alerts.
     const deadline=Date.now()+90_000;
+    const examined=[];
     while(summary.examined<12&&Date.now()<deadline) {
       const pending=await db.query(`SELECT id,document_id FROM context_annotation_sets
-        WHERE state='queued' AND eligible_at<=now() ORDER BY eligible_at,created_at LIMIT 4`);
+        WHERE state='queued' AND eligible_at<=now() AND id<>ALL($1::uuid[])
+        ORDER BY eligible_at,created_at LIMIT 4`,[examined]);
       if(!pending.rows.length)break;
+      examined.push(...pending.rows.map(row=>row.id));
       const outcomes=await Promise.allSettled(pending.rows.map(async row=>{
         const doc=await store.document(row.document_id);
         if(doc)return run(row.id,doc);
@@ -250,7 +271,7 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
         if(outcome.status==='fulfilled')summary[outcome.value]++;
         else summary.storageErrors++;
       }
-      if(outcomes.every(outcome=>outcome.status==='rejected'||outcome.value==='deferred'))break;
+      if(outcomes.every(outcome=>outcome.status==='fulfilled'&&outcome.value==='deferred'))break;
     }
     return summary;
   }

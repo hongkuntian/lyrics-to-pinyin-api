@@ -56,7 +56,8 @@ override the global counts. A bounded queue limits outstanding work.
 
 A request starts a due job in the background. The existing daily review schedule
 also drains due work and expires abandoned claims, even when the queue is empty.
-A known-cost retryable failure can retry twice with a delay. An interrupted
+A known-cost retryable failure can retry twice with a delay. An expired claim
+with known spend settles and can retry within the same attempt limit. An interrupted
 request with uncertain billing will not be dispatched again automatically.
 Provider settings drift and spend exceeding the reservation use the shared
 generation pause. The review response reports annotation drain counts separately. An annotation

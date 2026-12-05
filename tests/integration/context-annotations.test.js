@@ -135,6 +135,10 @@ test('known target controls catch confident wrong-language and wrong-script text
     'zh-Hans',named),/invalid_annotation_language/);
   assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:'la tradición tradition culturelle du genre musical.'}],
     'en'),/invalid_annotation_language/);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,
+    text:'This is mostly an English explanation describing the festival 春節.'}],'zh-Hant'),/invalid_annotation_language/);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,
+    sources:[{claim:'Une vieille histoire.'}]}],'en'),/invalid_annotation_language/);
 });
 
 test('spend ceiling prevents dispatch and a worker with no queued work expires stale claims',async t=>{
@@ -150,7 +154,10 @@ test('spend ceiling prevents dispatch and a worker with no queued work expires s
   const entered=new Promise(resolve=>{begin=resolve;});
   const hold=new Promise(resolve=>{finish=resolve;});
   const stalled=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
-    generate:async()=>{begin();await hold;return {notes:[wordplay],micros:490};}});
+    generate:async(_,language,{onStage})=>{
+      await onStage('draft',{clientRequestID:'started'},{starting:true});
+      begin();await hold;return {notes:[wordplay],micros:490};
+    }});
   const work=prepare(stalled,doc,'en');
   await entered;
   await db.query("UPDATE context_annotation_sets SET started_at=now()-interval '7 minutes'");
@@ -354,7 +361,7 @@ test('an expired worker can settle billing before the sweeper without publishing
       return {notes:[wordplay],micros:700};
     }});
   await prepare(service,doc,'en');
-  assert.equal((await request(service,doc,'en')).state,'unknown');
+  assert.equal((await request(service,doc,'en')).state,'queued');
   assert.deepEqual((await db.query('SELECT state,accounted_micros FROM library_spend_operations')).rows,
     [{state:'settled',accounted_micros:700}]);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM context_annotation_revisions')).rows[0].n,0);
@@ -408,4 +415,53 @@ test('editorial publication cancels a queued automatic job without a provider ca
   assert.deepEqual(await service.request(doc,'en','reader-a',revision),{
     result:{state:'unchanged',revisionID:revision},dispatch:null});
   assert.equal((await db.query('SELECT state FROM context_annotation_sets')).rows[0].state,'idle');
+});
+
+
+test('expired work with no dispatched provider stage or only known usage settles and requeues',async t=>{
+  const {store,db,doc}=await fixture(t);
+  let entered,release,stagesReady=0;
+  const running=new Promise(resolve=>{entered=resolve;});
+  const hold=new Promise(resolve=>{release=resolve;});
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async(_,language,{onStage})=>{
+      if(language==='fr') {
+        await onStage('draft',{clientRequestID:'recorded'},{starting:true});
+        await onStage('draft',{clientRequestID:'recorded',responseID:'resp_known',estimatedMicros:725},{starting:false});
+      }
+      if(++stagesReady===2)entered();
+      await hold;
+      return {notes:[],micros:725};
+    }});
+  const pending=['en','fr'].map(language=>prepare(service,doc,language));
+  await running;
+  await db.query("UPDATE context_annotation_sets SET started_at=now()-interval '7 minutes'");
+  try {
+    assert.equal((await service.drain()).expired,2);
+    assert.equal((await request(service,doc,'en')).state,'queued');
+    assert.equal((await request(service,doc,'fr')).state,'queued');
+    assert.deepEqual((await db.query('SELECT state,accounted_micros FROM library_spend_operations ORDER BY accounted_micros')).rows,
+      [{state:'settled',accounted_micros:0},{state:'settled',accounted_micros:725}]);
+  } finally {release();await Promise.all(pending);}
+});
+
+test('one failing cron wave does not block later jobs',async t=>{
+  const {store,db,doc}=await fixture(t);
+  const a=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,generate:publishEmpty});
+  await a.request(doc,'en','reader-a');
+  for(const language of ['fr','es','zh-Hans','zh-Hant'])await a.request(doc,language,'reader-a');
+  const docs=await db.query('SELECT id,language FROM context_annotation_sets ORDER BY eligible_at,created_at');
+  const failing=new Set(docs.rows.slice(0,4).map(row=>row.id));
+  const originalQuery=db.query;
+  const wrapped={...store,document:store.document.bind(store),db:{...db,transaction:fn=>db.transaction(tx=>fn({
+    query:(sql,args)=>{
+      if(sql.startsWith('SELECT *,eligible_at')&&failing.has(args[0]))throw new Error('one job cannot be loaded');
+      return tx.query(sql,args);
+    }
+  })),query:originalQuery}};
+  const drain=contextAnnotationService(wrapped,{apiKey:'test',limits,selectionRevision:source.selectionRevision,generate:publishEmpty});
+  const result=await drain.drain();
+  assert.equal(result.storageErrors,4);
+  assert.equal(result.ready,1);
+  assert.equal(result.examined,5);
 });
