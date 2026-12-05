@@ -6,7 +6,7 @@ import {randomBytes} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {database} from '../api/utils/song-library/database.js';
 import {SongLibraryStore} from '../api/utils/song-library/store.js';
-import {publishEditorialAnnotations} from '../api/utils/song-library/context-annotations.js';
+import {publishEditorialAnnotations,requeueAnnotation} from '../api/utils/song-library/context-annotations.js';
 import {canonicalTarget} from '../api/utils/song-library/languages.js';
 import {migrateLibrary} from './library-migrations.js';
 import {repairTranslationReuse} from './repair-translation-reuse.js';
@@ -47,6 +47,19 @@ try {
     if(!doc||doc.sourceHash!==sourceHash)throw new Error('The exact source document is unavailable.');
     const revision=await publishEditorialAnnotations(db,doc,canonicalTarget(language),expectedRevision,notes);
     console.log(JSON.stringify({revision}));
+  } else if(command==='retry-annotations') {
+    if(!values.apply||!values['annotation-file'])throw new Error('retry-annotations requires --apply and --annotation-file.');
+    const {documentID,sourceHash,language}=JSON.parse(await readFile(values['annotation-file'],'utf8'));
+    if(typeof language!=='string')throw new Error('Specify language.');
+    const doc=await store.document(documentID);
+    if(!doc||doc.sourceHash!==sourceHash)throw new Error('The exact source document is unavailable.');
+    const {SELECTION_REVISION}=await import('../api/music-romanize.js');
+    console.log(JSON.stringify(await requeueAnnotation(db,doc,canonicalTarget(language),SELECTION_REVISION)));
+  } else if(command==='annotation-reports') {
+    const result=await db.query(`SELECT p.id,p.revision_id,p.note_id,p.detail,p.created_at,
+      r.document_id,r.source_hash,r.language FROM context_annotation_reports p
+      JOIN context_annotation_revisions r ON r.id=p.revision_id ORDER BY p.created_at DESC LIMIT 100`);
+    console.log(JSON.stringify(result.rows,null,2));
   } else if(command==='repair-translations') {
     console.log(JSON.stringify(await repairTranslationReuse(db,{dryRun:!values.apply})));
   } else if(command==='retry-translation') {
@@ -93,7 +106,7 @@ try {
   } else if(command==='reports') {
     const result=await db.query('SELECT id,document_id,translation_id,source_id,category,detail,status,created_at FROM correction_reports ORDER BY created_at DESC LIMIT 100');
     console.log(JSON.stringify(result.rows,null,2));
-  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports.');
+  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, publish-annotations, retry-annotations, annotation-reports.');
 } catch(error) {
   // Never print connection strings, tokens, provider bodies or driver diagnostics.
   console.error(error.code??'admin_command_failed');process.exitCode=1;

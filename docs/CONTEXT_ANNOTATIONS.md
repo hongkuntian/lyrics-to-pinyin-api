@@ -36,14 +36,16 @@ A background worker claims jobs atomically. Eligible queued work can also be
 recovered by the existing daily review route. Running attempts that outlast
 the execution window become unknown and are not resubmitted automatically.
 Provider 429 and 5xx responses can use up to two delayed retries. Each claim
-counts toward the backend's separate limits and is recorded before the call.
+counts toward the backend's separate limits and reserves against the existing
+library and emergency dollar ceilings before dispatch. Provider usage is settled
+conservatively when known. Uncertain charges retain the reservation.
 Automatic work does not consume Pro allowances or acquire a listener's Study
 generation slot. The global library generation switch also gates new attempts.
 
 LYRICA_CONTEXT_ANNOTATIONS_ENABLED=0 pauses generation. The default maximum
 is 100 attempts per UTC day, 2,000 per UTC month and four active workers across
 instances. LYRICA_CONTEXT_ANNOTATIONS_DAILY and LYRICA_CONTEXT_ANNOTATIONS_MONTHLY
-override the defaults. These are operation caps, not exact dollar budgets.
+override the defaults. These operation caps apply in addition to the library dollar budget.
 
 The annotations action takes documentID, sourceHash, language and optional
 revisionID. It returns annotationResult with identity, state and, when ready,
@@ -58,6 +60,9 @@ publish-annotations with --apply and --annotation-file. The file contains
 documentID, sourceHash, language, expectedRevision (null for first publication),
 and notes. An empty set withdraws the current notes. The compare-and-swap
 protects concurrent changes, and a late worker cannot replace an editorial head.
+Use annotation-reports to list recent reports. Retry a failed or obsolete job
+with retry-annotations, passing the exact documentID, sourceHash and language
+in --annotation-file. Unknown attempts are kept separate for operator review.
 
 Apply the checksummed migration before deploying. No catalog-wide backfill
 is needed for automatic generation on demand. Read-only prepared editions keep

@@ -26,7 +26,7 @@ export function createReviewReportsHandler({env=process.env,db,run=runReviewQueu
         result=outcomes[0].value;
         if(drainAnnotations) {
           if(outcomes[1].status==='rejected'){workerError=true;result={...result,contextAnnotations:'worker_unavailable'};}
-          else result={...result,contextAnnotations:{examined:outcomes[1].value}};
+          else result={...result,contextAnnotations:outcomes[1].value};
         }
       }
     } catch {workerError=true;result={code:'worker_unavailable'};}
