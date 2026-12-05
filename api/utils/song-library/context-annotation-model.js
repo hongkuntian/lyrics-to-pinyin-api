@@ -361,10 +361,15 @@ function recordingSpans(text,name,syntax,editions) {
     const start=opening?opening.index:firstWord;
     // The alphanumeric match cannot borrow words from an edition label.
     if(titleSyntax(text.slice(start,end).toLowerCase())!==syntax)continue;
-    // A title mentioned inside a label can disqualify the passage if its edition
-    // conflicts. It only anchors evidence when the brackets mark the title itself.
-    const embedded=brackets.some(label=>label.start<start&&end<label.end&&
-      (label.opener!=='【'||titleSyntax(label.text.toLowerCase())!==syntax));
+    const titleQuote=quotes.some(([left,right])=>left<=start&&end<=right&&
+      titleSyntax(text.slice(left,right).toLowerCase())===syntax);
+    // Check edition conflicts in every mention. A title independently quoted
+    // inside parenthetical prose can anchor evidence outside another title.
+    const embedded=brackets.some(label=>{
+      if(label.start>=start||end>=label.end)return false;
+      if(titleSyntax(label.text.toLowerCase())===syntax)return label.opener!=='【';
+      return !titleQuote||quotes.some(([left,right])=>left<=label.start&&label.end<=right);
+    });
     // Internal quoted words are part of a name. A candidate cannot use part
     // of somebody else's quote to supply one end of a title.
     if(quotes.some(quote=>!separate([start,end],quote)&&
@@ -411,9 +416,12 @@ function namesInPassage(passage,{title,performers,album},reference) {
   let previousRecording=false,confirmed=false;
   const original=chineseScript['zh-Hans'](passage.normalize('NFKC'));
   const recordings=recordingSpans(original,name,syntax,editions);
-  // Ignore abbreviations in matched edition labels and slash-delimited credits.
-  // Bracketed prose and citations keep their original sentence boundaries.
-  const sentenceText=maskMatchedEditions(original,recordings).replace(/\b(co|corp|inc|ltd)\.(?=\/\p{L})/giu,'$1 ');
+  // Preserve sentence breaks before numeric citations even when the segmenter
+  // reads the following lowercase word or year as a continuation.
+  const sentenceText=maskMatchedEditions(original,recordings)
+    .replace(/\b(co|corp|inc|ltd)\.(?=\/\p{L})/giu,'$1 ')
+    .replace(/\p{Sentence_Terminal}(?=[\s”’」』》〉»"')\]】]*\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\])/gu,
+      terminal=>'\n'.padEnd(terminal.length,' '));
   for(const {segment,index} of sentences.segment(sentenceText)) {
     const end=index+segment.length;
     const sentenceRecordings=recordings.filter(recording=>index<=recording.start&&recording.end<=end);
