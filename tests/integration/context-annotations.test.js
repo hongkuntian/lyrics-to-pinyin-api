@@ -174,22 +174,27 @@ test('direct evidence checks the exact page, recording and proposed reference be
   const found={type:'find_in_page',url};
   const searched={type:'search',sources:[{url},{url:other}]};
 
-  for(const {action=opened,passage=positive,note=direct,confirmed=false} of [
+  for(const {action=opened,passage=positive,note=direct,confirmed=false,doc=source} of [
     {confirmed:true},
     {action:found,confirmed:true},
     {passage:'歌曲Original test song由Test artist演唱并提到daylilies的象征。',confirmed:true},
     {passage:'Daylilies have a long history in botany and plant symbolism.'},
     {passage:'Original test song by a different artist refers to daylilies.'},
+    {passage:'Original test song by another artist refers to daylilies. Test artist attended the premiere.'},
+    {passage:'Original test song by FakeTest artist初音 refers to daylilies.',
+      doc:{...source,response:{...source.response,song:{...source.response.song,artist:{original:'Test artist初音'}}}}},
     {passage:'Original test song by Test artist refers to lilies.'},
+    {passage:'Original test song … Test artist … daylilies'},
     {passage:'Original test songwriter Test artist refers to daylilies.'},
     {action:{type:'open_page',url:other}},
     {action:searched},
     {note:{...direct,sources:[{...direct.sources[0],reference:'Test artist'}]},
       passage:'Original test song by Test artist is a popular release by Test artist.'},
-    {note:{...direct,sources:[{...direct.sources[0],reference:''}]}}
+    {note:{...direct,sources:[{...direct.sources[0],reference:''}]}},
+    {note:{...direct,kind:'idiom'}}
   ]) {
     let phase=0;
-    const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+    const result=await generateContextAnnotations(doc,'en',{apiKey:'test',fetchFn:async(_,request)=>{
       const model=JSON.parse(request.body).model;
       phase++;
       const data=phase===3?{connections:[{index:0,url,passage}]}:{notes:[note,background]};
@@ -197,7 +202,7 @@ test('direct evidence checks the exact page, recording and proposed reference be
     }});
     assert.deepEqual(result.notes.map(note=>note.sources[0].role),confirmed?['connection','background']:['background']);
     assert.deepEqual(result.audit.drops,confirmed?[]:['unconfirmed_song_connection']);
-    assert.equal(phase,note===direct||note.sources[0].reference?3:2);
+    assert.equal(phase,note.kind!=='idiom'&&note.sources[0].reference?3:2);
   }
 });
 
@@ -224,14 +229,17 @@ test('a known-cost direct check failure retains background notes, and unknown co
   const url='https://example.org/known';
   const direct={...wordplay,kind:'cultural_reference',
     sources:[{url,role:'connection',reference:'daylilies',claim:'A published interview names the song and its reference to daylilies.'}]};
-  const background={...wordplay,anchors:[{sourceID:'L0001',quote:'一首歌'}],kind:'idiom',
+  // The background note shares the anchor of the earlier direct proposal.
+  const background={...wordplay,kind:'idiom',
     sources:[{url,role:'background',claim:'This dictionary defines the traditional idiom.'}]};
-  for(const status of [429,503]) {
+  for(const status of [429,503,'before_dispatch']) {
     let phase=0;
     const work=generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
       const model=JSON.parse(request.body).model;
       if(++phase===3)return new Response(null,{status});
       return annotationResponse(model,{notes:[direct,background]},phase===2?[{type:'search',sources:[{url}]}]:[]);
+    },onStage:async(stage,_,{starting})=>{
+      if(status==='before_dispatch'&&stage==='connection_check'&&starting)throw new Error('database unavailable');
     }});
     if(status===429) {
       const result=await work;
@@ -239,8 +247,10 @@ test('a known-cost direct check failure retains background notes, and unknown co
       assert.equal(result.audit.connectionCheckError,'annotation_provider_busy');
       assert.deepEqual(result.audit.drops,['unconfirmed_song_connection']);
       assert.ok(result.micros>10_000);
-    } else await assert.rejects(work,{code:'annotation_provider_failed',micros:null,retryable:false});
-    assert.equal(phase,3);
+    } else if(status===503) {
+      await assert.rejects(work,{code:'annotation_provider_failed',micros:null,retryable:false});
+    } else await assert.rejects(work,{code:'annotation_stage_not_dispatched',retryable:true});
+    assert.equal(phase,status==='before_dispatch'?2:3);
   }
 });
 

@@ -20,8 +20,9 @@ A drafting pass proposes up to five notes. An independent pass checks the notes
 against the full source and can make up to three completed OpenAI search calls.
 Before a generated note can label a source as a direct connection, a separate
 check must open or find text on that exact retrieved page and return an
-excerpt that names the song, its artist and the external reference proposed
-during verification. That check can make up to three additional web-tool calls.
+continuous excerpt in which a single sentence names the song, its artist and the proposed
+external reference and supports the connection claimed in the note. Automatic
+direct connections are reserved for cultural references and allusions. That check can make up to three additional web-tool calls.
 Notes citing any unconfirmed direct source are omitted, which can yield a saved
 empty set. If this check fails with a known cost, independently supported notes
 can still publish. Background sources can support notes that stay within what
