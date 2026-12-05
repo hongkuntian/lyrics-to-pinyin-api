@@ -256,7 +256,7 @@ export function validateAnnotationLanguage(notes,language,doc) {
 
 const editionBrackets=new Map([['(',')'],['[',']'],['【','】']]);
 const quotePairs=new Map([['“','”'],['‘','’'],['「','」'],['『','』'],['《','》'],['〈','〉'],['«','»'],['"','"'],["'","'"]]);
-const labelSeparators=/^[\s,;:/|·\p{Sentence_Terminal}\p{Pd}”’」』》〉»"']*/u;
+const labelSeparators=/^[\s,;:/|·\p{Sentence_Terminal}\p{Pd}”’」』》〉»】"']*/u;
 const months='january february march april may june july august september october november december'.split(' ');
 
 const evidenceText=text=>chineseScript['zh-Hans'](text.normalize('NFKC')).toLowerCase();
@@ -360,8 +360,11 @@ function recordingSpans(text,name,syntax,editions) {
     const opening=syntax.startsWith('(')&&/(?:[([【]\s*)+$/u.exec(text.slice(0,firstWord));
     const start=opening?opening.index:firstWord;
     // The alphanumeric match cannot borrow words from an edition label.
-    if(titleSyntax(text.slice(start,end).toLowerCase())!==syntax||
-      brackets.some(label=>label.start<start&&end<label.end))continue;
+    if(titleSyntax(text.slice(start,end).toLowerCase())!==syntax)continue;
+    // A title mentioned inside a label can disqualify the passage if its edition
+    // conflicts. It only anchors evidence when the brackets mark the title itself.
+    const embedded=brackets.some(label=>label.start<start&&end<label.end&&
+      (label.opener!=='【'||titleSyntax(label.text.toLowerCase())!==syntax));
     // Internal quoted words are part of a name. A candidate cannot use part
     // of somebody else's quote to supply one end of a title.
     if(quotes.some(quote=>!separate([start,end],quote)&&
@@ -383,15 +386,15 @@ function recordingSpans(text,name,syntax,editions) {
       conflict=true;
       break;
     }
-    recordings.push({start,end,range:[start,suffix?.end??end],editionsInPassage,conflict});
+    recordings.push({start,end,range:[start,suffix?.end??end],editionsInPassage,conflict,embedded});
   }
   return recordings;
 }
 
 function maskMatchedEditions(text,recordings) {
   const characters=text.split('');
-  for(const {conflict,editionsInPassage} of recordings) {
-    if(conflict)continue;
+  for(const {conflict,embedded,editionsInPassage} of recordings) {
+    if(conflict||embedded)continue;
     for(const {start,end} of editionsInPassage)characters.fill(' ',start,end);
   }
   return characters.join('');
@@ -418,7 +421,7 @@ function namesInPassage(passage,{title,performers,album},reference) {
     const words=segment.replace(/[^\p{L}\p{N}]/gu,character=>' '.repeat(character.length));
     const absoluteSpans=identity=>spans(words,identity).map(([left,right])=>[index+left,index+right]);
     const artistSpans=artists.flatMap(absoluteSpans);
-    const currentRecording=sentenceRecordings.some(({range})=>artistSpans.some(artist=>separate(range,artist)));
+    const currentRecording=sentenceRecordings.some(({range,embedded})=>!embedded&&artistSpans.some(artist=>separate(range,artist)));
     const identitySpans=[...sentenceRecordings.map(({range})=>range),...artistSpans,...(albumName?absoluteSpans(albumName):[])];
     // Adjacent prose must repeat a trusted performer name while making the connection.
     if((currentRecording||previousRecording&&artistSpans.length)&&
