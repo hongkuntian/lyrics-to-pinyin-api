@@ -6,6 +6,8 @@ import {randomBytes} from 'node:crypto';
 import {parseArgs} from 'node:util';
 import {database} from '../api/utils/song-library/database.js';
 import {SongLibraryStore} from '../api/utils/song-library/store.js';
+import {publishEditorialAnnotations} from '../api/utils/song-library/context-annotations.js';
+import {canonicalTarget} from '../api/utils/song-library/languages.js';
 import {migrateLibrary} from './library-migrations.js';
 import {repairTranslationReuse} from './repair-translation-reuse.js';
 import {retryTranslation} from '../api/utils/song-library/translation-retry.js';
@@ -17,7 +19,7 @@ const {values,positionals}=parseArgs({allowPositionals:true,options:{
   'user-daily':{type:'string',default:'10'},'user-monthly':{type:'string',default:'50'},'max-daily':{type:'string',default:'5'},
   unlimited:{type:'boolean'},limited:{type:'boolean'},apply:{type:'boolean'},execute:{type:'boolean'},
   'expected-attempt':{type:'string'},'request-key':{type:'string'},actor:{type:'string'},reason:{type:'string'},
-  'database-config-file':{type:'string'}
+  'database-config-file':{type:'string'},'annotation-file':{type:'string'}
 }});
 const dollars=value=> {
   if(typeof value!=='string'||!/^\d+(\.\d{1,6})?$/.test(value))throw new Error('Specify an explicit nonnegative USD amount.');
@@ -37,6 +39,14 @@ try {
   if(command==='migrate') {
     await migrateLibrary(db);
     console.log('Song library schema ready. New installations default to generation and review disabled.');
+  } else if(command==='publish-annotations') {
+    if(!values.apply||!values['annotation-file'])throw new Error('publish-annotations requires --apply and --annotation-file.');
+    const {documentID,sourceHash,language,expectedRevision,notes}=JSON.parse(await readFile(values['annotation-file'],'utf8'));
+    if(typeof language!=='string'||expectedRevision===undefined)throw new Error('Specify language and expectedRevision (null for first publication).');
+    const doc=await store.document(documentID);
+    if(!doc||doc.sourceHash!==sourceHash)throw new Error('The exact source document is unavailable.');
+    const revision=await publishEditorialAnnotations(db,doc,canonicalTarget(language),expectedRevision,notes);
+    console.log(JSON.stringify({revision}));
   } else if(command==='repair-translations') {
     console.log(JSON.stringify(await repairTranslationReuse(db,{dryRun:!values.apply})));
   } else if(command==='retry-translation') {

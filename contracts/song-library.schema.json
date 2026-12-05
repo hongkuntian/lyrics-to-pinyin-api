@@ -4,6 +4,23 @@
   "anyOf": [
     {
       "type": "object",
+      "required": ["version", "annotationResult"],
+      "properties": {
+        "version": {"const": 1},
+        "annotationResult": {
+          "type": "object",
+          "required": ["documentID", "sourceHash", "language", "state"],
+          "properties": {
+            "documentID": {"type": "string"},
+            "sourceHash": {"type": "string"},
+            "language": {"type": "string"},
+            "state": {"enum": ["ready", "unchanged", "missing", "queued", "running", "failed", "unknown", "obsolete"]}
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
       "required": [
         "version",
         "state"

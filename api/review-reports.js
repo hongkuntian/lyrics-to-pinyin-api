@@ -1,10 +1,13 @@
+import {contextAnnotationService} from './utils/song-library/context-annotations.js';
+import {SongLibraryStore} from './utils/song-library/store.js';
+import {SELECTION_REVISION} from './music-romanize.js';
 import {timingSafeEqual} from 'node:crypto';
 import {database} from './utils/song-library/database.js';
 import {runReviewQueue} from './utils/song-library/review-queue.js';
 import {BatchProvider} from './utils/song-library/batch-provider.js';
 import {runOperationalAlerts} from './utils/song-library/operational-alerts.js';
 export const config={maxDuration:300};
-export function createReviewReportsHandler({env=process.env,db,run=runReviewQueue,alerts=runOperationalAlerts}={}) {
+export function createReviewReportsHandler({env=process.env,db,run=runReviewQueue,alerts=runOperationalAlerts,drainAnnotations}={}) {
   return async(req,res)=> {
     res.setHeader('Cache-Control','private, no-store');
     if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({code:'method_not_allowed'});}
@@ -16,7 +19,16 @@ export function createReviewReportsHandler({env=process.env,db,run=runReviewQueu
     try {
       store=db??database(env);
       if(!env.OPENAI_API_KEY){workerError=true;result={code:'review_not_configured'};}
-      else result=await run({db:store,provider:new BatchProvider({apiKey:env.OPENAI_API_KEY})});
+      else {
+        const work=run({db:store,provider:new BatchProvider({apiKey:env.OPENAI_API_KEY})});
+        const outcomes=await Promise.allSettled([work,drainAnnotations?.(store,env)]);
+        if(outcomes[0].status==='rejected')throw outcomes[0].reason;
+        result=outcomes[0].value;
+        if(drainAnnotations) {
+          if(outcomes[1].status==='rejected'){workerError=true;result={...result,contextAnnotations:'worker_unavailable'};}
+          else result={...result,contextAnnotations:{examined:outcomes[1].value}};
+        }
+      }
     } catch {workerError=true;result={code:'worker_unavailable'};}
     // Alerts are deterministic, work even without an OpenAI key, and never change
     // provider admission, review decisions, budgets or held reservations.
@@ -25,4 +37,5 @@ export function createReviewReportsHandler({env=process.env,db,run=runReviewQueu
     return res.status(workerError?503:200).json(result);
   };
 }
-export default createReviewReportsHandler();
+export default createReviewReportsHandler({drainAnnotations:(db,env)=>
+  contextAnnotationService(new SongLibraryStore(db),{apiKey:env.OPENAI_API_KEY,selectionRevision:SELECTION_REVISION}).drain()});

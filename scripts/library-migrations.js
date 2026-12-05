@@ -28,6 +28,7 @@ migrationNames.push('041-prepared-editions.sql');
 migrationNames.push('042-testflight-access.sql');
 // Pro's shared monthly allowance: units per usage row and Prepare nearby lines batches.
 migrationNames.push('043-shared-allowance.sql');
+migrationNames.push('044-context-annotations.sql');
 export async function migrateLibrary(database,{expectedPending}={}) {
   return database.transaction(async db=> {
     await db.query("SET LOCAL lock_timeout='5s'");
