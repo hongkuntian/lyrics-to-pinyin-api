@@ -55,12 +55,12 @@ export function reservationMicros(body,{batch=false}={}) {
   if(!policy)throw new LibraryError('generation_configuration_unavailable');
   const inputTokenUpperBound=Buffer.byteLength(JSON.stringify(body),'utf8')+4096;
   if(inputTokenUpperBound>100_000) throw new LibraryError('source_too_large',422);
-  return Math.ceil((inputTokenUpperBound*policy.input+body.max_output_tokens*policy.output)*(batch?0.5:1));
+  return Math.ceil((inputTokenUpperBound*policy.input+body.max_output_tokens*policy.output)*(batch?0.5:body.service_tier==='fast'?2:1));
 }
-export function usageMicros(usage,model=MODEL,{batch=false}={}) {
+export function usageMicros(usage,model=MODEL,{batch=false,fast=false}={}) {
   const policy=modelPolicy(model);if(!policy)return null;
   if(!usage||!['input_tokens','output_tokens'].every(k=>Number.isSafeInteger(usage[k])&&usage[k]>=0&&usage[k]<=10_000_000)) return null;
-  return Math.ceil((usage.input_tokens*policy.input+usage.output_tokens*policy.output)*(batch?0.5:1));
+  return Math.ceil((usage.input_tokens*policy.input+usage.output_tokens*policy.output)*(batch?0.5:fast?2:1));
 }
 export function strictJSON(text) {
   if(typeof text!=='string'||Buffer.byteLength(text)>500_000) throw new LibraryError('invalid_json',502);
@@ -107,9 +107,12 @@ export function parseTranslation(text,doc) {
 export async function generate(doc,{apiKey,fetchFn=fetch,target='en',generationRequest=null,onLine=null}={}) {
   if(!apiKey) throw new LibraryError('generation_not_configured',503);
   const body=generationRequest??requestBody(doc,target);let response=null,actualMicros=null;
+  const fast=body.service_tier==='fast'&&body.model===MODEL;
+  const compatible=r=>r?.model===body.model&&(r.service_tier===body.service_tier||fast&&r.service_tier==='default');
+  const actualUsage=r=>compatible(r)?usageMicros(r.usage,body.model,{fast:r.service_tier==='fast'}):null;
   if(hasIndependentContext(doc)){
     const options={model:body.model,legacy:body.max_output_tokens===16384};
-    const actual=canonicalJSON(body);
+    const actual=canonicalJSON(fast?{...body,service_tier:'default'}:body);
     // Requests admitted before the repair recipe still carry the exact previous prompt.
     const matchesCurrent=actual===canonicalJSON(requestBody(doc,target,options));
     if(!matchesCurrent&&(!generationRequest||actual!==canonicalJSON(requestBody(doc,target,{...options,directRepair:false}))))
@@ -126,14 +129,14 @@ export async function generate(doc,{apiKey,fetchFn=fetch,target='en',generationR
   try {
     const result=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',
       headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify(onLine?{...body,stream:true}:body),signal:AbortSignal.timeout(270_000)});
-    if(onLine){response=await responseStream(result,{onText:delta=>leaves.feed(delta),onResponse:r=>{response=r;actualMicros=r?.model===body.model&&r?.service_tier===body.service_tier?usageMicros(r?.usage,body.model):null;}});}
+    if(onLine){response=await responseStream(result,{onText:delta=>leaves.feed(delta),onResponse:r=>{response=r;actualMicros=actualUsage(r);}});}
     else {
       const text=await result.text();if(Buffer.byteLength(text)>2_000_000) throw new LibraryError('provider_response_too_large',502);
       try {response=JSON.parse(text);}catch{throw new LibraryError('invalid_provider_response',502);}
     }
     if(!result.ok) throw new LibraryError('provider_rejected',502);
-    if(response.model!==body.model||response.service_tier!==body.service_tier) throw new LibraryError('provider_configuration_changed',502);
-    actualMicros=usageMicros(response.usage,body.model);
+    if(!compatible(response)) throw new LibraryError('provider_configuration_changed',502);
+    actualMicros=actualUsage(response);
     if(response.status!=='completed') throw new LibraryError('provider_incomplete',502);
     const parts=(response.output??[]).filter(o=>o.type==='message').flatMap(o=>o.content??[]);
     if(parts.some(p=>p.type==='refusal')) throw new LibraryError('provider_refused',422);

@@ -50,7 +50,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
   selectionRevision=SELECTION_REVISION,waitUntilFn=waitUntil,logger=console,languagePolicy=null,pronunciationFn=annotationFor,pronunciationProfiles=enabledProfiles,
   lyricSourceNeedsRefreshFn=lyricSourceNeedsRefresh,loadSelectedSource=createLyricSourceLoader(),selectedSourceTimeoutMs=6000,
   preparedStore,annotationFactory=contextAnnotationService,verifiedTerritory=async()=>null,preparedReader,
-  translationAccess=(store,userID,documentID,options)=>admitLibraryTranslation(store.db,userID,documentID,options),randomIndex}={}) {
+  translationAccess=(store,userID,documentID,options)=>admitLibraryTranslation(store.db,userID,documentID,options),randomIndex,explicitProFast=false}={}) {
   const getStore=()=>store??new SongLibraryStore(database());
   const execute=(db,id,doc,observer=null)=>executeTranslationJob(db,id,{apiKey,generateFn,doc,observer});
   return withLyricsDelivery(async(req,res)=> {
@@ -236,7 +236,8 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         if(!apiKey)throw new LibraryError('generation_not_configured',503);
         requireDirection(policy,'translation',doc.response.song.language,target);
         const body=requestBody(doc,target);
-        const result=await db.reserve({userID:user.id,documentID:doc.id,target,recipe:translationRecipe(target),reservedMicros:reservationMicros(body),generationRequest:body,allowGeneration:!!input.allowGeneration});
+        const result=await db.reserve({userID:user.id,documentID:doc.id,target,recipe:translationRecipe(target),reservedMicros:reservationMicros(body),generationRequest:body,allowGeneration:!!input.allowGeneration,
+          interactive:explicitProFast&&req.headers?.['x-lyrica-translation-intent']==='explicit'});
         if(result.kind==='ready')return await readable()?send(200,{state:'ready',translation:publicTranslation(result.translation,doc)}):locked();
         if(result.job.state==='queued'&&await launch(result.job,doc,target))return;
         if(result.kind==='unknown'||result.kind==='failed')return send(409,{state:result.kind,job:result.job,code:result.job.errorCode??'review_required'});

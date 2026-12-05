@@ -4,10 +4,15 @@ import {currentTranslationSQL} from './revisions.js';
 import {digest} from './store.js';
 import {independentModelContext,hasIndependentContext} from './model-context.js';
 import {sourceCapsule,canonicalJSON,independentProvider} from './spotify-recording.js';
-import {requestBody,translationRecipe,strictJSON} from './translation.js';
+import {MODEL,requestBody,translationRecipe,strictJSON} from './translation.js';
 
 const first=async(db,sql,args=[])=> (await db.query(sql,args)).rows[0]??null;
-const modelRequestIdentity=body=>canonicalJSON({...body,input:body.input.map(message=>({...message,content:strictJSON(message.content)}))});
+const modelRequestIdentity=body=>canonicalJSON({
+  ...body,
+  // Luna's service tier changes scheduling and cost, while the model input is identical.
+  service_tier:body.model===MODEL&&body.service_tier==='fast'?'default':body.service_tier,
+  input:body.input.map(message=>({...message,content:strictJSON(message.content)}))
+});
 export function contentFitsSource(content,doc) {
   if(!Array.isArray(content.lines)||content.lines.length!==doc.structure.occurrences.length) return false;
   const rows=new Map(content.lines.map(l=>[l.sourceID,l]));

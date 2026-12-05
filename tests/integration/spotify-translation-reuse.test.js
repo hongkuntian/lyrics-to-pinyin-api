@@ -31,7 +31,10 @@ for(const direction of ['apple-to-spotify','spotify-to-apple'])test(`independent
   const {db,store}=await libraryDB();t.after(()=>db.close());const docs=documents();
   const [from,to]=direction==='apple-to-spotify'?docs:[...docs].reverse();
   await save(store,from);await save(store,to);assert.deepEqual(requestBody(from),requestBody(to));
-  const id=await ready(store,from);await store.configure({enabled:false,dailyMicros:0,monthlyMicros:0});
+  const generationRequest=requestBody(from);
+  if(direction==='spotify-to-apple')generationRequest.service_tier='fast';
+  const id=await ready(store,from,{generationRequest});
+  await store.configure({enabled:false,dailyMicros:0,monthlyMicros:0});
   const result=await store.translation(to.id,'en');assert.equal(result?.id,id);
   assert.equal(result.documentID,to.id);assert.equal(result.sourceHash,to.sourceHash);
   assert.equal((await store.reserve({userID:'reader-b',documentID:to.id,target:'en',recipe:translationRecipe('en'),reservedMicros:10000})).kind,'ready');

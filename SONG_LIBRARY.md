@@ -153,7 +153,20 @@ job returns NDJSON frames: `start`, zero or more `line`, then `complete` or
 `failed`. Each frame binds `version:1`, stream/job UUIDs, document/hash, target
 and an increasing sequence beginning at 1. A line carries
 `{sourceID,lyricText}`; complete carries the ordinary committed public translation.
-The provider prompt, model, schema, recipe and accounting stay unchanged.
+Progressive delivery uses the same provider prompt, model, schema and recipe.
+
+An explicit generation request may carry `X-Lyrica-Translation-Intent: explicit`.
+When Fast admission is enabled, the server checks for active Pro at new-job admission and freezes Luna Fast
+with xhigh reasoning for that request. The allowance charge is the ordinary
+song translation charge. The provider reservation covers Fast pricing, and
+settlement uses the returned tier. A provider downshift to Standard completes
+the same job. Requests without the header and existing jobs follow their
+previous path. The header has no effect on access, resuming, or cached reads.
+
+Deploy the tier-aware workers with Fast admission disabled before enabling
+the production handler. To roll back, disable admission in the handler or
+restore the tier-aware deployment that had it disabled. Keep tier handling
+and reuse normalization in production for stored Fast jobs and translations.
 
 Lines are provisional display data: they have no accepted translation revision,
 are never saved separately, and cannot be used as Study context. A completed

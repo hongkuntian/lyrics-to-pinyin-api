@@ -5,7 +5,8 @@ import {currentTranslationSQL,publishRevision,revisions} from './revisions.js';
 import {budget,checkBudget,checkEmergencyBudget,configureReviews,reserveReview,claimReviewOperation,finishReviewOperation,releaseReviewOperation} from './spending.js';
 import {translationIdentity} from './translation-identity.js';
 import {reusableTranslation,jobForDocument} from './translation-reuse.js';
-import {reserveMemberUsage,settleMemberUsage} from '../membership/store.js';
+import {hasActivePro,reserveMemberUsage,settleMemberUsage} from '../membership/store.js';
+import {reservationMicros,MODEL} from './translation.js';
 import {hasVocalTiming,bindAppleTimingRequest} from './apple-vocal-timing.js';
 import {selectedDocumentFromRow,validateSelectedDocument,SELECTED_SOURCE_REVISION} from './selected-source.js';
 
@@ -281,7 +282,7 @@ export class SongLibraryStore {
   claimReviewOperation(id) { return claimReviewOperation(this.db,id); }
   finishReviewOperation(id,args) { return finishReviewOperation(this.db,id,args); }
   releaseReviewOperation(id) { return releaseReviewOperation(this.db,id); }
-  async reserve({userID,documentID,target,recipe,reservedMicros,generationRequest=null,allowGeneration=false}) {
+  async reserve({userID,documentID,target,recipe,reservedMicros,generationRequest=null,allowGeneration=false,interactive=false}) {
     if(canonicalTarget(target)!==target||typeof recipe!=='string'||!recipe||!Number.isSafeInteger(reservedMicros)||reservedMicros<=0) throw new LibraryError('invalid_generation',400);
     return this.db.transaction(async db=> {
       // All admission decisions use the same locked row: cached, coalesced, quota and spend checks
@@ -313,17 +314,20 @@ export class SongLibraryStore {
       // never redispatch, but must not block unrelated learning forever.
       const active=await first(db,"SELECT id FROM translation_jobs WHERE user_id=$1 AND state IN ('queued','running') UNION ALL SELECT id FROM study_explanations WHERE user_id=$1 AND state IN ('queued','running') LIMIT 1",[userID]);
       if(active) throw new LibraryError('user_busy',429);
-      checkEmergencyBudget(settings,await budget(db),reservedMicros);
+      const fast=interactive&&allowGeneration&&generationRequest?.model===MODEL&&await hasActivePro(db,userID);
+      const admittedRequest=fast?{...generationRequest,service_tier:'fast'}:generationRequest;
+      const admittedMicros=fast?reservationMicros(admittedRequest):reservedMicros;
+      checkEmergencyBudget(settings,await budget(db),admittedMicros);
       if(!user.unlimited_generation) {
         const counts=await first(db,`SELECT count(*) FILTER(WHERE created_at>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS daily,
           count(*) AS monthly FROM (SELECT user_id,created_at FROM translation_jobs UNION ALL SELECT user_id,created_at FROM study_explanations UNION ALL SELECT j.user_id,r.created_at FROM translation_retry_requests r JOIN translation_jobs j ON j.id=r.job_id) attempts WHERE user_id=$1 AND created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,[userID]);
         if(user.access_kind==='beta'&&(Number(counts.daily)>=settings.user_daily || Number(counts.monthly)>=settings.user_monthly)) throw new LibraryError('generation_allowance_exhausted',429);
-        checkBudget(settings,await budget(db),reservedMicros);
+        checkBudget(settings,await budget(db),admittedMicros);
       }
       const id=randomUUID();
       await reserveMemberUsage(db,userID,id,'translation');
       const row=await first(db,`INSERT INTO translation_jobs(id,document_id,target,recipe,user_id,state,reserved_micros,accounted_micros,generation_request)
-        VALUES($1,$2,$3,$4,$5,'queued',$6,$6,$7) RETURNING *`,[id,documentID,target,recipe,userID,reservedMicros,generationRequest?JSON.stringify(generationRequest):null]);
+        VALUES($1,$2,$3,$4,$5,'queued',$6,$6,$7) RETURNING *`,[id,documentID,target,recipe,userID,admittedMicros,admittedRequest?JSON.stringify(admittedRequest):null]);
       if(identity)await db.query('INSERT INTO translation_generation_keys(identity,target,job_id) VALUES($1,$2,$3) ON CONFLICT(identity,target) DO NOTHING',[identity,target,row.id]);
       return {kind:'created',job:publicJob(row)};
     });

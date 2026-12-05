@@ -20,6 +20,10 @@ async function entitlement(db,userID,now) {
   // Keyed by the Apple app transaction, so the allowance follows it across accounts like a purchase.
   return beta&&{tier:'pro',original_transaction_id:`testflight:${beta.app_transaction_id}`,period_start:beta.anchor_at,expires_at:beta.expires_at,testflight:true};
 }
+export async function hasActivePro(db,userID) {
+  const {now}=await first(db,'SELECT now() AS now');
+  return Boolean(await entitlement(db,userID,now));
+}
 // One shared pool per paid monthly period. Translation and Study rows keep
 // their own grant kinds but share the period key, so the pool sums both.
 function poolTerms(sub,now) {

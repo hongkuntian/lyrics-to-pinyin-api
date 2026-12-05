@@ -74,3 +74,18 @@ test('provider timeout is one attempt and retains unknown cost',async()=> {
 });
 
 test('legacy queued configuration retains its original output budget',()=>{assert.equal(requestBody(doc,'en',{legacy:true}).max_output_tokens,16384);});
+
+test('Luna Fast reserves its premium and settles the tier OpenAI actually used',async()=>{
+  const standard=requestBody(doc);
+  const fast={...standard,service_tier:'fast'};
+  assert.ok(Math.abs(reservationMicros(fast)-2*reservationMicros(standard))<=1);
+  const usage={input_tokens:1000,output_tokens:1000};
+  for(const served of ['fast','default']){
+    const result=await generate(doc,{apiKey:'test',generationRequest:fast,fetchFn:async(_url,request)=>{
+      assert.deepEqual(JSON.parse(request.body),fast);
+      return Response.json({model:fast.model,service_tier:served,status:'completed',usage,
+        output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(translated)}]}]});
+    }});
+    assert.equal(result.actualMicros,usageMicros(usage,fast.model)*(served==='fast'?2:1));
+  }
+});
