@@ -257,14 +257,21 @@ export function validateAnnotationLanguage(notes,language,doc) {
 // Compare full word boundaries in Latin-script names while allowing the
 // normalized form of Han titles to match within a running sentence.
 function editionDelimiters(text) {
-  return text.normalize('NFKC').replace(/\[|【/gu,'(').replace(/\]|】/gu,')');
+  return text.replace(/\[|【/gu,'(').replace(/\]|】/gu,')');
 }
 
-function evidenceIdentity(text,{preserveDelimiters=false}={}) {
-  const punctuation=preserveDelimiters?/[^\p{L}\p{N}()"”」』》〉»]+/gu:/[^\p{L}\p{N}]+/gu;
-  const normalized=preserveDelimiters?editionDelimiters(text):text.normalize('NFKC');
-  return chineseScript['zh-Hans'](normalized).toLowerCase().replace(punctuation,' ').trim();
+function evidenceIdentity(text) {
+  return chineseScript['zh-Hans'](text.normalize('NFKC')).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
+
+function passageIdentity(text) {
+  const withoutFootnotes=text.normalize('NFKC').replace(/\[\s*\d{1,3}\s*\]/gu,' ');
+  const delimited=editionDelimiters(withoutFootnotes).replace(/["'”’」』》〉»]/gu,
+    (mark,index,value)=>/^\s*\(/u.test(value.slice(index+mark.length))?'"':' ');
+  return chineseScript['zh-Hans'](delimited).toLowerCase().replace(/[^\p{L}\p{N}()"]+/gu,' ').trim();
+}
+
+const releaseDateAside=/^released (?:in|on) (?:(?:january|february|march|april|may|june|july|august|september|october|november|december)(?: \d{1,2})?(?: \d{4})?|(?:19|20)\d{2})$/u;
 
 function performerNames(artist) {
   const name=evidenceIdentity(artist);
@@ -288,7 +295,7 @@ const separate=([start,end],[otherStart,otherEnd])=>end<=otherStart||otherEnd<=s
 
 function namesInPassage(passage,{title,performers,album},reference) {
   if(!nonblank(passage,600)||/\.{3}|[…⋯]/u.test(passage)||!nonblank(title,300))return false;
-  const [,base,edition]=/^(.*?)\s*\(([^()]+)\)$/su.exec(editionDelimiters(title))??[];
+  const [,base,edition]=/^(.*?)\s*\(([^()]+)\)$/su.exec(editionDelimiters(title.normalize('NFKC')))??[];
   const name=evidenceIdentity(base??title),qualifier=edition&&evidenceIdentity(edition);
   const artists=performers.map(value=>evidenceIdentity(value)).filter(Boolean);
   const entity=evidenceIdentity(reference),albumName=album&&evidenceIdentity(album);
@@ -298,11 +305,13 @@ function namesInPassage(passage,{title,performers,album},reference) {
   // A period inside a slash-delimited credit (Co./Label) is not a sentence break.
   const sentenceText=passage.replace(/\.(?=\/\p{L})/gu,' ');
   for(const {segment} of sentences.segment(sentenceText)) {
-    const words=evidenceIdentity(segment,{preserveDelimiters:true});
+    const words=passageIdentity(segment);
     const recordings=spans(words,name).map(([start,end])=>{
-      // A closing quote ends the title before any parenthesized prose that follows.
-      const suffix=/^\s*\(([^()]+)\)/u.exec(words.slice(end));
-      return {range:[start,end+(suffix?.[0].length??0)],suffix:suffix?.[1].trim()};
+      const suffix=/^\s*("?)\s*\(([^()]+)\)/u.exec(words.slice(end));
+      const label=suffix?.[2].trim();
+      // A release date following a quoted title can describe the song in prose.
+      if(suffix?.[1]&&releaseDateAside.test(label))return {range:[start,end]};
+      return {range:[start,end+(suffix?.[0].length??0)],suffix:label};
     });
     if(recordings.some(recording=>recording.suffix&&recording.suffix!==qualifier))return false;
     const artistSpans=artists.flatMap(artist=>spans(words,artist));

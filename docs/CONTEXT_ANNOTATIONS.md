@@ -24,7 +24,7 @@ continuous excerpt that names the song and performer. The relationship can
 appear in the same sentence or the next when that sentence also names the
 performer. The verifier checks that the statement refers to the same recording.
 Reviewed artist names can match across scripts. Conflicting edition labels
-inside the title's brackets or parentheses are rejected. Automatic
+in brackets or parentheses are rejected, including after a quoted title. Automatic
 direct connections are reserved for cultural references and allusions.
 That check can make up to three additional web-tool calls.
 Notes citing any unconfirmed direct source are omitted, which can yield a saved
