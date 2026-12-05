@@ -255,6 +255,8 @@ test('unknown provider outcome is charged and fenced until the operator reconcil
   const {id}=(await db.query("SELECT id FROM library_spend_operations WHERE kind='context_annotation'")).rows[0];
   await settleUnknownAnnotationSpend(db,id,1000);
   assert.equal((await db.query('SELECT held FROM library_spend_totals')).rows[0].held,'0');
+  await assert.rejects(requeueAnnotation(db,doc,'en',source.selectionRevision,'00000000-0000-4000-8000-000000000000'),
+    {code:'annotation_not_retryable'});
   await requeueAnnotation(db,doc,'en',source.selectionRevision);
   assert.equal((await request(service,doc,'en')).state,'queued');
 });
@@ -265,23 +267,41 @@ test('disabled configuration and imported sources do not enqueue paid work',asyn
   assert.equal((await request(disabled,doc,'en')).state,'unavailable');
   const enabled=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision});
   assert.equal((await request(enabled,{...doc,selectedSource:true},'en')).state,'unavailable');
+  assert.equal((await request(enabled,{...doc,modelContext:{}},'en')).state,'unavailable');
   assert.equal((await db.query('SELECT count(*)::int AS n FROM context_annotation_sets')).rows[0].n,0);
 });
 
-test('late role provision grants only annotation deletion predicates and attribution cleanup to the account role',async t=>{
+test('late role provision supports annotation runtime work and narrow account cleanup',async t=>{
   const db=new PGlite();
   t.after(()=>db.close());
   await migrateLibrary({transaction:fn=>db.transaction(tx=>fn({query:async(text,args)=>args?.length?tx.query(text,args):(await tx.exec(text)).at(-1)}))});
   await db.exec('CREATE ROLE lyrica_runtime_v1 NOLOGIN; CREATE ROLE lyrica_account_v1 NOLOGIN;');
   await replayMembershipRoleGrants(db);
-  const adapter={query:(...args)=>db.query(...args),transaction:fn=>db.transaction(fn)};
-  const store=new SongLibraryStore(adapter);
+  // Existing Song Library grants predate these new objects. Match their
+  // permissions before exercising the annotation-only migration grants.
+  await db.exec(`GRANT SELECT ON library_settings,library_users,lyric_documents,lyric_requests,library_spend_totals TO lyrica_runtime_v1;
+    GRANT UPDATE(enabled,review_enabled) ON library_settings TO lyrica_runtime_v1;
+    GRANT UPDATE(auth_window) ON library_users TO lyrica_runtime_v1;
+    GRANT UPDATE(superseded_by) ON lyric_documents TO lyrica_runtime_v1;
+    GRANT SELECT,INSERT,UPDATE ON library_spend_operations TO lyrica_runtime_v1;
+    GRANT INSERT ON library_spend_events TO lyrica_runtime_v1;`);
+  const owner={query:(...args)=>db.query(...args),transaction:fn=>db.transaction(fn)};
+  const store=new SongLibraryStore(owner);
+  await store.configure({enabled:true,dailyMicros:1_000_000,monthlyMicros:5_000_000});
   await store.createUser('reader-a','token-a');
   const doc=await store.saveDocument(source);
-  const rev=await publishEditorialAnnotations(adapter,doc,'en',null,[wordplay]);
-  const {id:note}=(await db.query('SELECT content FROM context_annotation_revisions WHERE id=$1',[rev])).rows[0].content[0];
-  await reportAnnotation(adapter,'reader-a',doc,'en',rev,note,'report');
-  await db.query("UPDATE context_annotation_sets SET queued_by='reader-a' WHERE document_id=$1",[doc.id]);
+  const restricted=fn=>db.transaction(async tx=>{await tx.exec('SET LOCAL ROLE lyrica_runtime_v1');return fn(tx);});
+  const runtimeDB={query:(...args)=>restricted(tx=>tx.query(...args)),transaction:restricted};
+  const service=contextAnnotationService(new SongLibraryStore(runtimeDB),{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async(_,language,{onStage})=>{
+      await onStage('draft',{clientRequestID:'test-draft'},{starting:true});
+      await onStage('draft',{clientRequestID:'test-draft',responseID:'test-response',estimatedMicros:500},{starting:false});
+      return {notes:[wordplay],micros:500};
+    }});
+  await prepare(service,doc,'en');
+  assert.equal((await service.drain()).expired,0);
+  const ready=await request(service,doc,'en');
+  await reportAnnotation(runtimeDB,'reader-a',doc,'en',ready.revisionID,ready.notes[0].id,'report');
   await db.transaction(async tx=>{
     await tx.exec('SET LOCAL ROLE lyrica_account_v1');
     await tx.query('DELETE FROM public.context_annotation_reports WHERE user_id=$1',['reader-a']);
@@ -316,9 +336,10 @@ test('successful draft and ambiguous verification retain distinct correlations a
           {type:'output_text',text:JSON.stringify({notes:[wordplay]})}]}]}),{headers:{'x-request-id':'req_test_draft'}});
     }})});
   await prepare(service,doc,'en');
-  const row=(await db.query('SELECT state,accounted_micros,context_annotation_stages FROM library_spend_operations')).rows[0];
+  const row=(await db.query('SELECT state,accounted_micros,provider_id,context_annotation_stages FROM library_spend_operations')).rows[0];
   assert.equal(row.state,'unknown');
   assert.equal(row.accounted_micros,150000);
+  assert.equal(row.provider_id,'resp_test_draft');
   assert.equal(row.context_annotation_stages.draft.requestID,'req_test_draft');
   assert.equal(row.context_annotation_stages.draft.estimatedMicros,15);
   assert.equal(row.context_annotation_stages.verification.estimatedMicros,null);
@@ -341,10 +362,14 @@ test('an expired worker can settle billing before the sweeper without publishing
 
 test('annotation drain failures are visible to the scheduled alert monitor',async()=>{
   const environment={VERCEL_ENV:'production',OPENAI_API_KEY:'fixture',CRON_SECRET:'q'.repeat(32)};
-  let workerError;
+  let workerError,drainFinished=false;
   const route=createReviewReportsHandler({env:environment,db:{},run:async()=>({state:'empty'}),
-    drainAnnotations:async()=>{throw new Error('annotation storage down');},
-    alerts:async result=>{workerError=result.workerError;}});
+    drainAnnotations:async()=>{
+      await new Promise(resolve=>setImmediate(resolve));
+      drainFinished=true;
+      throw new Error('annotation storage down');
+    },
+    alerts:async result=>{assert.equal(drainFinished,true);workerError=result.workerError;}});
   const req={method:'GET',headers:{authorization:`Bearer ${environment.CRON_SECRET}`}};
   const res={setHeader(){},status(code){this.code=code;return this;},json(body){return {code:this.code,body};}};
   assert.deepEqual(await route(req,res),{code:200,body:{state:'empty',contextAnnotations:{code:'worker_unavailable'}}});
@@ -369,4 +394,18 @@ test('automatic context generation admits non-Mandarin catalog sources through t
     assert.equal((await request(service,doc,'en')).notes[0].anchors[0].quote,text);
   }
   assert.deepEqual(generated,[['ja','en'],['ko','en'],['es','en']]);
+});
+
+
+test('editorial publication cancels a queued automatic job without a provider call',async t=>{
+  const {store,db,doc}=await fixture(t);
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async()=>assert.fail('editorial head already exists')});
+  const {dispatch}=await service.request(doc,'en','reader-a');
+  assert(dispatch);
+  const revision=await publishEditorialAnnotations(db,doc,'en',null,[wordplay]);
+  assert.equal(await service.run(dispatch,doc),'deferred');
+  assert.deepEqual(await service.request(doc,'en','reader-a',revision),{
+    result:{state:'unchanged',revisionID:revision},dispatch:null});
+  assert.equal((await db.query('SELECT state FROM context_annotation_sets')).rows[0].state,'idle');
 });

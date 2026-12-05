@@ -80,7 +80,7 @@ link to admitted sets. Shared published content stays available.
 Use these commands in `scripts/song-library-admin.js`:
 
 - `annotation-reports` lists recent reports with exact document and note identity.
-- `annotation-jobs` shows outstanding jobs, their last operation and billing state.
+- `annotation-jobs` shows outstanding jobs and unresolved spend, including held operations for published sets.
 - `publish-annotations --apply --annotation-file <path>` compares the exact
   `documentID`, `sourceHash`, `language`, and `expectedRevision` and publishes
   `notes`. Use a null revision for initial publication and an empty array to

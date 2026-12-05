@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {modelNames} from './model-context.js';
 import {hasEmbeddedLyricCredits} from '../lyric-annotations.js';
 import {budget,checkBudget,settleSubmittedOperation} from './spending.js';
 import {LibraryError,SongLibraryStore} from './store.js';
@@ -24,9 +25,11 @@ export function annotationLimits(env=process.env) {
 function eligible(doc) {
   const {quality,song}=doc.response;
   const occurrences=doc.structure.occurrences;
-  return !doc.selectedSource&&!doc.selectedSourceCapsule&&!quality.partial&&!quality.instrumental&&Boolean(song.language)&&
-    occurrences.length>0&&occurrences.length<=350&&
-    occurrences.reduce((size,row)=>size+Buffer.byteLength(row.lyricText),0)<=32_000&&!hasEmbeddedLyricCredits(doc.response);
+  if(doc.selectedSource||doc.selectedSourceCapsule||quality.partial||quality.instrumental||!song.language||
+    !occurrences.length||occurrences.length>350||
+    occurrences.reduce((size,row)=>size+Buffer.byteLength(row.lyricText),0)>32_000||hasEmbeddedLyricCredits(doc.response))return false;
+  try {modelNames(doc);}catch {return false;}
+  return true;
 }
 
 async function lockDocument(db,doc,{archived=false}={}) {
@@ -57,7 +60,9 @@ export async function publishEditorialAnnotations(database,doc,language,expected
     if(head.current_revision!==expectedRevision)throw new LibraryError('annotation_revision_changed',409);
     const archived=Array.isArray(notes)&&notes.length===0&&head.current_revision!==null;
     if(!await lockDocument(db,doc,{archived}))throw new LibraryError('source_changed',409);
-    return putRevision(db,head.id,doc,language,'editorial',notes);
+    const revision=await putRevision(db,head.id,doc,language,'editorial',notes);
+    await db.query("UPDATE context_annotation_sets SET state='idle',generation_base=NULL WHERE id=$1 AND state<>'running'",[head.id]);
+    return revision;
   });
 }
 
@@ -197,12 +202,11 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
       await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
       const set=await lockSet(tx,id);
       const matches=set.operation_id===job.operation;
-      if(!matches) {
-        const operation=await first(tx,'SELECT state FROM library_spend_operations WHERE id=$1',[job.operation]);
-        if(operation?.state!=='unknown'||charged===null)return 'unknown';
-      }
+      const operation=await first(tx,'SELECT state,context_annotation_stages FROM library_spend_operations WHERE id=$1 FOR UPDATE',[job.operation]);
+      if(!matches&&(operation?.state!=='unknown'||charged===null))return 'unknown';
+      const stages=operation.context_annotation_stages;
       const code=await settleSubmittedOperation(tx,job.operation,{actualMicros:charged,
-        providerID:candidate?.audit?.verificationID??candidate?.audit?.draftID??null,errorCode:reason});
+        providerID:stages.verification?.responseID??stages.draft?.responseID??null,errorCode:reason});
       // A late response can settle billing, including before the sweeper runs.
       if(!matches)return 'unknown';
       let state='idle',outcome='ready';
@@ -218,6 +222,7 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
       } else if(await lockDocument(tx,doc)&&await current(tx,doc)) {
         await putRevision(tx,id,doc,job.language,'automatic',candidate.notes,candidate.audit);
       } else {state='obsolete';outcome=state;}
+      if(set.current_revision!==set.generation_base)state='idle';
       await tx.query(`UPDATE context_annotation_sets SET state=$2,operation_id=NULL,
         eligible_at=now()+($3*interval '1 minute') WHERE id=$1`,[id,state,job.attempts*5]);
       return outcome;
@@ -259,7 +264,7 @@ export async function requeueAnnotation(database,doc,language,selectionRevision,
   const row=await first(database,`UPDATE context_annotation_sets s
     SET state='queued',generation_base=s.current_revision,eligible_at=now(),attempts=0
     WHERE s.document_id=$1 AND s.language=$2 AND
-      ((s.current_revision IS NULL AND s.state IN ('failed','unknown','obsolete')) OR
+      ((s.current_revision IS NULL AND $3::uuid IS NULL AND s.state IN ('failed','unknown','obsolete')) OR
       (s.state IN ('idle','failed','unknown','obsolete') AND s.current_revision=$3 AND EXISTS
       (SELECT 1 FROM context_annotation_revisions r WHERE r.id=s.current_revision AND r.origin='automatic')))
       AND NOT EXISTS (SELECT 1 FROM library_spend_operations o WHERE o.context_annotation_id=s.id AND o.state='unknown')

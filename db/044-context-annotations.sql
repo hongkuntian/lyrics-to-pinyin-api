@@ -47,17 +47,17 @@ CREATE INDEX context_annotation_reports_user ON context_annotation_reports(user_
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='lyrica_runtime_v1')
   AND to_regclass('public.context_annotation_sets') IS NOT NULL THEN
-  GRANT SELECT,INSERT ON context_annotation_sets,context_annotation_revisions,context_annotation_reports TO lyrica_runtime_v1;
+  GRANT SELECT,INSERT ON public.context_annotation_sets,public.context_annotation_revisions,public.context_annotation_reports TO lyrica_runtime_v1;
   GRANT UPDATE(current_revision,generation_base,operation_id,state,started_at,eligible_at,attempts)
-    ON context_annotation_sets TO lyrica_runtime_v1;
+    ON public.context_annotation_sets TO lyrica_runtime_v1;
   GRANT SELECT(context_annotation_id,context_annotation_stages),INSERT(context_annotation_id),
-    UPDATE(context_annotation_stages) ON library_spend_operations TO lyrica_runtime_v1;
+    UPDATE(context_annotation_stages) ON public.library_spend_operations TO lyrica_runtime_v1;
  END IF;
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='lyrica_account_v1')
   AND to_regclass('public.context_annotation_reports') IS NOT NULL THEN
-  GRANT DELETE ON context_annotation_reports TO lyrica_account_v1;
-  GRANT SELECT(user_id) ON context_annotation_reports TO lyrica_account_v1;
-  GRANT SELECT(queued_by),UPDATE(queued_by) ON context_annotation_sets TO lyrica_account_v1;
+  GRANT DELETE ON public.context_annotation_reports TO lyrica_account_v1;
+  GRANT SELECT(user_id) ON public.context_annotation_reports TO lyrica_account_v1;
+  GRANT SELECT(queued_by),UPDATE(queued_by) ON public.context_annotation_sets TO lyrica_account_v1;
  END IF;
 END $$;
 COMMIT;

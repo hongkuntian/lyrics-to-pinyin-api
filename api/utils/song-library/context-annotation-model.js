@@ -168,7 +168,7 @@ async function response({apiKey,fetchFn,onStage,operationID},instructions,input,
   } catch {throw providerError('invalid_annotation_set',{micros,retryable:micros!==null});}
 }
 
-const quoteMarks=/“([^”]+)”|「([^」]+)」|『([^』]+)』|《([^》]+)》|‘([^’]+)’|"([^"]+)"/gu;
+const quoteMarks=/“([^”]+)”|「([^」]+)」|『([^』]+)』|《([^》]+)》|〈([^〉]+)〉|«([^»]+)»|‘([^’]+)’|"([^"]+)"/gu;
 
 export function validateAnnotationLanguage(notes,language,doc) {
   const target={en:'eng',fr:'fra',es:'spa'}[language];
@@ -177,7 +177,7 @@ export function validateAnnotationLanguage(notes,language,doc) {
     const quoted=[...sourceText,...note.anchors.map(anchor=>anchor.quote),doc?.response.song.title.original];
     for(const text of [note.text,...note.sources.map(source=>source.claim)]) {
       const unquoted=text.replace(quoteMarks,(original,...captures)=>{
-        const quotation=captures.slice(0,6).find(Boolean);
+        const quotation=captures.slice(0,8).find(Boolean);
         return quoted.some(source=>source?.includes(quotation))?' ':original;
       });
       if(target) {
@@ -198,10 +198,12 @@ export function validateAnnotationLanguage(notes,language,doc) {
 
 export async function generateContextAnnotations(doc,language,{apiKey,fetchFn=fetch,onStage=async()=>{},operationID=randomUUID()}) {
   const provider={apiKey,fetchFn,onStage,operationID};
-  const source=doc.response.song;
-  const input={...modelNames(doc),sourceLanguage:source.language,
-    explanationLanguage:TARGETS[language].name,
-    lyrics:doc.structure.occurrences.map(({sourceID,lyricText,speakerID})=>({sourceID,lyricText,speakerID}))};
+  let input;
+  try {
+    input={...modelNames(doc),sourceLanguage:doc.response.song.language,
+      explanationLanguage:TARGETS[language].name,
+      lyrics:doc.structure.occurrences.map(({sourceID,lyricText,speakerID})=>({sourceID,lyricText,speakerID}))};
+  } catch {throw providerError('source_context_unavailable',{micros:0});}
   const script=(explanationScript(language)||(language==='zh-Hans'?' Write in Simplified Chinese, preserving exact lyric quotations.':''))
     +' Enclose exact source-lyric quotations in 「」.';
   const draft=await response(provider,
