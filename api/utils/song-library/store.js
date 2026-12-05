@@ -16,6 +16,8 @@ export class LibraryError extends Error {
 }
 export const digest=value=>createHash('sha256').update(typeof value==='string'?value:JSON.stringify(value)).digest('hex');
 const first=async(db,sql,args=[])=> (await db.query(sql,args)).rows[0] ?? null;
+const lockLookup=(db,key,revision,owner)=>first(db,`SELECT owner FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2
+  AND owner=$3 AND expires_at>now() FOR UPDATE`,[key,revision,owner]);
 const document=row=>row && (selectedDocumentFromRow(row)??bindAppleTimingRequest({id:row.id,recordingKey:row.recording_key,sourceHash:row.source_hash,
   canonicalRecordingID:row.canonical_recording_id??null,textRevision:row.text_revision??null,timingRevision:row.timing_revision??null,readingRevision:row.reading_revision??null,
   ...(row.source_capsule?{sourceCapsule:row.source_capsule,modelContext:row.model_context,
@@ -136,7 +138,7 @@ export class SongLibraryStore {
       validateSelectedDocument(stored);return stored.sourceHash===doc.sourceHash;
     } catch {return false;}
   }
-  async saveDocument(value,{replaceID=null,lookupOwner=null,exactRequest=false,legacyRequestKey=null}={}) {
+  async saveDocument(value,{replaceID=null,rejectedTimingID=null,lookupOwner=null,exactRequest=false,legacyRequestKey=null}={}) {
     // Selected sources use private registration, never automatic request maps.
     if(value.selectedSourceCapsule||value.selectedSource)throw new LibraryError('invalid_source',400);
     const spotify=Boolean(value.sourceCapsule);
@@ -155,8 +157,7 @@ export class SongLibraryStore {
     }
     return this.db.transaction(async db=> {
       if(lookupOwner) {
-        const lease=await first(db,`SELECT owner FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2
-          AND owner=$3 AND expires_at>now() FOR UPDATE`,[value.requestKey,value.selectionRevision,lookupOwner]);
+        const lease=await lockLookup(db,value.requestKey,value.selectionRevision,lookupOwner);
         if(!lease) throw new LibraryError('lookup_superseded');
       }
       const {song_details,provider_translation,...lyricResponse}=value.response;
@@ -181,11 +182,15 @@ export class SongLibraryStore {
             VALUES($1,$2,$3,$4) ON CONFLICT(catalog_id,storefront) DO UPDATE SET canonical_recording_id=$3,evidence=$4,checked_at=now()`,
             [item.catalog_id,item.storefront,value.canonicalRecordingID,JSON.stringify(proof)]);
         }
+        // An untimed repair may only displace the head it found invalid.
+        // Compare against the current pointer after acquiring the row lock.
+        const rejectedHead=lookupOwner&&rejectedTimingID===replaceID?rejectedTimingID:null;
         await db.query(`INSERT INTO recording_lyric_heads(canonical_recording_id,selection_revision,document_id)
           VALUES($1,$2,$3) ON CONFLICT(canonical_recording_id,selection_revision) DO UPDATE SET document_id=$3,checked_at=now()
-          WHERE NOT EXISTS(SELECT 1 FROM lyric_documents d WHERE d.id=recording_lyric_heads.document_id
-            AND (d.response->'quality'->>'synced')::boolean AND NOT $4)`,
-          [value.canonicalRecordingID,value.selectionRevision,value.id,value.response.quality.synced===true]);
+          WHERE $4 OR CASE WHEN $5::text IS NOT NULL THEN recording_lyric_heads.document_id=$5
+            ELSE NOT EXISTS(SELECT 1 FROM lyric_documents d WHERE d.id=recording_lyric_heads.document_id
+              AND (d.response->'quality'->>'synced')::boolean) END`,
+          [value.canonicalRecordingID,value.selectionRevision,value.id,value.response.quality.synced===true,rejectedHead]);
       }
       await db.query(`INSERT INTO lyric_document_extras(document_id,song_details,provider_translation)
         VALUES($1,$2,$3) ON CONFLICT(document_id) DO UPDATE SET song_details=$2,provider_translation=$3,checked_at=now()`,
@@ -237,9 +242,10 @@ export class SongLibraryStore {
     }
     return document(row);
   }
-  async bindRecordingHead(request,key,revision) {
+  async bindRecordingHead(request,key,revision,lookupOwner) {
     if(isSpotifyRecording(request)||!request.storefront)return null;
     return this.db.transaction(async db=>{
+      if(!lookupOwner||!await lockLookup(db,key,revision,lookupOwner))throw new LibraryError('lookup_superseded');
       const row=await first(db,`SELECT d.*,h.checked_at,h.selection_revision,x.song_details,x.provider_translation,b.evidence
         FROM catalog_recording_bindings b JOIN recording_lyric_heads h ON h.canonical_recording_id=b.canonical_recording_id
         JOIN lyric_documents d ON d.id=h.document_id LEFT JOIN lyric_document_extras x ON x.document_id=d.id

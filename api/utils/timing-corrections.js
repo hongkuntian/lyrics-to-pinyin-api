@@ -5,7 +5,7 @@ import {cleanLyrics} from './lyric-quality.js';
 import {normalizeRecordingText,normalizedAlbum,recordingScore} from './recording-match.js';
 import {isMusicNotePlaceholder,hasEmbeddedLyricCredits} from './lyric-annotations.js';
 import {isRejectedRecordingLyrics} from './rejected-lyrics.js';
-import {qualifyLyricTiming,responseTimingNeedsRefresh} from './timing-plausibility.js';
+import {qualifyLyricTiming,responseTimingNeedsRefresh,SOURCE_DURATION_OVERRUN} from './timing-plausibility.js';
 
 export function timingFingerprint(lyrics) {
   return createHash('sha256').update(JSON.stringify((lyrics?.lines || []).map(line=>[line.timestamp ?? null,line.text.normalize('NFC')]))).digest('hex');
@@ -47,7 +47,8 @@ export function lyricSourceNeedsRefresh(response,request,{rules=timingCorrection
   // Older instrumental results can hide catalog-alias vocals and carry an
   // empty source structure that native clients reject.
   if(response?.quality?.instrumental===true&&(response.lyric_structure||response.metadata?.lyric_structure))return true;
-  if(responseTimingNeedsRefresh(response))return true;
+  const duration=request?.provider==='spotify'?request.metadata?.duration_ms/1000:request?.duration;
+  if(responseTimingNeedsRefresh(response,duration))return true;
   const lines=response?.lines || [];
   if(lines.some(line=>isMusicNotePlaceholder(line.original))) return true;
   if(hasEmbeddedLyricCredits(response,request)) return true;
@@ -55,8 +56,10 @@ export function lyricSourceNeedsRefresh(response,request,{rules=timingCorrection
   return Boolean(correctionRule({lines:lines.map(line=>({text:line.original,timestamp:line.timestamp}))},request,rules));
 }
 export async function applyTimingCorrection(candidate, request, context={}, {rules=timingCorrections,fetchJSONFn=fetchJSON}={}) {
+  const providerLyrics=candidate.lyrics;
   candidate=qualifyLyricTiming(candidate);
-  const rule=correctionRule(candidate.lyrics,request,rules);
+  // A reviewed fingerprint names the source before duration quarantine clears its cues.
+  const rule=correctionRule(candidate.timingCorrection?.reason===SOURCE_DURATION_OVERRUN?providerLyrics:candidate.lyrics,request,rules);
   if(!rule) return candidate;
   try {
     const budget=Math.min(1500,(context.deadline ?? Date.now()+1600)-Date.now()-100);

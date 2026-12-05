@@ -1,7 +1,7 @@
 {
   "version": 1,
   "limitations": [
-    "Exact Spotify recordings supplied by the user. This cohort qualifies source-bound line timing only; no word-timing or acoustic claim."
+    "Exact Spotify recordings supplied by the user or identified by catalog metadata. This cohort qualifies source-bound line timing only; no word-timing or acoustic claim."
   ],
   "cases": [
     {
@@ -74,6 +74,34 @@
         "timedRows": 26,
         "wordCues": 0,
         "identity": "Exact Spotify artist URL to MusicBrainz artist 周深, reciprocally linked Wikidata labels; same album and duration."
+      }
+    },
+    {
+      "caseID": "spotify-5gYdQ3w6gpLGeHmvNsMH5A",
+      "platform": "spotify",
+      "metadataEvidence": "Spotify embeds identify this 2013 single and its sole artist at 333299 ms. It reproduces the report; the screenshot did not include the playback item ID.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "5gYdQ3w6gpLGeHmvNsMH5A",
+          "metadata": {
+            "origin": "spotify",
+            "title": "Седая ночь",
+            "artists": ["Ласковый Май"],
+            "album": "Седая ночь",
+            "duration_ms": 333299,
+            "observation": "app_remote",
+            "artists_complete": false
+          }
+        }
+      },
+      "lineTimingEvidence": {
+        "checkedAt": "2026-12-05",
+        "source": {"provider": "netease", "itemID": "2112702295"},
+        "timedRows": 33,
+        "wordCues": 0,
+        "identity": "NetEase independently admits the same title, sole artist, album and 333299 ms duration. The 417720 ms Spotify recording has its own lyric timeline."
       }
     }
   ]

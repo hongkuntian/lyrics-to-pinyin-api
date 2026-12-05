@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {cleanLyrics} from '../../api/utils/lyric-quality.js';
+import {applyTimingCorrection,timingFingerprint} from '../../api/utils/timing-corrections.js';
 import {qualifyLyricTiming,responseTimingNeedsRefresh} from '../../api/utils/timing-plausibility.js';
 import {timingQuality,measuredVocalCoverage,needsTimingDiscovery,chooseMeasuredLyricCandidate,lyricResponseLifetimeMs} from '../../api/utils/lyric-selection.js';
 import {parseKRC} from '../../api/utils/kugou-krc.js';
@@ -37,4 +39,59 @@ test('cached responses reject bad timing but accept the repaired untimed source 
  for(const row of response.lines){row.timestamp=null;delete row.vocalTiming;}
  assert.equal(responseTimingNeedsRefresh(response),false);
  response.song.id='42';assert.equal(responseTimingNeedsRefresh(response),false);
+});
+
+function lrclib(tail=[99,105,110],{duration=100,requestDuration=100,sourceOnly=false}={}){
+ const lines=[
+  ...Array.from({length:8},(_,i)=>({text:`Invented verse line ${i+1}`,timestamp:(i+1)*10})),
+  ...tail.map((timestamp,i)=>({text:sourceOnly?'[男]':`Invented closing line ${i+1}`,timestamp}))
+ ];
+ const song={id:42,title:'Song',artist:'Artist',album:'Album',duration,source:'lrclib'};
+ const target={catalog_id:'123',title:song.title,artist:song.artist,album:song.album,duration:requestDuration};
+ return {song,target,api:{name:'LRCAPI'},lyrics:cleanLyrics({source:'lrclib',songId:song.id,lines},{duration})};
+}
+test('two distinct performed overruns make even the earlier LRCLIB cues unusable',()=>{
+ const value=lrclib([99,103.01,110]),result=qualifyLyricTiming(value);
+ assert.equal(timingQuality(value).usable,false);
+ assert.equal(timingQuality(value).coverage,9/11);
+ assert.equal(result.timingCorrection.reason,'source_duration_overrun');
+ assert.ok(result.lyrics.lines.every(row=>row.timestamp===null));
+ assert.equal(qualifyLyricTiming(result),result);
+ assert.deepEqual(result.lyrics.lyricStructure,value.lyrics.lyricStructure);
+});
+test('LRCLIB overrun needs both durations, two distinct gross cues and valid performed evidence',()=>{
+ const malformed=lrclib();
+ malformed.lyrics.lyricStructure.occurrences.at(-1).sourceIndex=999;
+ const absent=lrclib();delete absent.lyrics.lyricStructure;
+ const hidden=lrclib([99,105,110],{sourceOnly:true});
+ assert.equal(hidden.lyrics.lyricStructure.sourceRows.length-hidden.lyrics.lines.length,3);
+ for(const value of [
+  lrclib([99,103,110]),lrclib([99,105,105]),lrclib([99,105,110],{duration:120,requestDuration:120}),
+  lrclib([99,105,110],{requestDuration:112}),lrclib([99,105,110],{requestDuration:null}),
+  lrclib([99,105,110],{duration:null}),hidden,malformed,absent,
+  {...lrclib(),timingCorrection:{status:'replacement'}},
+  {...lrclib(),timingCorrection:{basis:'recording_listening_review'}}
+ ])assert.equal(qualifyLyricTiming(value),value);
+});
+test('both LRCLIB response labels recheck raw overruns only while playable timings remain',()=>{
+ const value=lrclib();
+ for(const source of ['lrclib','LRCAPI']){
+  const response={song:value.song,metadata:{source,lyric_structure:value.lyrics.lyricStructure},quality:{synced:true},
+   lines:value.lyrics.lines.map(({text,...line})=>({...line,original:text}))};
+  assert.equal(responseTimingNeedsRefresh(response,value.target.duration),true);
+  assert.equal(responseTimingNeedsRefresh(response,112),false);
+  response.lines.forEach(line=>{line.timestamp=null;});
+  assert.equal(responseTimingNeedsRefresh(response,value.target.duration),false);
+ }
+});
+test('Apple still applies a known source fingerprint correction when its input overruns',async()=>{
+ const value=lrclib(),response={id:77,trackName:value.song.title,artistName:value.song.artist,albumName:value.song.album,duration:100,
+  syncedLyrics:'[00:10]A verified first line\n[00:30]A verified last line'};
+ const source=cleanLyrics({lines:[{text:'A verified first line',timestamp:10},{text:'A verified last line',timestamp:30}]},{duration:100});
+ const rules=[{id:'verified-fixture',catalog_id:'123',artists:[value.song.artist],title:value.song.title,
+  album:value.song.album,duration:100,rejected:[timingFingerprint(value.lyrics)],replacementID:77,replacementFingerprint:timingFingerprint(source)}];
+ const result=await applyTimingCorrection(value,value.target,{}, {rules,fetchJSONFn:async()=>response});
+ assert.equal(result.timingCorrection.id,'verified-fixture');
+ assert.equal(result.timingCorrection.status,'replacement');
+ assert.deepEqual(result.lyrics.lines.map(line=>line.timestamp),[10,30]);
 });

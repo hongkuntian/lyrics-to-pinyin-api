@@ -35,6 +35,7 @@ import {annotationFor,pronunciationKey,enabledProfiles} from './utils/pronunciat
 import {shouldRetainLyricDocument} from './utils/song-library/lyric-retention.js';
 import {reviewedWordTimingFor,reviewedWordTimingMarker,matchesReviewedWordTiming} from './utils/reviewed-word-timing.js';
 import {lyricResponseLifetimeMs} from './utils/lyric-selection.js';
+import {responseTimingRejectionReason,SOURCE_DURATION_OVERRUN} from './utils/timing-plausibility.js';
 
 export const config={maxDuration:300,supportsResponseStreaming:true};
 const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh'],annotations:['documentID','sourceHash','language','revisionID'],report_annotation:['documentID','sourceHash','language','revisionID','noteID','detail'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
@@ -154,29 +155,38 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
       if(input.action==='lyrics') {
         if(input.refresh!==undefined && input.refresh!==true && input.refresh!=='true') throw new LibraryError('invalid_request',400);
         const recording=recordingRequest(input.recording),key=lyricRequestKey(recording),explicit=Boolean(input.refresh);
+        const playbackDuration=isSpotifyRecording(recording)?recording.metadata.duration_ms/1000:recording.duration;
         const legacyKey=requestKey(recording);
         const readDocument=async()=>await db.documentForRequest(key,selectionRevision)
           ??(legacyKey===key?null:await db.documentForRequest(legacyKey,selectionRevision));
         const exactRequest=Boolean(reviewedWordTimingFor(recording));
         const invalid=value=>lyricSourceNeedsRefreshFn(value.response,recording)
           ||(reviewedWordTimingMarker(value.response)&&!matchesReviewedWordTiming(value.response,recording));
-        let doc=await measure('document_read',readDocument);
-        if(!doc && !explicit && !exactRequest && !isSpotifyRecording(recording) && db.bindRecordingHead) doc=await measure('recording_bind',()=>db.bindRecordingHead(recording,key,selectionRevision));
-        lyricCache='LIBRARY';
-        if(doc && !explicit && !invalid(doc) && req.lyricDelivery) {
-          const readable=structuredClone(publicDocument(doc,recording).response);
-          if(doc.sourceCapsule)readable.recordingBinding=spotifyBinding(recording,doc.sourceCapsule,selectionRevision,doc.response);
+        const hasOverrunningTiming=value=>responseTimingRejectionReason(value.response,playbackDuration)===SOURCE_DURATION_OVERRUN;
+        const publishStored=value=>{
+          if(!value||explicit||invalid(value)||!req.lyricDelivery)return;
+          const readable=structuredClone(publicDocument(value,recording).response);
+          if(value.sourceCapsule)readable.recordingBinding=spotifyBinding(recording,value.sourceCapsule,selectionRevision,value.response);
           req.lyricDelivery.publish(readable,{cache:'LIBRARY',serverTiming:timings.join(', ')});
-        }
+        };
+        let doc=await measure('document_read',readDocument);
+        lyricCache='LIBRARY';
+        publishStored(doc);
         const stale=value=>!value || invalid(value)
           || Date.now()-new Date(value.checkedAt??0).getTime()>lyricResponseLifetimeMs({...value.response,song:{...value.response.song,
-            duration:isSpotifyRecording(recording)?recording.metadata.duration_ms/1000:recording.duration}});
+            duration:playbackDuration}});
         if(explicit || stale(doc)) {
           lyricCache='MISS';
           const owner=await db.claimLookup(key,selectionRevision);
           if(!owner) {res.setHeader('Retry-After','2');return send(202,{state:'loading_lyrics'});}
           try {
             doc=await readDocument();
+            // Binding also installs a request pointer. Serialize it with any
+            // refresh that might have observed an empty pointer.
+            if(!doc&&!explicit&&!exactRequest&&!isSpotifyRecording(recording)&&db.bindRecordingHead){
+              doc=await measure('recording_bind',()=>db.bindRecordingHead(recording,key,selectionRevision,owner));
+              publishStored(doc);
+            }
             if(explicit || stale(doc)) {
               // First acquisition may reuse the current selection policy's
               // already-verified provider cache. Existing stale documents and
@@ -189,10 +199,15 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
                 &&shouldRetainLyricDocument(doc,candidate,recording);
               const isolated=exactRequest||(!isSpotifyRecording(recording)
                 &&(hasHanLyricText(doc?.response)||hasHanLyricText(candidate.response)));
-              doc=await measure('document_save',()=>db.saveDocument({...(keep?doc:candidate),requestKey:key},{
-                replaceID:doc?.id,lookupOwner:owner,exactRequest:isolated,legacyRequestKey:key===legacyKey?null:legacyKey,
+              const rejectedTimingID=doc&&!isSpotifyRecording(recording)&&hasOverrunningTiming(doc)?doc.id:null;
+              const selected=keep?doc:candidate;
+              doc=await measure('document_save',()=>db.saveDocument({...selected,requestKey:key},{
+                replaceID:doc?.id,rejectedTimingID,lookupOwner:owner,exactRequest:isolated,legacyRequestKey:key===legacyKey?null:legacyKey,
               }));
-            }
+              // If the save encountered a different pointer, apply the same
+              // stale-source checks used when reading it from the library.
+              if(!doc||hasOverrunningTiming(doc)||(doc.id!==selected.id&&invalid(doc)))throw new LibraryError('recording_mismatch');
+            } else lyricCache='LIBRARY';
           } catch(error) {
             if(!doc || explicit || invalid(doc)) throw error;
             return send(200,{state:'ready',document:publicDocument(doc,recording),refreshError:error.code??'lyrics_unavailable'});

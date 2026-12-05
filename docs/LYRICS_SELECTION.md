@@ -538,3 +538,28 @@ by the existing daily measured-timing coverage workflow, with a separate 100%
 requirement for this regression so the aggregate threshold cannot hide its miss.
 Live coverage measures
 admission and cue coverage, not audible alignment or phone adoption.
+
+## LRCLIB sheets that extend beyond the recording
+
+Automatic acquisition checks LRCLIB's original performed cues when both the
+source and requested playback durations are known. Two distinct cues more
+than three seconds beyond both durations make the sheet's timing unusable.
+The check uses the validated occurrence map, so credits and labels without
+sung words cannot trigger it. Reviewed timing replacements keep their existing
+precedence. A source with rejected timing can still supply readable words,
+and the existing hedge can select another independently admitted provider's
+timed edition.
+
+Fresh responses, revalidated provider hints, response caches and automatic
+library heads use the same evidence. An untimed fallback can replace a
+rejected Apple canonical head while that pointer still references the exact
+rejected document. Existing saved editions retain their original content.
+
+The 5:33 release of Седая ночь (Apple 1723398483 and Spotify
+5gYdQ3w6gpLGeHmvNsMH5A) reproduced the failure. LRCLIB 11830647 listed three
+cues at 337.86, 345.87 and 354.12 seconds and shared its sheet with the
+6:58 release. Returning 27 of 30 line cues had previously kept the wrong
+timeline ahead of NetEase 2112702295. NetEase supplies 33 timed lines for the
+5:33 recording, with no measured word cues. The maintained Spotify line
+timing cohort checks that this recording returns a synchronization-eligible
+binding.
