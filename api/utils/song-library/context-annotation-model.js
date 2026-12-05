@@ -2,12 +2,11 @@ import {randomUUID} from 'node:crypto';
 import {MODEL} from './model-policy.js';
 import {francAll} from 'franc-min';
 import OpenCC from 'opencc-js';
-import {getDomain} from 'tldts';
 import {modelNames} from './model-context.js';
 import {strictJSON,usageMicros} from './translation.js';
 import {TARGETS,explanationScript} from './languages.js';
 
-export const ANNOTATION_RECIPE='context-annotations-3';
+export const ANNOTATION_RECIPE='context-annotations-4';
 const kinds=['idiom','allusion','cultural_reference','wordplay','register'];
 const certainty=['supported','possible'];
 const roles=['background','lyric','connection'];
@@ -39,27 +38,25 @@ function evidenceURL(value) {
     return url.href;
   } catch {return null;}
 }
-// Some publishers move the same article ID between editorial subdomains.
-function articleAddress(value) {
-  const url=new URL(value);
-  const filename=url.pathname.split('/').at(-1);
-  if(!/^[a-z0-9._-]+$/iu.test(filename)||!/[a-z]{4,}[0-9]{7,}(?:[._-]|$)/iu.test(filename))return null;
-  const domain=getDomain(url.hostname,{allowPrivateDomains:true});
-  return domain?JSON.stringify([domain,url.port,filename,url.search]):null;
-}
-
 function retrievedArticleURL(candidate,retrieved) {
   if(retrieved.has(candidate))return candidate;
-  const address=articleAddress(candidate);
-  if(!address)return null;
-  const matches=[...retrieved.keys()].filter(url=>articleAddress(url)===address);
-  return matches.length===1?matches[0]:null;
+  // Sina's alternative entertainment URL preserves the exact dated article.
+  const url=new URL(candidate);
+  if(url.hostname!=='www.sina.cn')return null;
+  const article=/^\/news\/(\d{4}-\d{2}-\d{2}\/detail-[a-z0-9]+\.d\.html)$/u.exec(url.pathname)?.[1];
+  if(!article)return null;
+  url.hostname='ent.sina.cn';
+  url.pathname='/music/ygangtai/'+article;
+  return retrieved.has(url.href)?url.href:null;
 }
+
 function withoutSearchCitations(value,verifiedURLs) {
   if(typeof value!=='string'||!verifiedURLs)return value;
-  return value.replace(/\s*\(\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)\)/gu,(citation,host,url)=>{
+  return value.replace(/\s*\(\[([^\]\n]+)\]\((https:\/\/(?:[^\s()]|\([^()\s]*\))+)\)\)/gu,(citation,label,url)=>{
     const canonical=evidenceURL(url);
-    return canonical&&verifiedURLs.has(canonical)&&new URL(canonical).hostname===host?'':citation;
+    if(!canonical||!verifiedURLs.has(canonical))return citation;
+    const host=new URL(canonical).hostname;
+    return host===label||host==='www.'+label?'':citation;
   }).trim();
 }
 

@@ -18,9 +18,9 @@ access rules.
 
 A drafting pass proposes up to five notes. An independent pass checks the notes
 against the full source and can make up to three completed OpenAI search calls.
-Every published external URL comes from a completed search. If the model
-rewrites a publisher's URL, the backend can recover a unique retrieved page
-with the same distinctive article filename, site, port and query. Known search
+Every published external URL comes from a completed search. The backend resolves
+Sina's alternate entertainment article route only when the retrieved URL has
+the exact mapped date, article ID, port and query. Known search
 citation markup is removed from generated prose before validating it. Notes
 store a source title, link, evidence role and learner-language description of
 the claim it supports. Lyric-only wordplay uses the exact lyrics as evidence.

@@ -99,9 +99,11 @@ test('checked evidence is bound to tool citations, exact spans and the kind of c
 
 test('automatic annotations recover an exact wrapped anchor and a unique retrieved article URL',async()=>{
   const filename='detail-abcdefg1234567.d.html';
-  const proposed=`https://www.example.com/news/${filename}`;
-  const retrieved=`https://ent.example.com/music/interviews/${filename}`;
-  const citation=` ([ent.example.com](${retrieved}?utm_source=openai#section))`;
+  const date='2006-05-11';
+  const proposed=`https://www.sina.cn/news/${date}/${filename}`;
+  const retrieved=`https://ent.sina.cn/music/ygangtai/${date}/${filename}`;
+  const background='https://www.example.org/Topic_(history)';
+  const citation=` ([example.org](${background}?utm_source=openai#section))`;
   const output={...wordplay,kind:'cultural_reference',text:wordplay.text+citation,
     anchors:[{sourceID:'L0001',quote:'「今天」'}],
     sources:[{url:proposed,role:'connection',claim:'The songwriter describes the reference in this interview.'+citation}]};
@@ -110,7 +112,7 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
     const body=JSON.parse(request.body),search=++calls===2;
     return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',
       usage:{input_tokens:10,output_tokens:10},output:[
-        ...(search?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved}]}}]:[]),
+        ...(search?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved},{url:background}]}}]:[]),
         {type:'message',content:[{type:'output_text',text:JSON.stringify({notes:[output]}),annotations:[]}]}
       ]}));
   }});
@@ -124,20 +126,25 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
   const article={...output,text:wordplay.text,anchors:wordplay.anchors,
     sources:[{...output.sources[0],claim:'The songwriter describes the reference in this interview.'}]};
   assert.throws(()=>validateAnnotation(source,[{...article,text:output.text}],
-    {verifiedURLs:new Map()}),/invalid_annotation/);
-  assert.throws(()=>validateAnnotation(source,[{...article,text:wordplay.text+` ([wrong.example.com](${retrieved}))`}],
-    {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation/);
+    {verifiedURLs:new Map()}),{message:'invalid_annotation'});
+  assert.throws(()=>validateAnnotation(source,[{...article,text:wordplay.text+` ([wrong.example.org](${background}))`}],
+    {verifiedURLs:new Map([[retrieved,'Interview'],[background,'Background']])}),{message:'invalid_annotation'});
   assert.throws(()=>validateAnnotation(source,[{...article,text:output.text,sources:[{...article.sources[0],url:retrieved}]}]),
-    /invalid_annotation/);
+    {message:'invalid_annotation'});
 
   for(const candidates of [
     [`https://news.other.com/${filename}`],
     [retrieved+'?edition=2'],
-    [retrieved,`https://news.example.com/sports/${filename}`]
+    [retrieved.replace('/music/ygangtai/','/sports/')],
+    [retrieved.replace(date,'2006-05-12')]
   ]) {
     assert.throws(()=>validateAnnotation(source,[article],{verifiedURLs:new Map(candidates.map(url=>[url,'Interview']))}),
       /unretrieved_annotation_evidence/);
   }
+  const unrelated={...article,sources:[{...article.sources[0],url:`https://www.example.com/news/${filename}`}]};
+  assert.throws(()=>validateAnnotation(source,[unrelated],{
+    verifiedURLs:new Map([[`https://sports.example.com/results/${filename}`,'Unrelated']])
+  }),/unretrieved_annotation_evidence/);
   const hosted={...article,sources:[{...article.sources[0],url:`https://site1.github.io/news/${filename}`}]};
   assert.throws(()=>validateAnnotation(source,[hosted],{verifiedURLs:new Map([[`https://site2.github.io/news/${filename}`,'Interview']])}),
     /unretrieved_annotation_evidence/);
