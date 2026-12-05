@@ -139,7 +139,11 @@
       "availabilityEvidence": {
         "fromCaseID": "apple-1482174811-soundtrack-brackets",
         "observedAt": "2026-11-11",
-        "source": {"provider": "QQMusicAPI", "itemID": "239333669", "timing": "qq:239333669:qrc"},
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "239333669",
+          "timing": "qq:239333669:qrc"
+        },
         "metadataOnly": true
       }
     },
@@ -3744,6 +3748,82 @@
           "timing": "netease:116513:yrc"
         },
         "measuredCues": 320,
+        "metadataOnly": true
+      }
+    },
+    {
+      "caseID": "spotify-2rTpQlobAboACLfHJQgPtr",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/2rTpQlobAboACLfHJQgPtr",
+      "metadataEvidence": "Exact user-reported Spotify recording, played in Default mode (App Remote) on 2026-12-03; catalog metadata from Spotify's public track and embed pages (credits Angela Chang and Zhou Shen). App Remote observes one artist and its URI. QQ credits the duet 张韶涵 & 周深 on 天赐的声音第三季 第12期; admission needs the Angela Chang identity (P10410), duet credits under an incomplete credit and the release-level live marker. No acoustic or installed-app verification.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "2rTpQlobAboACLfHJQgPtr",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "一路生花 - Live",
+            "artists": [
+              "Angela Chang"
+            ],
+            "artist_ids": [
+              "4txug0T3vYc9p20tuhfCUa"
+            ],
+            "album": "天赐的声音第三季 (第12期Live)",
+            "duration_ms": 303815
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-2rTpQlobAboACLfHJQgPtr",
+        "observedAt": "2026-12-03",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "358725565",
+          "timing": "qq:358725565:qrc"
+        },
+        "measuredCues": 346,
+        "metadataOnly": true
+      }
+    },
+    {
+      "caseID": "spotify-1pzWTdNiR4m93WR3YaGhnB",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/1pzWTdNiR4m93WR3YaGhnB",
+      "metadataEvidence": "Exact user-reported Spotify recording, played in Default mode (App Remote) on 2026-12-03; catalog metadata from Spotify's public track and embed pages (credits 孫楠 and 韓紅). QQ credits 孙楠 & 韩红 under the native title 美丽的神话 on 忘不了你; admission is the reviewed Spotify source (api/data/spotify-reviewed-sources.json, complete and App Remote credits) and needs the duet sheet's partial [ar:] header. No acoustic or installed-app verification.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "1pzWTdNiR4m93WR3YaGhnB",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "Beautiful Myth (美麗的神話)",
+            "artists": [
+              "孫楠"
+            ],
+            "artist_ids": [
+              "0CxNT2689kPeISWh2eLMZO"
+            ],
+            "album": "Myth (神話)",
+            "duration_ms": 292000
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-1pzWTdNiR4m93WR3YaGhnB",
+        "observedAt": "2026-12-03",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "97162",
+          "timing": "qq:97162:qrc"
+        },
+        "measuredCues": 340,
         "metadataOnly": true
       }
     }

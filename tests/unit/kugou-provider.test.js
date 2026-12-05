@@ -148,6 +148,23 @@ test('strips exact provider headers including formal annotation but preserves vo
   const text='[00:00.00]林小雨 - 窗前 (正式版)\n[00:01.00]词：某甲\n[00:02.00]曲：某乙\n[00:12.00]今天窗前有只猫\n[00:40.00]窗前有你 - 我就安心';
   const ctx=context([candidate()],{'10':{status:200,content:Buffer.from(text).toString('base64')}});const song=await search(ctx);
   assert.deepEqual(song.lyricsData.lines.map(x=>x.text),['今天窗前有只猫','窗前有你 - 我就安心']);
+  // Sol's round-13 probe: a song whose own title carries the label loses
+  // both headings, as on `72b57db`.
+  for(const heading of ['窗前 - 林小雨','窗前 (正式版) - 林小雨']) {
+    const labelled=`[00:00.00]${heading}\n[00:12.00]今天窗前有只猫\n[00:40.00]它在等清晨`;
+    const ctx=context([candidate('10',{song:'窗前 (正式版)'})],{'10':{status:200,content:Buffer.from(labelled).toString('base64')}});
+    assert.deepEqual((await search(ctx,{title:'窗前 (正式版)'})).lyricsData.lines.map(x=>x.text),['今天窗前有只猫','它在等清晨'],heading);
+  }
+});
+
+test('a Kugou heading may carry a soundtrack description the song title omits; versions stay',async()=>{
+  for(const [heading,kept] of [['窗前 (《清晨》电视剧守护曲) - 林小雨',false],['林小雨 - 窗前 (电视剧《清晨》主题曲)',false],['窗前 (Live) - 林小雨',true],['窗前 (《清晨》电视剧伴奏曲) - 林小雨',true],
+    // A dash description is set aside too; a language with the role is a rendition.
+    ['窗前 - 电视剧《清晨》主题曲 - 林小雨',false],['窗前 (《清晨》电视剧粤语主题曲) - 林小雨',true]]) {
+    const text=`[00:00.00]${heading}\n[00:12.00]今天窗前有只猫\n[00:40.00]它在等清晨`;
+    const song=await search(context([candidate()],{'10':{status:200,content:Buffer.from(text).toString('base64')}}));
+    assert.deepEqual(song.lyricsData.lines.map(x=>x.text),[...(kept?[heading]:[]),'今天窗前有只猫','它在等清晨'],heading);
+  }
 });
 
 test('rejects invalid capabilities, IDs, candidate shapes, and oversized candidate lists',async()=>{

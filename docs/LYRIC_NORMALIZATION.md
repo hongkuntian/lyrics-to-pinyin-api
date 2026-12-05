@@ -344,8 +344,30 @@ text. Contributor aliases need not match the catalog spelling. Later title
 occurrences remain sung text. A backend `Recording` credit records that the one
 opening header was already removed, preventing a second cleanup or native
 projection from consuming the next sung refrain. Title matching preserves
-recording-version distinctions. Cached raw headings and cues trigger targeted
-source cleanup and hide immediately in native projection.
+recording-version distinctions. In the `title - contributor` form (either
+order), a soundtrack description the title parser recognizes, bracket or dash
+([LYRICS_SELECTION.md](LYRICS_SELECTION.md)), is set aside on both sides: QQ's
+`石楠小札 (《玉簟秋》电视剧燃心守护曲) - 丞磊` heads 石楠小札, and the credit
+block after it is then an edge colon block. Set aside that way, the
+contributor side must be the song's own credited names joined by credit
+separators, each a whole name optionally followed by a bracketed romanization
+(`孙楠 (Sun nan)/韩红` for 孙楠 & 韩红), in either order. A romanization is the
+Han name's toneless pinyin, with the surname reading of its first character
+(`单依纯 (Shan Yichun)`), read as written and in Simplified script
+(`單依純 (Shan Yichun)`); `孙楠 (Uncut)` is not one. The names are the provider's structured
+credits (QQ's singer list, NetEase's Spotify credits), never split: `Earth,
+Wind & Fire` does not lend `Fire`. A source without structured credits (LRCLIB)
+offers only its whole artist label. Anything else stays a lyric line
+(`石楠小札 - 粤语主题曲 - 丞磊`, `石楠小札 - 丞磊 (伴奏)`, `- 丞磊 (Live)`, another
+name, or a sung `X - 我还在等你`); the exact title keeps any contributor side. The parser never recognizes a
+description that names a rendition (`粤语主题曲`, `主题曲 钢琴版`), so such a
+heading, any other bracket and versions still have to match; a heading that
+quotes a work the title's descriptions do not name is another song's and
+stays; a bare first line still needs the exact title.
+Kugou's own header filter applies the same rule. Cached raw headings and cues
+trigger targeted source cleanup and hide immediately in native projection;
+native projection still compares the exact title, so a cached described heading
+stays visible until the backend source is refreshed.
 
 The shared `performer-cue-grammar.json` corpus includes the reported `少年`
 bilingual duet header and sparse `光`/`曹` cues, bare titles, standalone cues,

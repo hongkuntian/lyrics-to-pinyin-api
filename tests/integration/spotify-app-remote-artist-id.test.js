@@ -133,9 +133,9 @@ test('an App Remote ID keeps the Smartbox row when the QQ legacy search is unava
  const plain=qqIdentityFixture();plain.legacyUnavailable();const withoutID=appRemoteTarget(plain,null);
  await assert.rejects(plain.api.searchSong(withoutID.artist,withoutID.title,{...withoutID,resolveArtistIdentities:()=>assert.fail('no observed ID, no identity lookup')}),/QQ provider unavailable/);
 });
-test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates for App Remote',async()=>{
+test('the QQ ID path keeps its performer-count, wrong-artist and ordinary duration gates for App Remote',async()=>{
  const refused=[
-  {name:'duet',mutate:row=>{row.detail.singer.push({id:2,mid:'00000000000002',name:'Guest'});}},
+  {name:'four performers',mutate:row=>{for(const n of [2,3,4])row.detail.singer.push({id:n,mid:`0000000000000${n}`,name:`Guest ${n}`});}},
   {name:'another observed artist',ids:[artistIDs[1]]},
   {name:'another album',mutate:row=>{row.detail.album.name='Other';}},
   {name:'four seconds longer',mutate:row=>{row.detail.interval=124;}},
@@ -149,6 +149,39 @@ test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates fo
  const near=qqIdentityFixture();near.detail.interval=122;const target=appRemoteTarget(near);
  assert.equal((await near.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>near.resolve(target.creditedArtistIDs)})).artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
 });
+// App Remote names one performer of a duet. The observed ID must still name
+// one of them through P10410; the others stay as QQ credits them. A complete
+// one-artist credit (Custom mode) still needs the same performer count.
+test('an App Remote ID admits a duet whose observed artist is one of its performers',async()=>{
+ const duet=qqIdentityFixture();duet.detail.singer.push({id:2,mid:'00000000000002',name:'Guest'});const target=appRemoteTarget(duet);
+ const song=await duet.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>duet.resolve(target.creditedArtistIDs)});
+ assert.equal(song.id,'123');assert.equal(song.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
+ assert.deepEqual(song.artistAliasEvidence.performers.map(p=>[p.name,p.rule]),[['Test','catalog_artist_identity'],['Guest','additional']]);
+ const complete=qqIdentityFixture();complete.detail.singer.push({id:2,mid:'00000000000002',name:'Guest'});
+ const custom=spotifySearchRequest(complete.recording);
+ await assert.rejects(complete.api.searchSong(custom.artist,custom.title,{...custom,resolveArtistIdentities:()=>complete.resolve(custom.creditedArtistIDs)}),{code:'recording_mismatch'});
+ // A source that repeats the observed performer's singer MID is refused.
+ const twice=qqIdentityFixture();twice.detail.singer.push({id:2,mid:twice.detail.singer[0].mid,name:'Test'});const again=appRemoteTarget(twice);
+ await assert.rejects(twice.api.searchSong(again.artist,again.title,{...again,resolveArtistIdentities:()=>twice.resolve(again.creditedArtistIDs)}),{code:'recording_mismatch'});
+});
+// Catalogs file the same recording under different release labels: a live
+// version's release may repeat its live marker, and a theme single (Spotify)
+// sits on its work's soundtrack album (QQ). Another episode or work is still
+// another album.
+test('an App Remote ID keeps a live version across a release live marker and a theme single on its soundtrack album',async()=>{
+ const cases=[
+  {name:'live',title:'Synthetic - Live',album:'Example (第12期Live)',detailTitle:'Synthetic (Live)',admitted:'Example 第12期',refused:'Example 第11期'},
+  {name:'soundtrack',title:'Synthetic (《Work》电影主题曲)',album:'Synthetic (《Work》电影主题曲)',admitted:'Work 电影原声专辑',refused:'Other 电影原声专辑'},
+ ];
+ for(const c of cases)for(const album of [c.admitted,c.refused]) {
+  const row=qqIdentityFixture();Object.assign(row.recording.metadata,{title:c.title,album:c.album});
+  // QQ's lyric echo leaves the song name empty for such a row (一路生花).
+  if(c.detailTitle){row.detail.title=c.detailTitle;row.echoSongName('');}row.detail.album.name=album;
+  const target=appRemoteTarget(row),search=row.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>row.resolve(target.creditedArtistIDs)});
+  if(album===c.admitted)assert.equal((await search).artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY,c.name);
+  else await assert.rejects(search,{code:'recording_mismatch'},`${c.name}: ${album}`);
+ }
+});
 // QQ rows for one Example-album recording: 123 by 'Test' (whose singer MID
 // the identity fixture lists under P10410 for 'English Test'), 124 by
 // another singer, 125 credited 'English Test', 126 credited 'English Test'
@@ -160,11 +193,16 @@ test('the QQ ID path keeps its duet, wrong-artist and ordinary duration gates fo
 // details-only request (never the Smartbox batch); `detailUnavailable` rows
 // fail their Smartbox detail; `legacyCredits` replaces a row's singers in the
 // legacy search only.
-function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],emptyLRC=[],lyricUnavailable=[],lrcStallMs={},detailStallMs={},detailUnavailable=[],legacyCredits={},legacyDelayMs=0,legacyUnavailable=false,artist='Test',title}={}) {
+function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],emptyLRC=[],lyricUnavailable=[],cueConflict=[],lrcStallMs={},detailStallMs={},detailUnavailable=[],legacyCredits={},legacyDelayMs=0,legacyUnavailable=false,artist='Test',title,rowTitles={}}={}) {
  const fixture=qqIdentityFixture();
  const rows={123:fixture.detail,124:{...structuredClone(fixture.detail),id:124,mid:'00000000000124',singer:[{id:2,mid:'00000000000002',name:'Other'}]},
   125:{...structuredClone(fixture.detail),id:125,mid:'00000000000125',singer:[{id:3,mid:'00000000000003',name:'English Test'}]},
-  126:{...structuredClone(fixture.detail),id:126,mid:'00000000000126',singer:[{...fixture.detail.singer[0],name:'English Test'}]}};
+  126:{...structuredClone(fixture.detail),id:126,mid:'00000000000126',singer:[{...fixture.detail.singer[0],name:'English Test'}]},
+  127:{...structuredClone(fixture.detail),id:127,mid:'00000000000127',singer:[fixture.detail.singer[0],{id:4,mid:'00000000000004',name:'Guest'}]},
+  128:{...structuredClone(fixture.detail),id:128,mid:'00000000000128',singer:[fixture.detail.singer[0],{id:4,mid:'00000000000004',name:'Guest'},{id:5,mid:'00000000000005',name:'Third'}]},
+  129:{...structuredClone(fixture.detail),id:129,mid:'00000000000129',singer:[fixture.detail.singer[0],{id:6,mid:'0025NhlN2yWrP5',name:'Test'}]},
+  130:{...structuredClone(fixture.detail),id:130,mid:'00000000000130'}};
+ for(const [key,value] of Object.entries(rowTitles))Object.assign(rows[key],{name:value,title:value});
  const calls=[],legacySignals=[];
  const fetchFn=async(url,init={})=>{
   const payload=init.body?JSON.parse(init.body):null;let body;calls.push(payload?Object.keys(payload).filter(key=>key!=='comm'):[String(url)]);
@@ -184,8 +222,8 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
    for(const [key,entry] of Object.entries(payload))if(key!=='comm')body[key]=entry.method==='get_song_detail_yqq'
     ?(!detailsOnly&&detailUnavailable.includes(entry.param.song_id)?{code:500}:{code:0,data:{track_info:structuredClone(rows[entry.param.song_id])}})
     :sheetless.includes(entry.param.songId)||entry.param.qrc===1&&noQRC.includes(entry.param.songId)?{code:24001}:lyricUnavailable.includes(entry.param.songId)?{code:500}
-    :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer[0].name,qrc:entry.param.qrc,crypt:1,
-     lyric:entry.param.qrc?qrcFixture.providerQRC:emptyLRC.includes(entry.param.songId)?'':qrcFixture.providerLRC}};
+    :{code:0,data:{songID:entry.param.songId,songName:'Synthetic',singerName:rows[entry.param.songId].singer.map(singer=>singer.name).join('/'),qrc:entry.param.qrc,crypt:1,
+     lyric:entry.param.qrc?(cueConflict.includes(entry.param.songId)?qrcFixture.providerCueConflict:qrcFixture.providerQRC):emptyLRC.includes(entry.param.songId)?'':qrcFixture.providerLRC}};
   }
   return {ok:true,status:200,url:String(url),headers:new Map(),json:async()=>body};
  };
@@ -198,7 +236,7 @@ function competingQQ({smartbox=[123,124],legacy=[123,124],sheetless=[],noQRC=[],
  const recording=ids=>({...fixture.recording,metadata:{...metadata,observation:'app_remote',artists_complete:false,artists:[artist],...(title?{title}:{}),...(ids?{artist_ids:ids}:{})}});
  // Custom mode: a complete Web API credit with its ID.
  const custom=()=>({...fixture.recording,metadata:{...fixture.recording.metadata,artists:[artist],artist_ids:[artistIDs[0]],...(title?{title}:{})}});
- return {api,recording,custom,resolve:fixture.resolve,calls,legacySignals};
+ return {api,recording,custom,resolve:fixture.resolve,entity:fixture.entity,calls,legacySignals};
 }
 // A provider deadline of 400 ms with the given identity resolver.
 const deadlineService=(api,resolveArtistIdentitiesFn)=>createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>[api],providerTimeoutMs:400,
@@ -372,13 +410,13 @@ test('optional QQ identity work does not start once its time is spent',async()=>
  reads=0;const spent=await outcome([artistIDs[0]],Date.now());assert.equal(reads,0,'spent time starts no identity read');
  assert.equal(spent,await outcome(null,Date.now()));assert.notEqual(spent,'123');
 });
-// A cached QQ source hint (refresh) is admitted only as it would be without
-// the ID: its identity work belongs to the bounded search. Seed the hint with
-// an ID-admitted acquisition of row 123, then refresh while the legacy search
+// An App Remote answer QQ admitted through identity evidence saves no QQ
+// source hint: QQ re-admits a hint only as it would without the ID, so the
+// hint would cost a refused QQ read on every refresh. Seed with an
+// ID-admitted acquisition of row 123, then refresh while the legacy search
 // answers after 420 ms of a 600 ms provider budget and the identity answers
-// empty after 270 ms. Reading the identity for the hint spent the search's
-// time (504); now both arms give the no-ID answer.
-test('a cached QQ source hint answers as without the App Remote ID and cannot spend the search time',async()=>{
+// empty after 270 ms: no hint read, and both arms give the no-ID answer.
+test('an identity-admitted App Remote QQ answer saves no source hint and a refresh answers as without the ID',async()=>{
  const outcomes=[];
  for(const ids of [[artistIDs[0]],null]) {
   const first=competingQQ({smartbox:[123],legacy:[123],artist:'English Test'}),second=competingQQ({smartbox:[],legacy:[123],legacyDelayMs:420,artist:'English Test'});
@@ -391,9 +429,77 @@ test('a cached QQ source hint answers as without the App Remote ID and cannot sp
   const res=await call(service,second.recording(ids));
   if(ids) {
    assert.equal(seeded.statusCode,200);assert.equal(String(seeded.body.song.id),'123');
-   assert.ok(second.calls.some(keys=>keys.includes('details')&&keys.includes('lyric')),'the hint was read');
+   assert.equal(second.calls.some(keys=>keys.includes('details')&&keys.includes('lyric')),false,'no QQ source hint is read');
   }
   outcomes.push([res.statusCode,res.body?.code??null]);
  }
  assert.deepEqual(outcomes[0],outcomes[1]);assert.deepEqual(outcomes[0],[409,'recording_mismatch']);
+});
+// A QQ hint saved before that rule (or for another reason) is still admitted
+// only as without the ID: getRecording reads no identity for App Remote, so
+// it cannot spend the search's time; Custom mode reads it as before.
+test('a cached QQ source hint reads no identity for App Remote and is refused as without the ID',async()=>{
+ let reads=0;
+ const {api,recording,custom,resolve}=competingQQ({artist:'English Test'});
+ const counted=target=>({...target,resolveArtistIdentities:()=>{reads++;return resolve(target.creditedArtistIDs);}});
+ await assert.rejects(api.getRecording('123',counted(spotifySearchRequest(recording([artistIDs[0]])))),error=>error.code==='recording_mismatch');
+ assert.equal(reads,0);
+ const {song}=await api.getRecording('123',counted(spotifySearchRequest(custom())));
+ assert.equal(song.id,'123');assert.equal(reads,1);
+});
+// One album holds a solo row and a duet row with the same title and length.
+// The incomplete credit cannot tell them apart by score; the duet rule fills
+// only where nothing else is admitted, so the solo row is selected whatever
+// the IDs, and the duet's sheet is never read (an unavailable or conflicting
+// duet sheet cannot reject the solo). The duet alone, or a three-performer
+// row, is admitted with every requested name assigned once.
+test('a solo row the App Remote ID admits outranks a same-album duet; a duet alone is admitted',async()=>{
+ const select=async(rows,options={})=>{
+  const {api,recording,resolve}=competingQQ({smartbox:rows,legacy:rows,artist:'English Test',...options}),target=spotifySearchRequest(recording([artistIDs[0]]));
+  return api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)});
+ };
+ for(const rows of [[123,127],[127,123]])assert.equal((await select(rows)).id,'123',JSON.stringify(rows));
+ // The duet at the lower ID, with a conflicting or an unavailable sheet.
+ for(const rows of [[127,130],[130,127]])for(const options of [{},{cueConflict:[127]},{lyricUnavailable:[127]}])
+  assert.equal((await select(rows,options)).id,'130',JSON.stringify([rows,options]));
+ assert.deepEqual((await select([127])).artistAliasEvidence.performers.map(p=>[p.name,p.rule]),[['Test','catalog_artist_identity'],['Guest','additional']]);
+ assert.deepEqual((await select([128])).artistAliasEvidence.performers.map(p=>p.rule),['catalog_artist_identity','additional','additional']);
+});
+// Two performers with distinct singer MIDs that both belong to the observed
+// artist's identity give two ways to assign the requested name: ambiguous.
+test('an App Remote ID that could name either of two duet performers admits nothing',async()=>{
+ const {api,recording,resolve,entity}=competingQQ({smartbox:[129],legacy:[129],artist:'English Test'});
+ entity.claims.P10410.push({rank:'normal',mainsnak:{snaktype:'value',datavalue:{value:'0025NhlN2yWrP5'}}});
+ const target=spotifySearchRequest(recording([artistIDs[0]]));
+ await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)}),{code:'recording_mismatch'});
+});
+test('before the legacy rows exist QQ never selects a duet: a solo row may still arrive there',async()=>{
+ // Smartbox suggests only the duet 127; the same-album solo 130 arrives with the legacy search.
+ const select=async options=>{
+  const {api,recording,resolve}=competingQQ({artist:'English Test',legacyDelayMs:100,...options}),target=spotifySearchRequest(recording([artistIDs[0]]));
+  return api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)});
+ };
+ assert.equal((await select({smartbox:[127],legacy:[127,130]})).id,'130');
+ // With no solo row anywhere the duet is still admitted, after the legacy rows.
+ assert.equal((await select({smartbox:[127],legacy:[127]})).id,'127');
+ // Sol's round-4 probe: Smartbox also holds a solo 123 that identity evidence
+ // admits but QQ's edition check refuses. The duet still never wins early,
+ // and the compatible solo 130 from the legacy rows is selected.
+ assert.equal((await select({smartbox:[123,127],legacy:[127,130],rowTitles:{123:'Synthetic (《版本故事》电影主题曲)'}})).id,'130');
+});
+test('with the legacy search unavailable QQ never selects a duet: the missing rows may hold a solo',async()=>{
+ // Sol's round-5 probe: Smartbox suggests only the duet 127 and the legacy
+ // search fails, before or after the identity read.
+ for(const legacyDelayMs of [0,100]) {
+  const {api,recording,resolve}=competingQQ({artist:'English Test',smartbox:[127],legacy:[127,130],legacyUnavailable:true,legacyDelayMs});
+  const target=spotifySearchRequest(recording([artistIDs[0]]));
+  await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)}),/QQ provider unavailable/,String(legacyDelayMs));
+ }
+});
+test('a solo row QQ has no sheet for still keeps the duet out',async()=>{
+ // The exact solo 125 answers 24001 to both sheet requests; the duet 127 is
+ // another recording, so QQ answers nothing rather than the duet's sheet.
+ const {api,recording,resolve}=competingQQ({artist:'English Test',smartbox:[127],legacy:[125,127],sheetless:[125],legacyDelayMs:80});
+ const target=spotifySearchRequest(recording([artistIDs[0]]));
+ await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)}),{code:'recording_mismatch'});
 });

@@ -147,7 +147,7 @@ export function createSpotifyLyricsService(dependencies={}) {
             };
             const qualify=(song,raw)=>{
                 return validate(`${label}_validation`,()=>{
-                  const lyrics=cleanLyrics(raw,{duration:song.duration,title:song.title,artist:song.artist});
+                  const lyrics=cleanLyrics(raw,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
                   if(rejectRecordingLyricsFn(lyrics?.lines??[],target))throw new RecordingMismatchError('version_conflict');
                   return hasUsableLyrics(lyrics,{duration:song.duration})?qualifyLyricTiming({song,lyrics,api,target}):null;
                 });

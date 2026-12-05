@@ -2,6 +2,9 @@ import {createRequire} from 'node:module';
 import {revalidatedVocalLine} from './vocal-timing.js';
 import {classifyLyricNotice} from './lyric-notices.js';
 import {creditLabelKey,ambiguousProductionRoles as ambiguousRoles,isProductionRole,isCreditBlockContributor} from './lyric-credit-policy.js';
+import {sameHeadingTitle as sameDescribedHeading,namesOtherWork,namesLatinEdition} from './recording-title.js';
+import {pinyin} from 'pinyin-pro';
+import {simplifyRecordingScript} from './recording-script.js';
 const require=createRequire(import.meta.url);
 const roster=require('../data/lyric-performers.json');
 export const LYRIC_NORMALIZATION_VERSION='lyric-annotations-3';
@@ -163,6 +166,54 @@ function documentPerformerAliases(lines,options,excluded=new Set()) {
   for(const [key,name] of genericLabels)aliases.set(key,name);
   return aliases;
 }
+// A `Title - Artist` heading may carry a soundtrack description the song's
+// title omits, or the other way round: `石楠小札 (《玉簟秋》电视剧燃心守护曲) - 丞磊`
+// heads 石楠小札. Only a recognized description (bracket or dash) is set aside;
+// a rendition, any other bracket or another work must still match.
+const sameHeadingTitle=(value,title)=>sameDescribedHeading(value,title,labelKey);
+// A heading that matches the title only once descriptions are set aside needs
+// affirmative contributor evidence: its contributor side is the song's own
+// credited names joined by credit separators, each whole name optionally
+// followed by one bracketed romanization, `孙楠 (Sun nan)/韩红` for 孙楠 & 韩红.
+// A romanization is the name's toneless pinyin (with the surname reading of
+// its first character), so `孙楠 (Uncut)` is not one.
+// The names are the provider's structured credits (`artists`); without them
+// only the whole artist label counts, so `Earth, Wind & Fire` never lends
+// `Fire`. Prose (`我还在等你`), a rendition (`丞磊 (伴奏)`), an edition
+// (`丞磊 (Live)`) or a further title part keeps the line.
+const headingCreditSeparator=/\s*(?:[/／&＆,，、]|\b(?:feat\.?|ft\.?|featuring|with)\s)\s*/giu;
+const romanizedName=/\s*[(（]([\p{Script=Latin}][\p{Script=Latin}\s.'’-]*)[)）]$/u;
+const latinKey=value=>value.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z]/gu,'').replace(/v/gu,'u');
+// A name is read as written and in Simplified script, since pinyin-pro's
+// surname readings are Simplified (`單依純 (Shan Yichun)`).
+function romanizes(latin,name) {
+  const han=name.normalize('NFKC').trim();
+  if(!/^\p{Script=Han}{1,8}$/u.test(han))return false;
+  const key=latinKey(latin),simplified=simplifyRecordingScript(han);
+  return [...new Set([han,/^\p{Script=Han}{1,8}$/u.test(simplified)?simplified:han])].some(text=>[{},{surname:'head'}]
+    .some(options=>pinyin(text,{toneType:'none',type:'array',...options}).join('').replace(/ü/gu,'u').toLowerCase()===key));
+}
+function creditedContributor(value,options) {
+  const structured=Array.isArray(options.artists)&&options.artists.length>0&&options.artists.every(name=>typeof name==='string'&&name.trim());
+  const names=structured?options.artists:typeof options.artist==='string'?[options.artist]:[];
+  const own=new Set(names.map(labelKey).filter(Boolean));
+  if(typeof value!=='string'||!own.size)return false;
+  const text=value.normalize('NFKC').trim();
+  const named=part=>{
+    if(own.has(labelKey(part)))return true;
+    const match=part.match(romanizedName),name=match?part.slice(0,match.index).trim():'';
+    return !!match&&!namesLatinEdition(match[1])&&own.has(labelKey(name))&&romanizes(match[1],name);
+  };
+  // Whole names between separators, read from the left (a name may itself
+  // contain a separator).
+  const cuts=[...[...text.matchAll(headingCreditSeparator)].map(m=>({left:m.index,right:m.index+m[0].length})),{left:text.length,right:null}];
+  const memo=new Map();
+  const from=start=>{
+    if(!memo.has(start))memo.set(start,cuts.some(cut=>cut.left>start&&named(text.slice(start,cut.left).trim())&&(cut.right===null||from(cut.right))));
+    return memo.get(start);
+  };
+  return from(0);
+}
 // Consume one opening title/header. Matching the title is enough: provider
 // headings often use localized aliases or a different duet-credit spelling.
 function openingHeadingIndex(lines,options,skipping=new Set(),protectedIndices=new Set()) {
@@ -173,10 +224,16 @@ function openingHeadingIndex(lines,options,skipping=new Set(),protectedIndices=n
     if(protectedIndices.has(i))return -1;
     if(labelKey(text)===labelKey(options.title))return i;
     const parts=[...text.normalize('NFKC').matchAll(/[-‐‑–—−|/／:：]/gu)];
-    if(parts.some(match=>{
+    // A line quoting another work than the title's is another song's heading.
+    if(!namesOtherWork(text,options.title)&&parts.some(match=>{
       const left=text.normalize('NFKC').slice(0,match.index),right=text.normalize('NFKC').slice(match.index+1);
+      // The exact title with any contributor side, as before; the title once
+      // descriptions are set aside only with the song's own credited names
+      // (`Synthetic - 我还在等你` is a sung line, not a heading), in either
+      // order.
       return labelKey(left)===labelKey(options.title)&&Boolean(labelKey(right))
-        ||options.artist&&labelKey(right)===labelKey(options.title)&&labelKey(left)===labelKey(options.artist);
+        ||sameHeadingTitle(left,options.title)&&creditedContributor(right,options)
+        ||sameHeadingTitle(right,options.title)&&(Boolean(options.artist)&&labelKey(left)===labelKey(options.artist)||creditedContributor(left,options));
     }))return i;
     if(!skipping.has(i))return -1;
   }

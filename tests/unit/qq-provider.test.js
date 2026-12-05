@@ -55,7 +55,7 @@ function context(rows=[candidate()],lyrics={},extra={}) {
    if(key==='comm')continue;const param=entry.param;
    if(entry.method==='get_song_detail_yqq') {
     const raw=(extra.fastRows??rows).find(r=>r.songid===param.song_id)??rows[0];
-    result[key]={code:0,data:{track_info:{id:raw.detailID??raw.songid,mid:raw.detailMID??raw.songmid,name:raw.songname,title:raw.detailTitle??raw.songname,subtitle:raw.subtitle??'',interval:raw.interval,
+    result[key]={code:0,data:{track_info:{id:raw.detailID??raw.songid,mid:raw.detailMID??raw.songmid,name:raw.songname,title:raw.noDetailTitle?undefined:raw.detailTitle??raw.songname,subtitle:raw.subtitle??'',interval:raw.interval,
      album:{id:raw.albumid,mid:raw.albummid,name:raw.albumname,...(raw.detailAlbumTitle!==undefined?{title:raw.detailAlbumTitle}:{})},singer:raw.singer,...(raw.explicit!==undefined?{explicit:raw.explicit}:{}),
      ...(Object.hasOwn(raw,'language')?{language:raw.language}:{})},...(Object.hasOwn(raw,'languageInfo')?{info:{lan:raw.languageInfo}}:{})}};
    }else result[key]=lyric(param);
@@ -386,6 +386,36 @@ test('QQ bilingual source headers require freshly bound full display lists, pres
  const song=await search(ctx);assert.deepEqual(song.creditedArtistNames,['Test','Guest']);assert.equal(song.lyricsData.lines.length,2);
  const partial=context([],{123:{hex:bilingualQRC.group,fields:{singerName:'Test (테스트)'}}},extra);await assert.rejects(search(partial),{code:'recording_mismatch'});
 });
+test('a QQ duet sheet header may name only some of the song\'s own performers, never anyone else',async()=>{
+ // The fixture sheets carry `[ar:Test]` and `[ar:Other]`.
+ const duet=candidate('123',{singer:[{id:1,mid:'00000000000001',name:'Test'},{id:2,mid:'00000000000002',name:'Guest'}]}),extra={fastRows:[duet],artist:'Test & Guest'};
+ const song=await search(context([],{123:{fields:{singerName:'Test/Guest'}}},extra));
+ assert.equal(song.id,'123');assert.ok(song.lyricsData.lines[0].vocalTiming);
+ await assert.rejects(search(context([],{123:{hex:f.providerArtistConflict,lrc:f.providerArtistConflict,fields:{singerName:'Test/Guest'}}},extra)),{code:'recording_mismatch'});
+ // QQ's structured singer echo still names every performer.
+ await assert.rejects(search(context([],{123:{fields:{singerName:'Test'}}},extra)),{code:'recording_mismatch'});
+});
+test('a QQ sheet may carry the song\'s own primary name when only fresh details add the edition',async()=>{
+ // `[ti:Synthetic]` on QQ's `Synthetic` whose display title is `Synthetic (Live)`.
+ const live=candidate('123',{songname:'Synthetic',detailTitle:'Synthetic (Live)'}),extra={fastRows:[live],title:'Synthetic (Live)'};
+ const song=await search(context([],{123:{fields:{songName:'Synthetic (Live)'}}},extra));
+ assert.equal(song.title,'Synthetic (Live)');assert.ok(song.lyricsData.lines[0].vocalTiming);
+ // Only the sheet header: QQ's structured song name must still name the title.
+ await assert.rejects(search(context([],{123:{fields:{songName:'Synthetic'}}},extra)),{code:'recording_mismatch'});
+ // A display title that adds a guest, not an edition, grants nothing.
+ const guest=candidate('123',{songname:'Synthetic',detailTitle:'Synthetic (feat. Guest)'});
+ await assert.rejects(search(context([],{123:{fields:{songName:''}}},{fastRows:[guest],title:'Synthetic (feat. Guest)'})),{code:'recording_mismatch'});
+ // An edition in QQ's own primary name is not dropped by the sheet.
+ const named=candidate('123',{songname:'Synthetic (Live)',detailTitle:'Synthetic (Live)'});
+ await assert.rejects(search(context([],{123:{fields:{songName:''}}},{fastRows:[named],title:'Synthetic (Live)'})),{code:'recording_mismatch'});
+ // A sheet naming the live edition stays a conflict for the studio recording.
+ await assert.rejects(search(context([candidate()],{123:{hex:f.providerTitleConflict}})),{code:'recording_mismatch'});
+});
+test('a QQ duet sheet header names whole performers from the structured singer list',async()=>{
+ // One performer, `Other`, displayed as `Test & Group`: `[ar:Test]` is not one of its names.
+ const single=candidate('123',{singer:[{id:1,mid:'00000000000001',name:'Other',title:'Test & Group'}]});
+ await assert.rejects(search(context([],{123:{fields:{singerName:'Other'}}},{fastRows:[single],artist:'Other'})),{code:'recording_mismatch'});
+});
 test('QQ serialized or legacy labels cannot manufacture fresh display-label authority',async()=>{
  const row=candidate('123',{songname:'Blueming',detailTitle:'Blueming',singer:[{id:1,mid:'00000000000001',name:'IU',title:'IU (아이유)'}]});
  const options={artist:'IU',title:'Blueming'},settings={hex:bilingualQRC.iu,fields:{songName:'',singerName:''}};
@@ -600,4 +630,251 @@ test('QQ does not forward account headers and sanitizes transport errors and pre
  const ctx=context(undefined,undefined,{headers:{Authorization:'Bearer do-not-send',Cookie:'do-not-send'}});await search(ctx);assert.ok(ctx.calls.every(c=>!c.init.headers.Authorization&&!c.init.headers.Cookie));
  const failed=context();failed.fetchFn=async url=>{throw new Error('network '+url+' response body secret');};await assert.rejects(search(failed),e=>e.message==='QQ provider unavailable');
  const ctl=new AbortController();ctl.abort();const cancelled=context(undefined,undefined,{signal:ctl.signal});await assert.rejects(search(cancelled),{name:'AbortError'});assert.equal(cancelled.calls.length,0);
+});
+test('QQ release-label and dash-description equivalences apply to Spotify requests only',async()=>{
+ // QQ files `Synthetic (Live)` (display title) on `Example 第12期`; the request's album repeats the live marker.
+ const live=candidate('123',{songname:'Synthetic',detailTitle:'Synthetic (Live)',albumname:'Example 第12期'});
+ const target={fastRows:[live],title:'Synthetic (Live)',album:'Example (第12期Live)'},sheet={123:{fields:{songName:''}}};
+ assert.equal((await search(context([live],sheet,{...target,recordingProvider:'spotify',creditedArtistNames:['Test']}))).id,'123');
+ await assert.rejects(search(context([live],sheet,target)),{code:'recording_mismatch'});
+ // A Spotify dash theme description is not an edition of QQ's bare title on the same album.
+ const dash={fastRows:[candidate()],title:'Synthetic - 《Work》電視劇片尾曲'};
+ assert.equal((await search(context([candidate()],{}, {...dash,recordingProvider:'spotify',creditedArtistNames:['Test']}))).id,'123');
+ await assert.rejects(search(context([candidate()],{},dash)),{code:'recording_mismatch'});
+});
+test('QQ searches a bilingual Spotify title by its own wording only',async()=>{
+ const wordings=ctx=>({smartbox:ctx.calls.filter(c=>c.url.pathname.endsWith('smartbox_new.fcg')).map(c=>c.url.searchParams.get('key')),
+  legacy:ctx.calls.filter(c=>c.url.pathname.endsWith('client_search_cp')).map(c=>c.url.searchParams.get('w'))});
+ for(const extra of [{recordingProvider:'spotify',creditedArtistNames:['Test'],title:'Synthetic (合成)'},{title:'Synthetic (合成)'}]) {
+  const ctx=context([],{},extra);await search(ctx).catch(()=>{});
+  assert.deepEqual(wordings(ctx),{smartbox:['Synthetic (合成) Test'],legacy:['Test Synthetic (合成)']});
+ }
+});
+test('a QQ sheet carries the primary name only when the display title adds a recognized edition',async()=>{
+ // `[ti:Synthetic]` on QQ's `Synthetic` displayed as `Synthetic (Other Song)`: an unknown annotation.
+ const other=candidate('123',{songname:'Synthetic',detailTitle:'Synthetic (Other Song)'});
+ await assert.rejects(search(context([],{123:{fields:{songName:''}}},{fastRows:[other],title:'Synthetic (Other Song)'})),{code:'recording_mismatch'});
+ const live=candidate('123',{songname:'Synthetic',detailTitle:'Synthetic (Live)'});
+ assert.equal((await search(context([],{123:{fields:{songName:''}}},{fastRows:[live],title:'Synthetic (Live)'}))).id,'123');
+});
+test('a QQ sheet header may name one performer by a whole display name that contains a separator',async()=>{
+ // `[ar:Test (테스트) & Guest (嘉宾)]` is performer 1's whole display name.
+ const row=candidate('123',{singer:[{id:1,mid:'00000000000001',name:'Test',title:'Test (테스트) & Guest (嘉宾)'},{id:2,mid:'00000000000002',name:'Other'}]});
+ const extra={fastRows:[row],artist:'Test & Other',recordingProvider:'spotify',creditedArtistNames:['Test','Other']};
+ const song=await search(context([],{123:{hex:bilingualQRC.group,fields:{singerName:''}}},extra));
+ assert.equal(song.id,'123');assert.equal(song.lyricsData.lines.length,2);
+ // Its pieces are not performers of this song.
+ const pieces=candidate('123',{singer:[{id:1,mid:'00000000000001',name:'Test',title:'Test (테스트) & Other (嘉宾)'},{id:2,mid:'00000000000002',name:'Other'}]});
+ await assert.rejects(search(context([],{123:{hex:bilingualQRC.group,fields:{singerName:''}}},{...extra,fastRows:[pieces]})),{code:'recording_mismatch'});
+});
+test('a QQ sheet carries the primary name only when the whole display annotation is edition wording',async()=>{
+ // `出版风云` contains 版 but is not an edition; `Radio Edit` is one, words and all.
+ const other=candidate('123',{songname:'Synthetic',detailTitle:'Synthetic (出版风云)'});
+ await assert.rejects(search(context([],{123:{fields:{songName:''}}},{fastRows:[other],title:'Synthetic (出版风云)'})),{code:'recording_mismatch'});
+ // A closed edition grammar: `Theme`, `OST` and `Bonus` are not editions.
+ for(const display of ['Synthetic (Theme)','Synthetic (OST)','Synthetic (Bonus)']) {
+  const row=candidate('123',{songname:'Synthetic',detailTitle:display});
+  await assert.rejects(search(context([],{123:{fields:{songName:''}}},{fastRows:[row],title:display})),{code:'recording_mismatch'},display);
+ }
+ for(const display of ['Synthetic (Radio Edit)','Synthetic (Live Version)','Synthetic (Live版)','Synthetic - 2011 Remaster']) {
+  const row=candidate('123',{songname:'Synthetic',detailTitle:display});
+  assert.equal((await search(context([],{123:{fields:{songName:''}}},{fastRows:[row],title:display}))).id,'123',display);
+ }
+});
+test('a QQ sheet header naming a name two performers share is ambiguous',async()=>{
+ // Performer 2, `Other`, is also displayed as `Test`: the fixture's `[ar:Test]` could name either.
+ const row=candidate('123',{singer:[{id:1,mid:'00000000000001',name:'Test'},{id:2,mid:'00000000000002',name:'Other',title:'Test'}]});
+ const extra={fastRows:[row],artist:'Test & Other',recordingProvider:'spotify',creditedArtistNames:['Test','Other']};
+ await assert.rejects(search(context([],{123:{fields:{singerName:''}}},extra)),{code:'recording_mismatch'});
+ // Distinct names: the header names performer 1 alone.
+ const distinct=candidate('123',{singer:[{id:1,mid:'00000000000001',name:'Test'},{id:2,mid:'00000000000002',name:'Other'}]});
+ assert.equal((await search(context([],{123:{fields:{singerName:''}}},{...extra,fastRows:[distinct]}))).id,'123');
+});
+test('a QQ sheet header that could name one performer or two is ambiguous',async()=>{
+ // Sol's round-4 probe: a compound name equal to two other performers'
+ // names joined by `&`. The fixture header `[ar:Test (테스트) & Guest (嘉宾)]`
+ // names either performer 1 alone or performers 2 and 3.
+ const names=['Test (테스트) & Guest (嘉宾)','Test (테스트)','Guest (嘉宾)'];
+ const row=candidate('123',{singer:names.map((name,index)=>({id:index+1,mid:String(index+1).padStart(14,'0'),name}))});
+ await assert.rejects(search(context([],{123:{hex:bilingualQRC.group,fields:{singerName:''}}},{fastRows:[row],artist:names.join(' & '),recordingProvider:'spotify',creditedArtistNames:names})),{code:'recording_mismatch'});
+});
+test('a QQ sheet header with three readings is read whole: a third reading naming other singers refuses it',async()=>{
+ // Sol's round-5 probe: performers `Test`, `Guest`, `Test & Guest` and
+ // `Test & Test`. `[ar:Test & Test & Guest]` reads as Test + `Test & Guest`
+ // or as `Test & Test` + Guest, two different sets of singers.
+ const names=['Test','Guest','Test & Guest','Test & Test'];
+ const row=candidate('123',{singer:names.map((name,index)=>({id:index+1,mid:String(index+1).padStart(14,'0'),name}))});
+ const ctx=context([],{123:{fields:{songName:'',singerName:''}}},{fastRows:[row],artist:names.join(' & '),recordingProvider:'spotify',creditedArtistNames:names});
+ const song=await search(ctx),api=new QQMusicAPI();
+ const cached=value=>api.getLyrics('123',{...ctx,song:{...song,lyricsData:{...song.lyricsData,providerLyricLabels:[{kind:'ar',value}]}}});
+ await assert.rejects(cached('Test & Test & Guest'),{code:'recording_mismatch'});
+ // One set of singers: `Guest & Test & Test` reads only as Guest + `Test & Test`.
+ assert.ok(await cached('Guest & Test & Test'));
+});
+// Song 2 of the seven reported songs: the review binds this exact Spotify item
+// to QQ 97162 (spotify-reviewed-sources.json).
+// Synthetic rows under QQ's own headers and opening heading for 97162.
+const mythQRC='0c8d67dd3e549974b64ed2680459f13881aa15d10db4cc8324b86311d0d741bd6af5d8724f2b7571b2b2bf976be395e49ce543e87bf085b0d05bc5f45ffab18497794dba433cdf05275ea59d80582e190c6d40b80bf669a892399d81dc18be298647a132bcaecf33870ecb2f4bdb1b2575de5705a33d36bc9c6442a812cd243c1d2c21b270e109ebf867857379679834231c439d5afe7d31b38dcfe9d5f2a0a4ffe26a6c84d2499440bd66c0baf50ef90c3d1b2a5cab8c68fe52ce1c809ed1aa1b1758046fd21ced180dfcada60e1798d5c4290b0e9d284280b41b0eea52004681caa9e3d7fedd90dc3f8ef18bcb9cc524c383907fb646da09929c0a60f414098fe2d3587fd13b50df32f557b09b905d';
+const mythSheet={97162:{hex:mythQRC,fields:{songName:'',singerName:''}}};
+const myth={recordingProvider:'spotify',recordingItemID:'1pzWTdNiR4m93WR3YaGhnB',artist:'孫楠',title:'Beautiful Myth (美麗的神話)',album:'Myth (神話)',duration:292,
+ creditedArtistNames:['孫楠'],creditedArtistsComplete:false};
+const mythRow=(changes={})=>candidate('97162',{songmid:'001I6gzS3LufWy',songname:'美丽的神话',subtitle:'《神话》电影主题曲',albumid:8170,albummid:'000IIrQW0fOJN7',albumname:'忘不了你',interval:292,
+ singer:[{id:138,mid:'0019iLuN2glWFi',name:'孙楠'},{id:4419,mid:'003WlPvN2EvRaj',name:'韩红'}],...changes});
+const searched=ctx=>ctx.calls.filter(c=>/smartbox_new|client_search_cp/.test(c.url.pathname)).length;
+test('a reviewed Spotify item reads its reviewed QQ source by ID and searches nothing',async()=>{
+ for(const ids of [undefined,['0CxNT2689kPeISWh2eLMZO']]) {
+  const ctx=context([mythRow()],mythSheet,{...myth,...(ids?{creditedArtistIDs:ids}:{})});
+  const song=await search(ctx);
+  assert.equal(song.id,'97162');assert.equal(song.providerAlbumID,'8170');assert.equal(song.artistAliasEvidence.policy,'reviewed-spotify-source-1');
+  // The heading `美丽的神话 (《神话》电影主题曲) - 孙楠 (Sun nan)/韩红` is not a lyric row.
+  assert.deepEqual(song.lyricsData.lines.map(line=>line.text),['First','Second']);assert.equal(searched(ctx),0);
+  assert.ok(await new QQMusicAPI().getLyrics('97162',{...ctx,song}));
+ }
+});
+test('a reviewed QQ source that no longer matches its review fails without another search',async()=>{
+ // Sol's round-6 probe: the subtitle names the work and its medium. Sol's
+ // round-7 probe: QQ's own display title must be there, not filled in from the
+ // primary name.
+ for(const changes of [{subtitle:'《另一部》电视剧主题曲'},{subtitle:'《神话》电视剧主题曲'},{subtitle:''},{detailTitle:'美丽的神话 (Live)'},{detailTitle:''},{noDetailTitle:true},
+  {albumid:8171},{albumname:'Other'},{interval:299},{songname:'美丽的神话 (Live)'},{songname:'美丽的童话'},
+  {singer:[{id:138,mid:'0019iLuN2glWFi',name:'孙楠'}]},{singer:[{id:138,mid:'0019iLuN2glWFi',name:'孙楠'},{id:4420,mid:'003WlPvN2EvRaj',name:'韩红'}]},
+  {singer:[{id:138,mid:'0019iLuN2glWFi',name:'孙楠'},{id:4419,mid:'003WlPvN2EvRaj',name:'Other'}]}]) {
+  const ctx=context([mythRow(changes)],mythSheet,myth);
+  await assert.rejects(search(ctx),{code:'recording_mismatch'},JSON.stringify(changes));
+  assert.equal(searched(ctx),0,JSON.stringify(changes));
+ }
+});
+test('another Spotify item, or a changed request, is never bound to the reviewed source',async()=>{
+ for(const changes of [{recordingItemID:'0123456789ABCDEFGHIJKL'},{title:'Beautiful Myth Uncut (美麗的神話)'},{album:'Myth Deluxe (神話)'},{duration:299},
+  {creditedArtistNames:['韩红'],artist:'韩红'},{creditedArtistIDs:['0123456789ABCDEFGHIJKL']},
+  // Sol's round-6 probes: a complete one-artist credit is not App Remote's
+  // observation, and a complete credit needs its reviewed artist IDs.
+  {creditedArtistsComplete:true},{creditedArtistsComplete:true,creditedArtistIDs:['0CxNT2689kPeISWh2eLMZO']},
+  {creditedArtistsComplete:true,creditedArtistNames:['孫楠','韓紅'],artist:'孫楠 & 韓紅'},
+  {creditedArtistsComplete:true,creditedArtistNames:['孫楠','韓紅'],artist:'孫楠 & 韓紅',creditedArtistIDs:['0CxNT2689kPeISWh2eLMZO','0123456789ABCDEFGHIJKL']},
+  {recordingProvider:undefined}]) {
+  const ctx=context([mythRow()],mythSheet,{...myth,...changes,fastRows:[mythRow()]});
+  const song=await search(ctx).catch(error=>error);
+  assert.ok(searched(ctx)>0,JSON.stringify(changes));
+  assert.notEqual(song?.artistAliasEvidence?.policy,'reviewed-spotify-source-1',JSON.stringify(changes));
+  if(changes.recordingProvider===undefined&&Object.hasOwn(changes,'recordingProvider'))continue;
+  assert.equal(song.code,'recording_mismatch',JSON.stringify(changes));
+ }
+});
+test('a complete Spotify credit with its reviewed artist IDs binds the reviewed QQ source',async()=>{
+ const ctx=context([mythRow()],mythSheet,{...myth,creditedArtistsComplete:true,creditedArtistNames:['孫楠','韓紅'],artist:'孫楠 & 韓紅',
+  creditedArtistIDs:['0CxNT2689kPeISWh2eLMZO','1kLqxXjyc7OwDJopftAH86']});
+ const song=await search(ctx);
+ assert.equal(song.id,'97162');assert.equal(song.artistAliasEvidence.policy,'reviewed-spotify-source-1');assert.equal(searched(ctx),0);
+});
+test('a QQ sheet header that names one singer twice is refused',async()=>{
+ // Sol's round-6 probe: `[ar:Test & Test]` for a solo Test, and beside another singer.
+ for(const singer of [[{id:1,mid:'00000000000001',name:'Test'}],[{id:1,mid:'00000000000001',name:'Test'},{id:2,mid:'00000000000002',name:'Other'}]]) {
+  const names=singer.map(s=>s.name),row=candidate('123',{singer});
+  const ctx=context([],{123:{fields:{songName:'',singerName:''}}},{fastRows:[row],artist:names.join(' & '),recordingProvider:'spotify',creditedArtistNames:names});
+  const song=await search(ctx),api=new QQMusicAPI();
+  const cached=value=>api.getLyrics('123',{...ctx,song:{...song,lyricsData:{...song.lyricsData,providerLyricLabels:[{kind:'ar',value}]}}});
+  await assert.rejects(cached('Test & Test'),{code:'recording_mismatch'},names.join());
+  assert.ok(await cached('Test'),names.join());assert.ok(await cached(names.slice().reverse().join(' & ')),names.join());
+ }
+});
+test('QQ refuses another edition or recording named in a Latin description or with a theme role',async()=>{
+ // Sol's round-8 probes, for a Spotify request and for Apple's legacy request.
+ const title='Synthetic (《Alpha》电视剧故事曲)';
+ // Sol's and Neon's round-9 probes: Han edition wording and a hyphenated
+ // edition word in a Latin description.
+ for(const extra of [{recordingProvider:'spotify',creditedArtistNames:['Test']},{}])for(const [songname,admitted] of [['Synthetic (From "Alpha" - TV Size)',false],['Synthetic (《Alpha》电视剧重新灌錄主題曲)',false],['Synthetic (From "Alpha")',true],
+   ['Synthetic (From "Alpha" 重新灌錄主題曲)',false],['Synthetic (From "Alpha" - TV-Size)',false],['Synthetic (From "Alpha" - 粤语版)',false],
+   // Sol's round-10 probes: an edition word written with an en dash.
+   ['Synthetic (From "Alpha" - TV–Size)',false],['Synthetic (From "Alpha" Re–Recording)',false]]) {
+  const row=candidate('123',{songname});
+  const ctx=context([row],{},{fastRows:[row],title,...extra});
+  const read=new QQMusicAPI().getRecording('123',ctx),label=JSON.stringify([songname,extra.recordingProvider]);
+  if(admitted)assert.equal((await read).song.id,'123',label);
+  else await assert.rejects(read,{code:'recording_mismatch'},label);
+ }
+});
+test('QQ refuses a cut or a style named after a medium for the plain song',async()=>{
+ // Sol's round-11 probes, for a Spotify request and for Apple's legacy request:
+ // a medium is set aside only as a label.
+ for(const extra of [{recordingProvider:'spotify',creditedArtistNames:['Test']},{}])for(const [songname,admitted] of [['Synthetic (From the Short Film "Alpha" – Director’s Cut)',false],
+   ['Synthetic (《甲》主题曲 音乐剧风格)',false],['Synthetic (From the Short Film "Alpha")',true],['Synthetic (音乐剧《甲》主题曲)',true],
+   // Sol's round-12 probe.
+   ['Synthetic (From the Short Film "Alpha" - Uncut)',false],
+   // Sol's round-13 probes: a musical-style rendition and an excerpt.
+   ['Synthetic (《甲》主题曲 音乐剧式)',false],['Synthetic (《甲》主题曲 音乐剧选段)',false],['Synthetic (From the Musical "Alpha" - Excerpt)',false],
+   // Sol's round-14 probes.
+   ['Synthetic (《甲》主题曲 音乐剧 风)',false],['Synthetic (《甲》主题曲 音乐剧·风)',false],['Synthetic (From the Musical "Alpha" - Original Cast Recording)',false],
+   ['Synthetic (From the Musical "Alpha")',true],
+   // Sol's round-15 probes beside the ordinary film description.
+   ['Synthetic (《甲》电影·感主题曲)',false],['Synthetic (《甲》电视剧风主题曲)',false],['Synthetic (《甲》电影主题曲)',true],
+   // Sol's round-16 probes.
+   ['Synthetic (《甲》影集风片尾曲)',false],['Synthetic (From "Alpha" TV Special 风)',false],
+   ['Synthetic (From the TV Series 风起陇西)',true],['Synthetic (《甲》主题曲 - 电影 | 感动插曲)',true],
+   // Sol's round-17 probes.
+   ['Synthetic (《甲》音乐剧式的片尾曲)',false],['Synthetic (《甲》音乐剧式片头主题曲)',false],['Synthetic (《甲》电视剧风中文主题曲)',false],
+   ['Synthetic (From the Film 风)',true],['Synthetic (From "Alpha" Film 风)',false],
+   // Neon's round-17 probes.
+   ['Synthetic (《甲》电影风第1话片尾曲)',false],['Synthetic (From "Alpha" Film 风OST)',false],
+   // Opus's round-18 probes.
+   ['Synthetic (《甲》电视剧风的故事主题曲)',true],['Synthetic (From the Musical Film 风)',true],
+   // Sol's round-18 probes, beside the descriptions without a style.
+   ['Synthetic (《甲》电视剧风片头中文主题曲)',false],['Synthetic (《甲》电影感片头第1话主题曲)',false],['Synthetic (From the Film – 风 "Alpha")',false],
+   ['Synthetic (From the Made-for-TV Movie 风)',true],['Synthetic (From the Documentary Film 风)',true],
+   ['Synthetic (《甲》电视剧片头中文主题曲)',true],['Synthetic (《甲》电影片头第1话主题曲)',true],
+   // Sol's round-19 probes, beside their controls.
+   ['Synthetic (《甲》电视剧风原声音乐剧主题曲)',false],['Synthetic (《甲》电影风故事第 1 话主题曲)',false],['Synthetic (《甲》主题曲 | the Film 风)',false],
+   ['Synthetic (From the Made‑for‑TV Movie – 风 "Alpha")',false],['Synthetic (《甲》电视剧原声音乐剧主题曲)',true],['Synthetic (《甲》电影故事第 1 话主题曲)',true],
+   ['Synthetic (《甲》主题曲 | From the Film 风)',true],['Synthetic (From the Made‑for‑TV Movie 风)',true],
+   // Opus's and Neon's round-19 probes, beside a control.
+   ['Synthetic (《甲》电视剧风原声带主题曲)',false],['Synthetic (From "Alpha" Film 风OST专辑)',false],['Synthetic (From the Film Alpha and Film 风)',false],
+   ['Synthetic (《甲》电视剧原声带主题曲)',true],
+   // Opus's and Sol's round-20 probes, beside a control.
+   ['Synthetic (《甲》电视剧风🎵主题曲)',false],['Synthetic (From the Anime—the Film 风)',false],['Synthetic (From "Alpha" Film 风🎵OST)',false],
+   ['Synthetic (《甲》电视剧🎵主题曲)',true],
+   // Neon's round-20 probes, beside a control.
+   ['Synthetic (From the Film Alpha— Film 风)',false],['Synthetic (《甲》电视剧风影视原声带主题曲)',false],['Synthetic (《甲》电视剧影视原声带主题曲)',true],
+   // Opus's and Neon's round-21 probes, beside their controls.
+   ['Synthetic (《甲》电视剧风影视主题曲)',false],['Synthetic (《甲》影视主题曲)',true],['Synthetic (《甲》电视剧风电视原声带主题曲)',false],['Synthetic (《甲》电视原声带主题曲)',true]]) {
+  const row=candidate('123',{songname});
+  const ctx=context([row],{},{fastRows:[row],title:'Synthetic',...extra});
+  const read=new QQMusicAPI().getRecording('123',ctx),label=JSON.stringify([songname,extra.recordingProvider]);
+  if(admitted)assert.equal((await read).song.id,'123',label);
+  else await assert.rejects(read,{code:'recording_mismatch'},label);
+ }
+});
+test('QQ refuses a TV special\'s song for a film theme',async()=>{
+ // Sol's round-10 probe: `TV Special` named no medium, so QQ admitted it.
+ const title='Synthetic (From the Motion Picture "Alpha")';
+ for(const extra of [{recordingProvider:'spotify',creditedArtistNames:['Test']},{}])for(const [songname,admitted] of [['Synthetic (From the TV Special "Alpha")',false],['Synthetic (From the Film "Alpha")',true]]) {
+  const row=candidate('123',{songname});
+  const ctx=context([row],{},{fastRows:[row],title,...extra});
+  const read=new QQMusicAPI().getRecording('123',ctx),label=JSON.stringify([songname,extra.recordingProvider]);
+  if(admitted)assert.equal((await read).song.id,'123',label);
+  else await assert.rejects(read,{code:'recording_mismatch'},label);
+ }
+});
+test('QQ refuses a source on the described work\'s soundtrack album in the other medium',async()=>{
+ // Sol's round-6 probe, for a Spotify single and for Apple's legacy request.
+ const title='Synthetic (《甲》电影故事曲)';
+ for(const extra of [{recordingProvider:'spotify',creditedArtistNames:['Test']},{}])for(const [album,admitted] of [['甲 电视剧原声带',false],['甲 Original Television Soundtrack',false],['甲 电影原声带',true]]) {
+  const row=candidate('123',{albumname:album});
+  const ctx=context([row],{},{fastRows:[row],title,album:title,...extra});
+  const read=new QQMusicAPI().getRecording('123',ctx),label=JSON.stringify([album,extra.recordingProvider]);
+  if(admitted)assert.equal((await read).song.id,'123',label);
+  else await assert.rejects(read,{code:'recording_mismatch'},label);
+ }
+});
+test('QQ reads a TV or theatrical soundtrack album label as its medium',async()=>{
+ // Sol's round-11 probe, for a Spotify single and for Apple's legacy request.
+ for(const extra of [{recordingProvider:'spotify',creditedArtistNames:['Test']},{}])for(const [title,album,admitted] of [['Synthetic (From the Motion Picture "Alpha")','Alpha Original TV Soundtrack',false],
+   ['Synthetic (From the Motion Picture "Alpha")','Alpha Original Motion Picture Soundtrack',true],['Synthetic (《甲》电视剧主题曲)','甲 剧场版原声带',false],['Synthetic (《甲》电视剧主题曲)','甲 电视剧原声带',true],
+   // Sol's round-12 probe.
+   ['Synthetic (From the Television Series "Alpha")','Alpha Made-for-TV Movie Soundtrack',false]]) {
+  const row=candidate('123',{albumname:album});
+  const ctx=context([row],{},{fastRows:[row],title,album:title,...extra});
+  const read=new QQMusicAPI().getRecording('123',ctx),label=JSON.stringify([title,album,extra.recordingProvider]);
+  if(admitted)assert.equal((await read).song.id,'123',label);
+  else await assert.rejects(read,{code:'recording_mismatch'},label);
+ }
 });

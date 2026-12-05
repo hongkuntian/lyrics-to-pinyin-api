@@ -116,6 +116,18 @@ test('reviewed Spotify ensemble recovery never authorizes a changed item, roster
  }
 });
 
+test('reviewed Spotify ensemble keeps 72b57db\'s binding for a complete credit without artist IDs',async()=>{
+ // Sol's round-7 probe: the entry reads 5276925 directly whether or not the
+ // complete credit carries its IDs; IDs that are there must be the reviewed ones.
+ const {artist_ids:_ids,...metadata}=ensemble.recording.metadata,noIDs=spotifySearchRequest({...ensemble.recording,metadata});
+ assert.equal(noIDs.creditedArtistIDs,undefined);
+ const {api,calls}=fixture(ensemble),song=await api.searchSong(noIDs.artist,noIDs.title,noIDs);
+ assert.equal(String(song.id),'5276925');assert.equal(calls.includes('/search'),false);
+ assert.equal(song.artistAliasEvidence.policy,'reviewed-spotify-source-1');
+ const wrong=spotifySearchRequest({...ensemble.recording,metadata:{...metadata,artist_ids:ensemble.recording.metadata.artist_ids.map((id,index)=>index?id:'0123456789ABCDEFGHIJKL')}});
+ const other=fixture(ensemble);await other.api.searchSong(wrong.artist,wrong.title,wrong).catch(()=>null);
+ assert.equal(other.calls.includes('/search'),true);
+});
 test('separate Spotify download budget cannot extend the acquisition deadline or start words after metadata timeout',async()=>{
  const slow=fixture(duet,{searchDelay:100});
  const stopped=await acquire(service(slow.api,{providerTimeoutMs:40}),duet.recording);

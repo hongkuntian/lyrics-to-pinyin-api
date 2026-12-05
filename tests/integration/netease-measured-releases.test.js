@@ -261,3 +261,18 @@ for(const provider of ['apple','spotify'])test(`${provider}: handler publishes s
  assert.deepEqual(res.body.lines.map(l=>l.timestamp),[10.12,30.12]);
  assert.equal(res.body.lines.reduce((n,l)=>n+(l.vocalTiming?.segments.length??0),0),2);
 });
+
+// Sol's round-10 finding, for the editions: a row matched only once a
+// description this change reads is set aside (the bare title) is not an
+// edition of a row 72b57db already matched by its whole title. The credit is
+// the catalog's own, so no profile read is needed.
+for(const provider of ['apple','spotify'])test(`${provider}: a row 72b57db matched keeps 72b57db's editions`,async()=>{
+ const title='大約在冬季 (《甲》电视剧故事曲)',artist='齐秦',policy=provider==='spotify'?{recordingProvider:'spotify',creditedArtistNames:[artist]}:{};
+ const exact=raw(2113005420,{name:'大约在冬季 (《甲》电视剧故事曲)',album:{name:target.album}}),bare=raw(1903585770);
+ const f=fixture({rows:[exact,bare],title,artist,...policy});
+ assert.equal((await f.api.searchSong(artist,title,f.context)).id,exact.id);
+ assert.deepEqual(f.calls.map(u=>u.pathname),['/search']);
+ // A newly matched anchor still has its editions.
+ const g=fixture({rows:[raw(2113005420,{album:{name:target.album}}),bare],title,artist,...policy});
+ assert.equal((await g.api.searchSong(artist,title,g.context)).id,bare.id);
+});

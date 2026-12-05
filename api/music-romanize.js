@@ -166,7 +166,7 @@ export function createMusicRomanizeService(dependencies={}) {
                   if(!song)return null;
                   if(recordingScore(song,target)<0||(duration!=null&&song.duration!=null&&Math.abs(duration-song.duration)>3))throw new RecordingMismatchError();
                   if(ordinary)matched=true;
-                  let lyrics=cleanLyrics(raw??await measure(`${label}_lyrics`,()=>api.getLyrics(song.id,{...target,signal,song})),{duration:song.duration,title:song.title,artist:song.artist,catalogID:catalog_id});
+                  let lyrics=cleanLyrics(raw??await measure(`${label}_lyrics`,()=>api.getLyrics(song.id,{...target,signal,song})),{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames,catalogID:catalog_id});
                   if(rejectRecordingLyricsFn(lyrics?.lines??[],request))throw new RecordingMismatchError('lyric_version_conflict');
                   const candidate=await applyTimingCorrectionFn({song,lyrics,api,target,recordingTarget:request},request,{signal,deadline:providerDeadline});
                   return hasUsableLyrics(candidate.lyrics,{duration:candidate.song.duration})?candidate:null;
@@ -185,7 +185,7 @@ export function createMusicRomanizeService(dependencies={}) {
                   }
                 }catch(error){diagnose(api.name,error.reason??'source_hint_rejected',error.matchDiagnostics);}signal.throwIfAborted();}
                 const discovered=probe?await probe.promise:null;if(discovered?.error)throw discovered.error;
-                const song=probe?discovered.song:await measure(`${label}_search`,()=>api.searchSong(target.artist,target.title,{album:target.album,duration:target.duration,catalog_id:target.catalog_id||catalog_id,...(typeof target.explicit==='boolean'?{explicit:target.explicit}:{}),...(target.artist_entities?.length?{artist_entities:target.artist_entities}:{}),signal}));
+                const song=probe?discovered.song:await measure(`${label}_search`,()=>api.searchSong(target.artist,target.title,{album:target.album,duration:target.duration,catalog_id:target.catalog_id||catalog_id,...(typeof target.explicit==='boolean'?{explicit:target.explicit}:{}),...(target.artist_entities?.length?{artist_entities:target.artist_entities}:{}),signal,providerDeadlineAtMS:providerDeadline}));
                 if(!song){diagnose(api.name,'not_found');return hintCandidate;}
                 return chooseLyricCandidate(hintCandidate,await validateSource(song,undefined,true));
               },Math.max(1,providerDeadline-Date.now()),parentSignal);
@@ -255,7 +255,7 @@ export function createMusicRomanizeService(dependencies={}) {
         const responseFor=result=>{if(!formatted.has(result))formatted.set(result,scope?.own?scope.own(formatCandidate(result)):formatCandidate(result));return formatted.get(result);};
         const formatCandidate=async result=> {
           const {song,api,target}=result;
-          const lyrics=cleanLyrics(result.lyrics,{duration:song.duration,title:song.title,artist:song.artist,catalogID:catalog_id});
+          const lyrics=cleanLyrics(result.lyrics,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames,catalogID:catalog_id});
           const cacheable=result.timingCorrection?.status!=='untimed_fallback';
           const languageDetails=analyzeLyricLanguageFn(lyrics.lines.map(line=>line.text || ''),{genres:resolution?.genres??[],verified:Boolean(resolution),
             providerEvidence:lyrics.providerLanguageEvidence,providerSource:providerLanguageSource(api.name,song.id)});

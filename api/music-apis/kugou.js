@@ -6,6 +6,7 @@ import {parseLRC} from '../utils/lrc.js';
 import {cleanLyrics} from '../utils/lyric-quality.js';
 import {decodeKRC,parseKRC} from '../utils/kugou-krc.js';
 import {sameRecordingNames,recordingScore,findRecording,RecordingMismatchError,normalizeRecordingText,searchTitle} from '../utils/recording-match.js';
+import {sameHeadingTitle,namesOtherWork} from '../utils/recording-title.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {kugouLanguageObservations,mergeLanguageObservations,bindProviderLanguageObservations} from '../utils/provider-language-evidence.js';
 
@@ -64,13 +65,20 @@ async function requestJSON(path,params,context) {
   }
 }
 function header(text,song) {
-  const parts=text.normalize('NFKC').split(/\s+[-–—]\s+/u);
-  if(parts.length!==2) return false;
-  const title=value=>normalizeRecordingText(value.replace(/\s*\(正式版\)\s*$/u,''));
-  const artist=value=>normalizeRecordingText(value);
-  const expectedTitle=title(song.title),expectedArtist=artist(song.artist);
-  return (title(parts[0])===expectedTitle && artist(parts[1])===expectedArtist)
-    || (artist(parts[0])===expectedArtist && title(parts[1])===expectedTitle);
+  const value=text.normalize('NFKC'),cuts=[...value.matchAll(/\s+[-–—]\s+/gu)];
+  // A heading may carry a soundtrack description the song's title omits, or
+  // the other way round, bracket or dash (sameHeadingTitle). A heading quoting
+  // another work is another song's.
+  if(!cuts.length||namesOtherWork(value,song.title)) return false;
+  // The formal label (正式版) is set aside on both sides, as `72b57db` did.
+  const title=part=>part.replace(/\s*\(正式版\)\s*$/u,'');
+  const artist=part=>normalizeRecordingText(part);
+  const expectedTitle=title(String(song.title??'').normalize('NFKC')),expectedArtist=artist(song.artist);
+  return cuts.some(cut=>{
+    const left=value.slice(0,cut.index),right=value.slice(cut.index+cut[0].length);
+    return (sameHeadingTitle(title(left),expectedTitle) && artist(right)===expectedArtist)
+      || (artist(left)===expectedArtist && sameHeadingTitle(title(right),expectedTitle));
+  });
 }
 function validateHeaders(raw,song) {
   for(const match of raw.matchAll(/^\s*\[(ar|ti):([^\]\r\n]*)\]\s*$/gim)) {

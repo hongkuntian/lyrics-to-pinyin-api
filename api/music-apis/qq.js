@@ -5,9 +5,10 @@ import {cleanLyrics} from '../utils/lyric-quality.js';
 import {parseLRC} from '../utils/lrc.js';
 import {decryptQRC} from '../utils/vendor/qq-qrc-codec.js';
 import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
-import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,stripTitleDescription,recordingScore,findRecording,RecordingMismatchError,searchTitle} from '../utils/recording-match.js';
+import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {buildArtistIdentityEvidence} from '../utils/artist-alias-recovery.js';
+import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource} from '../utils/spotify-reviewed-source.js';
 import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 import {qualifyLyricTiming} from '../utils/timing-plausibility.js';
 
@@ -132,7 +133,7 @@ function metadata(raw,detail=false,allowMissingAlbum=false) {
  // equates catalog names. Unknown appended translations fail closed.
  const information=detail&&primary==='アイドル'&&normalizeRecordingText(display)===normalizeRecordingText('アイドル (偶像)')&&names.length===1&&names[0]==='YOASOBI'
   ?[{base:normalizeRecordingText('アイドル'),label:normalizeRecordingText('偶像')}]:[];
- let displayAuthority=false;
+ let displayAuthority=false,primaryName=null;
  if(detail) {
   const left={title:primary,artist,album,artist_entities:entities},right={...left,title:fullTitle};
   const primaryNames=recordingNames(left),displayNames=recordingNames(right);
@@ -146,13 +147,18 @@ function metadata(raw,detail=false,allowMissingAlbum=false) {
   const primaryComplete=complete(p,primaryNames.credits);displayAuthority=complete(d,displayNames.credits);
   if(!primaryComplete&&!displayAuthority)return null;
   title=primaryComplete?primary:fullTitle;
+  // Fresh details add only edition wording in the display title, `一路生花`
+  // and `一路生花 (Live)`, with the same credits: the sheet header may carry
+  // the primary name. Any other display annotation (`(出版风云)`) does not.
+  if(!primaryComplete&&displayAuthority&&!p.descriptors.length&&d.descriptors.length&&displayAddsOnlyEdition(primary,fullTitle)
+   &&sameDescriptors(primaryNames.credits,displayNames.credits))primaryName=primary;
  }
  const song={source:'qq',id:songID,qqMID:songMID,title,artist,...(completeAlbum?{album}:{}),duration:raw.interval,
   creditedArtistNames:names,creditedArtistIDs:raw.singer.map(s=>id(s.id)),creditedArtistMIDs:raw.singer.map(s=>s.mid),artist_entities:entities,
   providerTitle:detail?(raw.name??raw.title):primary,...(raw.subtitle?{subtitle:raw.subtitle}:{}),
   ...(detail?{providerDisplayTitle:display,providerDisplayArtistNames:raw.singer.map(s=>s.title||s.name)}:{}),
   ...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),...(raw.isrc?{isrc:raw.isrc}:{})};
- if(detail)boundLabels.set(song,{title:displayAuthority?fullTitle:null,artists:song.providerDisplayArtistNames,information});return song;
+ if(detail)boundLabels.set(song,{title:displayAuthority?fullTitle:null,primary:primaryName,artists:song.providerDisplayArtistNames,information});return song;
 }
 function validateNames(data,song) {
  if(id(data?.songID)!==song.id)throw mismatch();
@@ -161,10 +167,43 @@ function validateNames(data,song) {
   ||data.songName?.trim()&&!matchesTitleLabel(data.songName.trim(),song)
   ||data.singerName?.trim()&&!matchesArtistLabel(data.singerName.trim(),song))throw mismatch();
 }
-function matchesArtistLabel(value,song) {
- if(sameRecordingNames({...song,artist:value},song))return true;
+const HEADER_READING_LIMIT=64;
+function matchesArtistLabel(value,song,{header=false}={}) {
  const artists=boundLabels.get(song)?.artists;
- return !!artists&&sameRecordingNames({...song,artist:value},{...song,artist:artists.join(' & ')});
+ const full=()=>sameRecordingNames({...song,artist:value},song)
+  ||!!artists&&sameRecordingNames({...song,artist:value},{...song,artist:artists.join(' & ')});
+ // QQ's structured singer echo names every performer.
+ if(!header)return full();
+ // A sheet header is read as whole names: QQ's structured singer list names
+ // each performer once, by its catalog name and its display name. The header
+ // splits only at credit separators into such whole names, each naming a
+ // distinct performer, and every reading must name the same set of singer IDs.
+ // A duet's own sheet may name only some of its performers, `[ar:孙楠]` on the
+ // 孙楠 & 韩红 recording. A header that can name two different sets (a
+ // compound name equal to two other performers' names joined by `&`, or two
+ // performers sharing a name) is ambiguous and refused, whatever the
+ // full-credit comparison says.
+ const names=song.creditedArtistNames??[],ids=song.creditedArtistIDs??[];
+ const performers=names.map((name,index)=>new Set([name,artists?.[index]].filter(text=>typeof text==='string'&&text.trim()).map(normalizeRecordingText)));
+ // Every textual reading is read, up to a bound; a header with more readings
+ // than the bound is refused as ambiguous.
+ const readings=creditSegmentations(value,performers.flatMap(set=>[...set]),{limit:HEADER_READING_LIMIT});
+ if(readings.length>=HEADER_READING_LIMIT)return false;
+ const covered=new Set();
+ for(const segments of readings) {
+  const assign=(at,used)=>{
+   if(covered.size>1)return;if(at===segments.length){covered.add([...used].map(index=>String(ids[index]??`#${index}`)).sort().join(','));return;}
+   performers.forEach((set,index)=>{if(!used.has(index)&&set.has(segments[at]))assign(at+1,new Set([...used,index]));});
+  };
+  assign(0,new Set());
+ }
+ // A whole-name reading decides: it must name one set of distinct performers
+ // (`[ar:Test & Test]` names one Test twice and is refused).
+ if(readings.length)return covered.size===1;
+ // No whole-name reading (another script or spelling of the full credit):
+ // the full-credit comparison, unless two performers share a name.
+ const shared=performers.some((set,index)=>performers.some((other,at)=>at>index&&[...set].some(name=>other.has(name))));
+ return !shared&&full();
 }
 function matchesCoreTitle(value,song,reference=song.title) {
  const information=boundLabels.get(song)?.information;
@@ -184,6 +223,11 @@ function matchesTitleLabel(value,song) {
 }
 function matchesSheetTitle(value,song,context,sourceOnly=false) {
  if(matchesTitleLabel(value,song))return true;
+ // The sheet header may carry the song's own primary name, `[ti:一路生花]`,
+ // when fresh details add only the edition in the display title (metadata).
+ // QQ's structured song name still has to match the title itself.
+ const primary=boundLabels.get(song)?.primary;
+ if(primary&&normalizeRecordingText(value)===normalizeRecordingText(primary))return true;
  // A source-only preview may trust an explicit flag from freshly read exact
  // QQ details. Automatic matching still requires the original catalog proof.
  const allowsCaption=sourceOnly?song.explicit===true
@@ -197,14 +241,14 @@ function validateHeaders(raw,song,context,sourceOnly) {
  for(const match of raw.matchAll(/^\s*\[(ar|al|ti):([^\]\r\n]*)\]\s*$/gim)) {
   const kind=match[1].toLowerCase(),value=match[2].trim();if(!value)continue;
   if(!scalar(value,kind==='ar'?2048:1000)||labels.length>=32)throw mismatch();
-  if(kind==='ar'&&!matchesArtistLabel(value,song)||kind==='ti'&&!matchesSheetTitle(value,song,context,sourceOnly))throw mismatch();
+  if(kind==='ar'&&!matchesArtistLabel(value,song,{header:true})||kind==='ti'&&!matchesSheetTitle(value,song,context,sourceOnly))throw mismatch();
   // Sheet release labels are informational and never replace song.album.
   labels.push({kind,value:match[2]});
  }
  return labels;
 }
 const clean=(value,song)=>bindProviderLanguageObservations(
- cleanLyrics(value,{duration:song.duration,title:song.title,artist:song.artist}),song,languageEvidence.get(song),
+ cleanLyrics(value,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames}),song,languageEvidence.get(song),
  {field:'/data/lyric',format:value.timingSource?.source?.endsWith(':qrc')?'qrc':'lrc'});
 function compatibleVersions(song,request) {
  // Apple name scoring predates clean/explicit album markers. QQ must retain
@@ -213,12 +257,23 @@ function compatibleVersions(song,request) {
  // Live, Remix, guests, or any other recording distinction.
  const classified=value=>request.explicit===true?{...value,title:`${value.title} (Explicit)`}:value;
  if(!sameRecordingVersions(classified(song),classified(request)))return false;
+ // A reviewed Spotify source (spotify-reviewed-source.js) is bound to this
+ // exact request with its reviewed title, album, performers and duration.
+ if(reviewedSpotifySource(song,request))return true;
  const information=boundLabels.get(song)?.information;
+ // For a Spotify request, a dash theme description is informational (as in
+ // the shared title gate), never an edition.
+ const spotify=request.recordingProvider==='spotify';
+ const theme=value=>spotify&&typeof value==='string'?stripThemeDescriptionSuffix(value):value;
  const left=editionDetails(song.album,{album:true,information}),right=editionDetails(request.album,{album:true});
- const a=editionDetails(song.title,{information}),b=editionDetails(request.title);
+ const a=editionDetails(theme(song.title),{information}),b=editionDetails(theme(request.title));
  if(!left||!right||!a||!b)return false;
  const qualified=parts=>descriptorSet(parts.descriptors.filter(label=>request.explicit!==true||label!=='explicit'));
- const sameAlbum=typeof song.album==='string'&&typeof request.album==='string'&&normalizedAlbum(song.album)===normalizedAlbum(request.album);
+ // The same album. For a Spotify request this includes one live version's
+ // release-level live marker and a theme single's soundtrack album
+ // (sameIdentityAlbum).
+ const sameAlbum=spotify?sameIdentityAlbum(song,request)
+  :typeof song.album==='string'&&typeof request.album==='string'&&normalizedAlbum(song.album)===normalizedAlbum(request.album);
  return (sameAlbum||sameDescriptors(qualified(left),qualified(right)))
   &&(a.canonical===b.canonical||sameDescriptors(qualified(a),qualified(b)));
 }
@@ -339,7 +394,7 @@ const readIdentities=(context,state)=>{
 };
 // Same-album rows only identity evidence could admit.
 const identityCandidates=(records,request)=>[...records.values()].filter(song=>!compatible(song,request)
- &&song.album&&request.album&&normalizedAlbum(song.album)===normalizedAlbum(request.album)
+ &&sameIdentityAlbum(song,request)
  &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0);
 // An incomplete App Remote credit with an observed ID, whose Smartbox rows
 // include no compatible row but some identity candidate.
@@ -415,9 +470,12 @@ async function optionalIdentityWork(context,work) {
 // Selects among the rows the identity admits, or returns null. Before the
 // legacy rows exist (`early`), only a sheet already fetched with the
 // Smartbox batch may win, and only with complete usable measured timing under
-// the rule Spotify's own selection applies. Evidence that selected nothing,
-// or whose work was stopped, is removed so it admits nothing elsewhere.
-async function identitySelection(records,request,context,state,responses,failures,{early=false}={}) {
+// the rule Spotify's own selection applies. Without the legacy rows (`early`,
+// or `soloOnly` after the legacy search failed) a row that adds performers
+// never wins: the missing rows may hold the request's performers alone.
+// Evidence that selected nothing, or whose work was stopped, is removed so it
+// admits nothing elsewhere.
+async function identitySelection(records,request,context,state,responses,failures,{early=false,soloOnly=false}={}) {
  const aborted=error=>error.name==='AbortError'||context.signal?.aborted;
  let admitted=[],selected=null;
  const strip=()=>{for(const song of admitted)delete song.artistAliasEvidence;};
@@ -426,7 +484,13 @@ async function identitySelection(records,request,context,state,responses,failure
   try{admitted=await recoverArtistIdentities(records,request,context,state,{always:true});}
   catch(error){if(aborted(error))throw error;return null;}
   if(!admitted.length)return null;
-  const pool=new Map(admitted.map(song=>[song.id,song]));
+  // A row with the request's performers alone (admitted here, or compatible
+  // without identity evidence, even one QQ has no sheet for) keeps every row
+  // that adds performers out.
+  const solo=[...records.values()].some(song=>!addsPerformers(song)&&compatible(song,request));
+  const candidates=early||soloOnly||solo?admitted.filter(song=>!addsPerformers(song)):admitted;
+  if(!candidates.length)return null;
+  const pool=new Map(candidates.map(song=>[song.id,song]));
   try {
    const found=early
     ?await selectRecording(pool,request,{...context,prefetchedOnly:true},responses,new Map())
@@ -465,8 +529,8 @@ async function observedIdentityResult(records,request,context,responses,failures
  // optional time already spent no read starts: byIdentity answers null.
  const identity=optionalTimeSpent(context)?new Promise(()=>{})
   :readIdentities({...context,signal:scope},state).then(()=>'identity',()=>'identity');
- const byIdentity=early=>optionalIdentityWork(context,child=>identitySelection(records,request,child,state,responses,failures,{early}));
- if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity(true);if(selected)return selected;}
+ const byIdentity=options=>optionalIdentityWork(context,child=>identitySelection(records,request,child,state,responses,failures,options));
+ if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity({early:true});if(selected)return selected;}
  const {songs,error:legacyError}=await legacy;
  if(legacyError&&(aborted(legacyError)||legacyError instanceof RecordingMismatchError))throw legacyError;
  mergeLegacy(records,songs,state,failures);
@@ -480,11 +544,17 @@ async function observedIdentityResult(records,request,context,responses,failures
   // sheet, a provider error, or tied exact rows fail as without the ID.
   if(exact.length!==1||!absentSheets.has(exact[0]))throw exactError??mismatch();
  }
- const selected=await byIdentity(false);if(selected)return selected;
+ const selected=await byIdentity({soloOnly:!!legacyError});if(selected)return selected;
  throw legacyError??exactError??mismatch();
 }
+// A row the incomplete App Remote credit admits only with performers it does
+// not name (identity evidence with an `additional` performer) is a candidate
+// only when no other row is admitted, as before that rule: a solo row
+// outranks a duet on the same album whatever their IDs or sheets.
+const addsPerformers=song=>song.artistAliasEvidence?.performers?.some(performer=>performer.rule==='additional')===true;
 async function selectRecording(records,request,context,responses,failures,{measured=false}={}) {
- const ranked=[...records.values()].filter(s=>compatible(s,request)).map(song=>({song,score:recordingScore(song,request)})).sort((a,b)=>b.score-a.score);
+ let ranked=[...records.values()].filter(s=>compatible(s,request)).map(song=>({song,score:recordingScore(song,request)})).sort((a,b)=>b.score-a.score);
+ if(ranked.some(({song})=>!addsPerformers(song)))ranked=ranked.filter(({song})=>!addsPerformers(song));
  if(!ranked.length)return null;const best=ranked.filter(s=>Math.abs(s.score-ranked[0].score)<1e-9).map(s=>s.song);
  for(const song of best)bindSheetPermission(song,request);
  await hydrate(best,{...context,artist:request.artist,title:request.title},responses,failures);
@@ -505,7 +575,13 @@ export class QQMusicAPI extends BaseMusicAPI {
  async searchSong(artist,title,context={}) {
   cancelled(context.signal);if(!scalar(artist,2048)||!scalar(title,1000)||!Number.isFinite(context.duration)||context.duration<=0||context.duration>7200)return null;
   const request={...context,artist,title},records=new Map(),responses=new Map(),failures=new Map(),state={unresolved:false,excluded:new Set()};
-  const queryArtist=context.artistSearchNames?.join(' & ')??artist;
+  // A reviewed Spotify request reads its reviewed source by ID and searches
+  // nothing; a source that no longer matches its review fails.
+  const reviewedID=reviewedSpotifySourceID(request,'qq');
+  // A reviewed request reads only its reviewed source, and fails closed when
+  // the fresh read no longer matches the review.
+  if(reviewedID){const {song,lyrics}=await this.getRecording(reviewedID,request);if(!reviewedSpotifySource(song,request))throw mismatch();song.lyricsData=lyrics;return song;}
+  const queryArtist=context.artistSearchNames?.join(' & ')??artist,query=`${queryArtist} ${searchTitle(title)}`;
   let observed=false;
   try {
    await fastDiscover(`${title} ${queryArtist}`,request,context,records,responses,state);
@@ -518,8 +594,8 @@ export class QQMusicAPI extends BaseMusicAPI {
    }
   }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;observed=false;}
   cancelled(context.signal);
-  if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,`${queryArtist} ${searchTitle(title)}`);
-  const songs=await discover(`${queryArtist} ${searchTitle(title)}`,context);
+  if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,query);
+  const songs=await discover(query,context);
   mergeLegacy(records,songs,state,failures);
   // A legacy subset cannot erase fresh version labels, missing potentially
   // eligible metadata, or a measured-sheet conflict from the fast discovery.
@@ -541,7 +617,7 @@ export class QQMusicAPI extends BaseMusicAPI {
    // permission into a clean/unknown or otherwise different request.
    for(const label of song.lyricsData.providerLyricLabels??[]) {
     if(label.kind==='ti'&&!matchesSheetTitle(label.value.trim(),song,context)
-     ||label.kind==='ar'&&!matchesArtistLabel(label.value.trim(),song))throw mismatch();
+     ||label.kind==='ar'&&!matchesArtistLabel(label.value.trim(),song,{header:true}))throw mismatch();
    }
    return song.lyricsData;
   }
@@ -549,9 +625,11 @@ export class QQMusicAPI extends BaseMusicAPI {
  }
  async getRecording(songId,context={}) {
   const value=id(songId);cancelled(context.signal);if(!value)return null;
-  const {song,detail,lyric}=await readSongAndLyric(value,context);
-  if(!song||song.id!==value)throw mismatch();
-  await recoverArtistIdentities(new Map([[value,song]]),context,context,{});
+  const {song:read,detail,lyric}=await readSongAndLyric(value,context);
+  if(!read||read.id!==value)throw mismatch();
+  const info=detail.track_info,song=bindReviewedSpotifySource(read,{albumID:info.album?.id,displayTitle:info.title,subtitle:info.subtitle},context);
+  if(song!==read)boundLabels.set(song,boundLabels.get(read));
+  else await recoverArtistIdentities(new Map([[value,song]]),context,context,{});
   if(!compatible(song,context))throw mismatch();
   languageEvidence.set(song,qqLanguageObservations(song.id,detail));
   bindSheetPermission(song,context);

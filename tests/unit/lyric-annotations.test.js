@@ -201,6 +201,59 @@ test('exact recording headings and rights notices leave performed speech and tim
   assert.deepEqual(cleanLyrics(result,{title:'一起唱 (Live)',artist:'练习歌手'}),result);
 });
 
+test('an opening heading may carry a soundtrack description the song title omits, or the other way round',()=>{
+  // QQ 733614578: the sheet heads 石楠小札 with its full Spotify-style title;
+  // the unlisted roles after it are an edge credit block once it is consumed.
+  const sheet=['石楠小札 (《玉簟秋》电视剧燃心守护曲) - 丞磊','弦乐监棚：李朋','监唱：刘靖','浮云的希冀飘得太远','下一句'];
+  const data={source:'qq',lines:rows(sheet)};
+  const result=cleanLyrics(data,{title:'石楠小札',artist:'丞磊'});
+  assert.deepEqual(result.lines,data.lines.slice(3));
+  assert.deepEqual(result.credits.map(c=>c.original),sheet.slice(0,3));assert.equal(result.credits[0].role,'Recording');
+  assert.deepEqual(cleanLyrics(result,{title:'石楠小札',artist:'丞磊'}),result);
+  // A bare heading under a described title (bracket or dash), the medium on
+  // the other side of the work, artist first, and 借名入局's two theme roles.
+  for(const [heading,title] of [['石楠小札 - 丞磊','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],['石楠小札 - 丞磊','石楠小札 - 電視劇《玉簟秋》主題曲'],['歪门的哲理 (电视剧《早春晴朗》故事曲) - 未必','歪门的哲理 (《早春晴朗》电视剧故事曲)'],
+    ['丞磊 - 石楠小札 (《玉簟秋》电视剧燃心守护曲)','石楠小札'],['借名入局 (《嫁金钗》电视剧娆黛·主题曲/片头曲) - 刘宇宁','借名入局'],
+    // QQ's 美丽的神话 heading: a contributor side of names with a romanized name.
+    ['美丽的神话 (《神话》电影主题曲) - 孙楠 (Sun nan)/韩红','美丽的神话'],
+    // The medium after a work's role is that work's: the same film.
+    ['石楠小札 (《玉簟秋》电影主题曲) - 丞磊','石楠小札 (《玉簟秋》主题曲 - 电影)']]) {
+    const input={source:'qq',lines:rows([heading,'浮云的希冀飘得太远'])};
+    const artists=heading.includes('丞磊')?['丞磊']:heading.includes('刘宇宁')?['刘宇宁']:heading.includes('孙楠')?['孙楠','韩红']:['未必'];
+    assert.deepEqual(cleanLyrics(input,{title,artist:artists.join(' & '),artists}).lines,input.lines.slice(1),heading);
+  }
+  // Versions, renditions and other titles stay distinct, and a sung first line
+  // stays: only a recognized description is set aside.
+  for(const [heading,title] of [['石楠小札 (Live) - 丞磊','石楠小札'],['石楠小札 (《玉簟秋》电视剧伴奏曲) - 丞磊','石楠小札'],['石楠小札 (伴奏) - 丞磊','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],
+    ['另一首 (《玉簟秋》电视剧燃心守护曲) - 丞磊','石楠小札'],['我的石楠小札 (《玉簟秋》电视剧燃心守护曲) - 丞磊','石楠小札'],['石楠小札 (《玉簟秋》电视剧燃心守护曲)','石楠小札'],
+    // Another work, or a language or arrangement named with the theme role.
+    ['石楠小札 (《别的作品》电视剧主题曲) - 丞磊','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],['石楠小札 (粤语主题曲) - 丞磊','石楠小札'],
+    ['石楠小札 (《玉簟秋》电视剧主题曲 钢琴版) - 丞磊','石楠小札'],['石楠小札 - 电视剧《别的作品》主题曲 - 丞磊','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],
+    // A described title's bare heading needs a contributor side of names alone.
+    ['石楠小札 - 粤语主题曲 - 丞磊','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],['石楠小札 - 钢琴版 - 丞磊','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],
+    ['石楠小札 - 丞磊 (伴奏)','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],['石楠小札 - 丞磊 (Live)','石楠小札 (《玉簟秋》电视剧燃心守护曲)'],
+    // Sol's round-7 probes: a qualifier outside the closed list (another
+    // arrangement or recording) keeps the heading for the plain song.
+    ['石楠小札 (《玉簟秋》电视剧重編故事曲) - 丞磊','石楠小札'],['石楠小札 (《玉簟秋》电视剧另錄故事曲) - 丞磊','石楠小札'],['石楠小札 (《玉簟秋》电视剧重编主题曲) - 丞磊','石楠小札'],
+    // Sol's round-8 probes: another edition in a Latin description, a
+    // re-recording named with a theme role, and the series heading of a song
+    // whose work is described as a film after its role.
+    ['石楠小札 (From "玉簟秋" - TV Size) - 丞磊','石楠小札 (《玉簟秋》电视剧故事曲)'],['石楠小札 (《玉簟秋》电视剧重新灌錄主題曲) - 丞磊','石楠小札 (《玉簟秋》电视剧故事曲)'],
+    ['石楠小札 (《玉簟秋》电视剧主题曲) - 丞磊','石楠小札 (《玉簟秋》主题曲 - 电影)'],
+    // Sol's round-9 probes: Han and hyphenated edition wording in a Latin
+    // description, and the series heading of a Latin work described as a film
+    // before a separate series role.
+    ['石楠小札 (From "玉簟秋" 重新灌錄主題曲) - 丞磊','石楠小札 (《玉簟秋》电视剧故事曲)'],['石楠小札 (From "玉簟秋" - TV-Size) - 丞磊','石楠小札 (《玉簟秋》电视剧故事曲)'],
+    ['石楠小札 (《玉簟秋》电视剧插曲) - 丞磊','石楠小札 (From "玉簟秋" the Film | 电视剧插曲)'],
+    // Sol's round-10 probes: an edition word written with an en dash, and a
+    // TV special's heading for the film theme.
+    ['石楠小札 (From "玉簟秋" - TV–Size) - 丞磊','石楠小札 (From the Motion Picture "玉簟秋")'],['石楠小札 (From "玉簟秋" Re–Recording) - 丞磊','石楠小札 (From the Motion Picture "玉簟秋")'],
+    ['石楠小札 (From the TV Special "玉簟秋") - 丞磊','石楠小札 (From the Motion Picture "玉簟秋")']]) {
+    const input={source:'qq',lines:rows([heading,'浮云的希冀飘得太远'])};
+    assert.deepEqual(cleanLyrics(input,{title,artist:'丞磊'}).lines,input.lines,heading);
+  }
+});
+
 test('TOP source formatting removes all 18 credits and 12 cues while retaining 37 ordered vocals',async()=>{
   const fixture=JSON.parse(await readFile(new URL('../fixtures/lyric-annotations-top.json',import.meta.url)));
   const result=cleanLyrics({lines:fixture.lines},{artist:fixture.artist,duration:fixture.duration});
@@ -391,5 +444,83 @@ test('colon blocks at document edges use position rather than role or name dicti
     assert.deepEqual(cleanLyrics(result,options),result,example.name);
     assert.equal(hasEmbeddedLyricCredits({song:{artist:{original:'Eason Chan'},title:{original:'Practice'}},lines:input.lines.map(l=>({original:l.text}))}),example.credits.length>0||example.rows.some(x=>x.startsWith('Eason Chan：')),example.name);
     assert.deepEqual(input.lines.map(line=>line.text),example.rows,example.name);
+  }
+});
+
+test('a heading matched only once descriptions are set aside needs the song\'s own credited names',()=>{
+ const title='Synthetic (《甲》电视剧主题曲)';
+ // Sol's round-4 probe: a timed sung opening is not a heading.
+ const sung={source:'qq',lines:rows(['Synthetic - 我还在等你','后来的那一句','我们正在唱歌'])};
+ assert.deepEqual(cleanLyrics(sung,{title,artist:'Test',duration:120}).lines.map(line=>line.text),['Synthetic - 我还在等你','后来的那一句','我们正在唱歌']);
+ // Renditions, editions, other names and further title parts stay.
+ for(const heading of ['Synthetic - Test (伴奏)','Synthetic - Test (Live)','Synthetic - Test/Other','Synthetic - 粤语主题曲 - Test','Synthetic - Other'])
+  assert.equal(cleanLyrics({source:'qq',lines:rows([heading,'后来的那一句'])},{title,artist:'Test'}).lines[0].text,heading,heading);
+ // The song's own names (the provider's structured credits), with a romanized
+ // name in brackets, go.
+ for(const [heading,artists] of [['Synthetic - Test',['Test']],['Synthetic - 孙楠 (Sun nan)/韩红',['孙楠','韩红']],['Synthetic - 韩红、孙楠',['孙楠','韩红']],
+  ['Synthetic - Earth, Wind & Fire',['Earth, Wind & Fire']],['Synthetic - Earth, Wind & Fire/Test',['Earth, Wind & Fire','Test']]])
+  assert.equal(cleanLyrics({source:'qq',lines:rows([heading,'后来的那一句'])},{title,artist:artists.join(' & '),artists}).lines[0].text,'后来的那一句',heading);
+ // Sol's round-5 probe: a whole name is never split into apparent performers.
+ for(const heading of ['Synthetic - Fire','Synthetic - Earth','Synthetic - Wind & Fire'])
+  assert.equal(cleanLyrics({source:'qq',lines:rows([heading,'后来的那一句'])},{title,artist:'Earth, Wind & Fire',artists:['Earth, Wind & Fire']}).lines[0].text,heading,heading);
+ // Without structured credits only the whole artist label counts.
+ for(const [heading,removed] of [['Synthetic - Earth, Wind & Fire',true],['Synthetic - Fire',false],['Synthetic - 孙楠 & 韩红',true],['Synthetic - 孙楠 (Sun nan)/韩红',false]]) {
+  const artist=heading.includes('孙楠')?'孙楠 & 韩红':'Earth, Wind & Fire';
+  assert.equal(cleanLyrics({source:'qq',lines:rows([heading,'后来的那一句'])},{title,artist}).lines[0].text,removed?'后来的那一句':heading,heading);
+ }
+});
+test('a bracketed romanization is the name\'s pinyin, and the contributor rule holds in either order',()=>{
+ const title='Synthetic (《甲》电视剧主题曲)',duet={title,artist:'孙楠 & 韩红',artists:['孙楠','韩红']};
+ const first=(heading,options=duet)=>cleanLyrics({source:'qq',lines:rows([heading,'后来的那一句'])},options).lines[0].text;
+ // Sol's round-6 probes: `(Uncut)` is not a romanization; the reversed
+ // heading with the song's own names is a heading.
+ for(const heading of ['Synthetic - 孙楠 (Uncut)/韩红','Synthetic - 孙楠 (Han Hong)/韩红','孙楠 (Uncut)/韩红 - Synthetic','我还在等你 - Synthetic','Other - Synthetic'])
+  assert.equal(first(heading),heading,heading);
+ for(const heading of ['Synthetic - 孙楠 (SUN NAN)/韩红','Synthetic - 孙楠 (Sunnan)/韩红 (Han Hong)','孙楠 (Sun nan)/韩红 - Synthetic','韩红、孙楠 - Synthetic','孙楠 & 韩红 - Synthetic'])
+  assert.equal(first(heading),'后来的那一句',heading);
+ // The surname reading counts: 单 is Shan as a surname, in either script
+ // (Neon's round-7 probe: 單依純).
+ assert.equal(first('Synthetic - 单依纯 (Shan Yichun)',{title,artist:'单依纯',artists:['单依纯']}),'后来的那一句');
+ assert.equal(first('Synthetic - 單依純 (Shan Yichun)',{title,artist:'單依純',artists:['單依純']}),'后来的那一句');
+ assert.equal(first('Synthetic - 單依純 (Dan Yichun)',{title,artist:'單依純',artists:['單依純']}),'后来的那一句');
+ assert.equal(first('Synthetic - 單依純 (Other Name)',{title,artist:'單依純',artists:['單依純']}),'Synthetic - 單依純 (Other Name)');
+});
+
+test('a heading naming a cut or a style after its medium is another edition\'s, and stays',()=>{
+  // Sol's round-11 probes; the medium alone is still a description.
+  for(const [heading,kept] of [['Synthetic (From the Short Film "Alpha" – Director’s Cut) - Test',true],['Synthetic (《甲》主题曲 音乐剧风格) - Test',true],
+    ['Synthetic (From the Short Film "Alpha" - Uncut) - Test',true],['Synthetic (剧场版动画《甲》主题曲) - Test',false],
+    ['Synthetic (From the Short Film "Alpha") - Test',false],['Synthetic (音乐剧《甲》主题曲) - Test',false],
+    // Sol's round-13 probes: a musical-style rendition and an excerpt.
+    ['Synthetic (《甲》主题曲 音乐剧式) - Test',true],['Synthetic (《甲》主题曲 音乐剧选段) - Test',true],['Synthetic (From the Musical "Alpha" - Excerpt) - Test',true],
+    // Sol's round-14 probes.
+    ['Synthetic (《甲》主题曲 音乐剧 风) - Test',true],['Synthetic (《甲》主题曲 音乐剧·风) - Test',true],['Synthetic (From the Musical "Alpha" - Original Cast Recording) - Test',true],
+    ['Synthetic (From the Musical "Alpha") - Test',false],
+    // Sol's round-15 probes beside the ordinary film description.
+    ['Synthetic (《甲》电影·感主题曲) - Test',true],['Synthetic (《甲》电视剧风主题曲) - Test',true],['Synthetic (《甲》电影主题曲) - Test',false],
+    // Sol's round-16 probes.
+    ['Synthetic (《甲》影集风片尾曲) - Test',true],['Synthetic (From "Alpha" TV Special 风) - Test',true],
+    ['Synthetic (From the TV Series 风起陇西) - Test',false],['Synthetic (《甲》主题曲 - 电影 | 感动插曲) - Test',false],
+    // Sol's and Neon's round-17 probes.
+    ['Synthetic (《甲》音乐剧式的片尾曲) - Test',true],['Synthetic (《甲》音乐剧式片头主题曲) - Test',true],['Synthetic (《甲》电视剧风中文主题曲) - Test',true],
+    ['Synthetic (《甲》电影风第1话片尾曲) - Test',true],['Synthetic (From the Film 风) - Test',false],
+    // Sol's round-18 probes, beside the descriptions without a style.
+    ['Synthetic (《甲》电视剧风片头中文主题曲) - Test',true],['Synthetic (《甲》电影感片头第1话主题曲) - Test',true],['Synthetic (From the Film – 风 "Alpha") - Test',true],
+    ['Synthetic (From the Made-for-TV Movie 风) - Test',false],['Synthetic (《甲》电视剧片头中文主题曲) - Test',false],['Synthetic (《甲》电影片头第1话主题曲) - Test',false],
+    // Sol's round-19 probes, beside their controls.
+    ['Synthetic (《甲》电视剧风原声音乐剧主题曲) - Test',true],['Synthetic (《甲》电影风故事第 1 话主题曲) - Test',true],['Synthetic (《甲》主题曲 | the Film 风) - Test',true],
+    ['Synthetic (From the Made‑for‑TV Movie – 风 "Alpha") - Test',true],['Synthetic (《甲》电视剧原声音乐剧主题曲) - Test',false],['Synthetic (From the Made‑for‑TV Movie 风) - Test',false],
+    // Opus's and Neon's round-19 probes, beside a control.
+    ['Synthetic (《甲》电视剧风原声带主题曲) - Test',true],['Synthetic (《甲》电视剧原声带主题曲) - Test',false],
+    // Opus's and Sol's round-20 probes, beside a control.
+    ['Synthetic (《甲》电视剧风🎵主题曲) - Test',true],['Synthetic (From the Anime—the Film 风) - Test',true],['Synthetic (From "Alpha" Film 风🎵OST) - Test',true],
+    ['Synthetic (《甲》电视剧🎵主题曲) - Test',false],
+    // Neon's round-20 probes, beside a control.
+    ['Synthetic (From the Film Alpha— Film 风) - Test',true],['Synthetic (《甲》电视剧风影视原声带主题曲) - Test',true],['Synthetic (《甲》电视剧影视原声带主题曲) - Test',false],
+    // Opus's and Neon's round-21 probes, beside their controls.
+    ['Synthetic (《甲》电视剧风影视主题曲) - Test',true],['Synthetic (《甲》影视主题曲) - Test',false],
+    ['Synthetic (《甲》电视剧风电视原声带主题曲) - Test',true],['Synthetic (《甲》电视原声带主题曲) - Test',false]]) {
+    const input={source:'qq',lines:rows([heading,'浮云的希冀飘得太远'])};
+    assert.deepEqual(cleanLyrics(input,{title:'Synthetic',artist:'Test',artists:['Test']}).lines,kept?input.lines:input.lines.slice(1),heading);
   }
 });

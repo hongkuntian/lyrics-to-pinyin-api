@@ -15,18 +15,34 @@ const requestSignature=r=>({itemID:r.recordingItemID,title:r.title,artists:r.cre
 const sourceSignature=s=>({provider:s.source,id:String(s.id),title:s.title,artist:s.artist,
  album:s.album,albumID:s.providerAlbumID,duration:s.duration,artists:s.creditedArtistNames,artistIDs:s.creditedArtistIDs,
  isrc:s.isrc??null,explicit:s.explicit??null});
-function reviewFor(request) {
+// The entry reviewed for this exact Spotify request at one provider (`netease`
+// or `qq`). The request must carry the entry's credit as observed: App Remote's
+// incomplete credit (`artists_complete: false`) or a complete credit. Artist
+// IDs the request carries must be the reviewed ones; a request may leave them
+// out unless the entry says `requiresArtistIDs` (song 2's complete credit at
+// QQ). The NetEase 明天會更好 entry keeps `72b57db`'s binding without IDs.
+function reviewFor(request,provider) {
  if(request?.recordingProvider!=='spotify')return null;
  return recordings.find(entry=>{
-  const expected=entry.request,m=expected.metadata;
-  return request.recordingItemID===expected.item_id
+  const expected=entry.request,m=expected.metadata,complete=m.artists_complete!==false;
+  return entry.source.provider===provider&&request.recordingItemID===expected.item_id
    &&request.title===m.title&&request.album===m.album&&close(request.duration,m.duration_ms/1000)
-   &&same(request.creditedArtistNames,m.artists)
-   &&(request.creditedArtistIDs===undefined||same(request.creditedArtistIDs,m.artist_ids))
+   &&(request.creditedArtistsComplete!==false)===complete&&same(request.creditedArtistNames,m.artists)
+   &&(request.creditedArtistIDs===undefined?entry.requiresArtistIDs!==true:same(request.creditedArtistIDs,m.artist_ids))
    &&(m.isrc===undefined||request.isrc===m.isrc)&&(m.explicit===undefined||request.explicit===m.explicit);
  })??null;
 }
-export const reviewedSpotifySourceID=request=>reviewFor(request)?.source.id??null;
+// The reviewed source ID for this exact Spotify request at one provider, or
+// null.
+export const reviewedSpotifySourceID=(request,provider)=>reviewFor(request,provider)?.source.id??null;
+const label=value=>typeof value==='string'&&value?normalizeRecordingText(value):null;
+// The whole reviewed listing in a fresh read, as the provider returned it
+// (`listing`): QQ's display title and its subtitle (`《神话》电影主题曲`) name
+// the work and its medium, so a read that changes, blanks or leaves out either
+// is another listing. Checked when binding; the bound evidence then pins the
+// source signature.
+const sameListing=(listing,expected)=>(listing.subtitle||null)===(expected.subtitle??null)
+ &&(expected.displayTitle===undefined||label(listing.displayTitle)!==null&&label(listing.displayTitle)===label(expected.displayTitle));
 function matchesSource(song,request,entry) {
  const expected=entry.source;
  return song.source===expected.provider&&String(song.id)===expected.id&&song.providerAlbumID===expected.albumID
@@ -39,17 +55,22 @@ function matchesSource(song,request,entry) {
   &&!(song.isrc&&request.isrc&&song.isrc!==request.isrc)
   &&!(typeof song.explicit==='boolean'&&typeof request.explicit==='boolean'&&song.explicit!==request.explicit);
 }
-export function bindReviewedSpotifySource(song,raw,request) {
- const entry=reviewFor(request);if(!entry)return song;
- const candidate={...song,providerAlbumID:String(raw.al?.id)};
- if(!matchesSource(candidate,request,entry))return song;
+// Binds a freshly read source to its reviewed entry. `listing` is what the
+// provider just returned for it: the album ID, and QQ's original display title
+// (`track_info.title`) and subtitle.
+export function bindReviewedSpotifySource(song,listing,request) {
+ const entry=reviewFor(request,song.source);if(!entry)return song;
+ const candidate={...song,providerAlbumID:String(listing?.albumID)};
+ if(!sameListing(listing??{},entry.source)||!matchesSource(candidate,request,entry))return song;
  candidate.artistAliasEvidence={version:1,policy:SPOTIFY_REVIEWED_SOURCE_CAPABILITY,reviewID:entry.id,
   request:requestSignature(request),source:sourceSignature(candidate)};
  return candidate;
 }
+// Whether `song` is the reviewed source bound to this exact request.
+export const reviewedSpotifySource=(song,request)=>recoveredReviewedSpotifyNames(song,request)!==null;
 export function recoveredReviewedSpotifyNames(song,request) {
  try {
-  const evidence=song.artistAliasEvidence,entry=reviewFor(request);
+  const evidence=song.artistAliasEvidence,entry=reviewFor(request,song.source);
   if(!entry||evidence?.version!==1||evidence.policy!==SPOTIFY_REVIEWED_SOURCE_CAPABILITY||evidence.reviewID!==entry.id
    ||!same(evidence.request,requestSignature(request))||!same(evidence.source,sourceSignature(song))
    ||!matchesSource(song,request,entry))return null;

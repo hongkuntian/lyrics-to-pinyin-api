@@ -15,6 +15,271 @@ are unchanged; artist, duration, version and ambiguity gates still apply.
 The `soundtrack-brackets-1` acquisition capability invalidates old selection
 caches without changing the public response contract or selection revision.
 
+A soundtrack description may also name one work in 《》 or 「」 and a song role
+from a closed list (守护曲, 恸情曲, 故事曲, 印象曲, 心动曲, 救赎曲, 情深曲,
+陪伴曲, 推广曲, 宣传曲, 角色歌 and similar soundtrack roles in
+`recording-title.js`), with an optional media word (电视剧, 电视连续剧, 电影,
+动画电影, 网络电影, 影视剧, 网剧, 网络剧, 剧集, 动画, 游戏) before or after the
+work and up to two qualifier words from a closed list: the role words
+themselves and the mood words 燃心, 暖心, 走心, 深情, 热辣 and 欢乐
+(`石楠小札 (《玉簟秋》电视剧燃心守护曲)`, `若你的世界没有暖阳
+(《入青云》影视剧宿命救赎曲)`). A role outside the list, or any other wording
+before the role (`重編故事曲`, `另錄故事曲`, a character's name), keeps the
+bracket material. So does, for these song roles and for the theme roles alike, any
+wording outside the quoted work's own name that names a rendition: an
+instrument, instrumental, accompaniment, a cappella, arrangement (改编, 重编,
+编曲), re-recording or another take (any 录 or 錄: 重录, 另录, 灌錄; a documentary,
+纪录片 or 纪录电影, is not one; nor is a stage, radio or audio drama, 话剧, 音乐剧,
+舞台剧, 舞剧, 童话剧, 有声剧, 声优剧, or a theatrical edition, 剧场版, a film, as in
+`剧场版动画《甲》主题曲`; only the medium's name is set aside, so a rendition
+after it still counts: `《甲》主题曲 音乐剧风格` names a style, `音乐剧版` a
+version and `音乐剧选段` an excerpt; a style or manner (式, 风, 腔, 味, 范, 感)
+after any medium the parser names, Han or Latin (影集, 连续剧, 歌剧, 广播剧,
+`TV Special` and `Radio Drama` included, and a medium's own edition, `电影版风`), directly or after spacing or punctuation within the
+same clause, is a rendition when it ends a word: the text written against it
+is empty, or some reading of it splits it into description words in any order
+(`原声音乐剧` as 原声 and 音乐剧), up to a role or to the next spacing,
+punctuation or quoted work (a role position
+such as 片头, 中文, soundtrack wording such as 原声, 原声带, 原声专辑 or 原声大碟
+(and 专辑 or 大碟 on their own, as after `OST`), an episode or season, a medium or its edition,
+影视 or 电视 (film and television, television: `影视主题曲`, `影视原声带`, `电视原声带`),
+Latin letters or digits, and 的, 之 or の, ended by spacing, punctuation or any symbol, an emoji included; before a role, also the role
+qualifiers and 同名, 原创 or 官方, though never directly after a particle). So `音乐剧式`, `音乐剧 风`, `音乐剧腔`, `《甲》电视剧风主题曲`,
+`《甲》影集风片尾曲`, `《甲》电影·感主题曲`, `《甲》电视剧风的主题曲`,
+`《甲》音乐剧式片头主题曲`, `《甲》电视剧风中文主题曲`, `《甲》电视剧风片头中文主题曲`,
+`《甲》音乐剧式电影主题曲`, `《甲》电视剧风原声音乐剧主题曲`, `《甲》电影风故事第 1 话主题曲`,
+`From "Alpha" Film 风OST`, `From the Film – 风 "Alpha"`, `《甲》主题曲 | the Film 风` and
+`From "Alpha" TV Special 风` keep their brackets. A quoted work or a clause
+separator between them breaks the reading, and any other Han text after the
+style character starts a longer word, the name of a work (a qualifier
+directly after a particle reads as a name, so `电视剧风的故事主题曲` names a
+work), as does the text after a `from` phrase's Latin words up to its last
+medium word (hyphenated with a hyphen, U+002D or U+2010 to U+2012, though not another dash
+and not a hyphen that ends a word: `From the Anime—the Film 风` and `From the Film Alpha- Film 风`
+keep their brackets) when no quoted work follows in its
+clause, and after a later clause's `the` and medium within a `from` phrase
+(`From the Series 风 & the Film 风`); those words never cross `and`, a clause
+separator (`From the Film Alpha and Film 风` keeps its bracket, as with `&`), so `纪录片《甲》风光主题曲`, `From the Film "Alpha" 风`,
+`From the Film 风`, `From the Musical Film 风`, `From the Made-for-TV Movie 风`, `音乐剧/风`, `From the TV Series 风起陇西`,
+`动画 风之谷 主题曲`, `电影风中奇缘主题曲`, `电视剧风的故事主题曲`, `电影 | 感动插曲`
+and the two-character words `风味` and `感觉` are descriptions, as before), a new interpretation or new lyrics (重新, 演绎, 填词, 改词),
+speed or pitch, clip or excerpt (片段, 选段, 节选), a cast (卡司), language, dialect or a named foreign
+script, voice, solo or duet, dance, mix, style (风格), release, or a Latin edition word or
+abbreviation (`粤语主题曲`, `主题曲 钢琴版`, `泰语故事曲`, `泰文推广曲`,
+`变速故事曲`, `竖琴守护曲`, `主题曲 DJ版`, `主题曲 卡拉OK`, `Piano Ver.`, `Inst.`,
+`TV Size`, `Short`, `KTV`, `Off Vocal`). For the theme roles alone (主题曲,
+片尾曲..., which were already informational), `中文` (the default language of a
+Han title, as in 孤勇者's `动画剧集中文主题曲`), `原声` or `原声音乐` (`电影《Y》原声主题曲`), an
+episode (`第1话片尾曲`) and the work's own edition (`影集版片尾曲`) are not
+renditions; the listed song roles get no such exemption (`《甲》中文守护曲`
+stays material). 文 and 乐 on their own are not renditions (`文旅推广曲`,
+`欢乐成长曲`), and wording inside the work's name (`《何以笙箫默》`) never
+counts. A Latin description (`From "Alpha"`, `Theme from Alpha`) is held to the
+same Latin edition words outside its quoted works and its lead, written with
+any dash or other punctuation between their parts or joined (`TV-Size`,
+`TV–Size`, `Re–Recording`, `Lo–Fi`, `Re-Mix`; the same in a Han role
+description), and to the Han rendition words above (`From "Alpha"
+重新灌錄主題曲`, `From "Alpha" - 粤语版`); soundtrack wording (`Soundtrack`, `OST`,
+`Score`, 原声, 原声音乐), an episode (`From "Alpha" 第2话`), a medium that shares an
+edition word (`Radio Drama`, `TV Special`, `Short Film`) and the media above
+(a documentary, 音乐剧, 剧场版) are not one, while a rendition after
+any of them still is (`From the Short Film "Alpha" - Piano Version`, a cut as
+in `From the Short Film "Alpha" – Director’s Cut`, an uncut or unedited
+edition as in `From the Short Film "Alpha" - Uncut`, an excerpt as in `From
+the Musical "Alpha" - Excerpt`, a cast recording as in `From the Musical
+"Alpha" - Original Cast Recording`, a style; a quoted work's
+own name is not one, so `From the Film "Uncut"` is a description), so `From "Alpha" - TV Size`
+and `From the Series Alpha - English Version` keep the bracket material, where
+`72b57db` read any `from` bracket as informational. A work is quoted in a paired 《》, 「」, 『』, `"…"` or `“…”`, with no quote
+mark inside its name (`电影『甲“旧名”』片尾曲` is not recognized); each quoted
+work in a role description must be followed by its own role in its own
+clause (`《甲》主题曲|《乙》插曲`; `《乙》|电影主题曲` and `《乙》、《丙》主题曲` are
+not recognized), and a description with any other quote mark outside
+its works, paired or not (`电影《甲片尾曲`, `電影"甲片尾曲`, `"甲" 《乙》主题曲`),
+is not recognized. A dash description and a listed song role read their work
+with the same grammar and the same media words (`X - 动画电影《甲》主题曲`),
+straight and curly double quotes included (`X -
+电视剧"甲"主题曲`, `X ("甲"电视剧故事曲)`).
+ASCII single quotes are not work quotes (`X (From 'Alpha')`, as before).
+This applies on either side of a comparison: QQ's `X (《Y》粤语歌)` or `X
+(《Y》粤语主题曲)` is not the request `X (《Y》电视剧主题曲)`. Of the user's 1,251
+stored request and source titles and albums, none parses differently from the
+previous rule set beyond the intended described titles (read-only production
+query).
+
+Descriptions are informational, but when both titles' descriptions (bracket or
+dash) name works and they share none, the titles conflict, under every title
+policy (Spotify, Apple, and the catalog-equivalence rules): `三寸天堂
+(《另一部》电视剧片尾曲)` is not `三寸天堂 - 《步步驚心》電視劇片尾曲`, and an
+Apple request `X (《甲》主题曲)` no longer matches QQ's `X (《乙》主题曲)`. A
+work counts inside any of the paired quotes above (`電影"甲"片尾曲` is not
+`電影"乙"片尾曲`, nor `电影『甲』主題歌` `电影『乙』主題歌`). Explicit media, a film
+or a series (Han or Latin wording, read outside the quoted works; 影集, as in
+`《甲》影集版片尾曲`, names a series), are compared
+on each work both titles name: `X (《甲》电影主题曲)` is not `X (《甲》网剧主题曲)`,
+and `X (《乙》电影主题曲)(《甲》电视剧故事曲)` is not `X (《甲》电影主题曲)`; a
+medium on one side only, 影视剧 (neither), or a label naming both (`电影电视剧主题曲`)
+does not conflict, and a medium given to one work never stands in for another
+(`X (《甲》电影主题曲)` matches `X (《甲》主题曲|《乙》电视剧插曲)`). A work's
+medium is read from its own part of the description, which starts after the
+last role before it and ends with its own role; wording after that role that
+names no role is still the work's, up to the next separator (`|`, `/`, `、`,
+`;`, `,`, `&`, `and`), so `《甲》主题曲 - 电影` and, after the last work,
+`《甲》主题曲|电影` describe 甲 as a film, and in `《甲》主题曲 -
+电影|电视剧《乙》插曲` 乙 is a series. A role outside every work's
+part is a description without a work: in `电影主题曲|电视剧《乙》插曲` 乙 is a
+series, and in `《甲》电影故事曲|电视剧插曲` 甲 is still a film. A Latin work
+has no role, so its part ends with the work, or with the description for the
+last work, and wording after it up to the next separator (`and` included) is
+its own too: `From the Film "Alpha" and the Television Series "Beta"` gives
+Alpha the film and Beta the series, and so does `"Alpha" the Film and "Beta"
+the Series`. The separators split a description into clauses before any role
+is read, in every description form, never inside a work's name (`From the
+Film "Pride and Prejudice"`): a clause with a role and no work names no work
+(`From "Alpha" the Film | 电视剧插曲`: Alpha a film, the series role without a
+work), and a clause with neither belongs to the clause before it, the last
+work (`《甲》主题曲|电影|《乙》插曲`: 甲 a film) or, after a clause without a
+work, none (`主题曲 - 电影|《乙》插曲`: 乙 has no medium); clauses before the
+first work lead it (`电影|《甲》主题曲`), unless a role comes before that work in
+its own clause or in a clause of its own, which they then lead without a work
+(`电影|主题曲 《甲》插曲` and `电影|主题曲|《甲》插曲`: 甲 has no medium). In a description a whole-word Latin
+`TV` is television (`From the TV Special "Alpha"` is a series, as `From the
+Television Special "Alpha"` is; `KTV` is not), and a theatrical edition,
+剧场版 or 劇場版, is a film, and so is a television film (`TV Movie`,
+`Television Film`, `Made-for-TV Movie`, as 电视电影). When neither
+title names a work, two descriptions that each name one medium conflict when
+the media differ. A title that describes its work in one medium is also not a
+source filed on that work's soundtrack album in the other medium, in either
+direction: `Synthetic (《甲》电影故事曲)` is not QQ's `Synthetic` on `甲
+电视剧原声带` (or `甲 Original Television Soundtrack`, `甲 Original Drama
+Soundtrack`, `甲 电视连续剧原声带`). The album must be the work's name followed
+only by a soundtrack label naming a medium, read as in a description: `甲
+Original TV Soundtrack` is television, and `甲 剧场版原声带`, `甲 电视电影原声带`
+and `甲 Original TV Movie Soundtrack` and `Alpha Made-for-TV Movie Soundtrack` are films; this refusal reads more label
+wording than the soundtrack-single equivalence admits, and another work's
+album (`甲乙 电视连续剧原声带`) is not refused here.
+These media refusals are a new tightening for the theme roles under every
+policy, Apple included: `72b57db` matched `X (电影《甲》主题曲)` with `X
+(电视剧《甲》主题曲)`. They only refuse, and none of the stored titles parses
+differently, but they also refuse one recording that two catalogs file under
+different media (网络电影 and 网剧).
+
+NetEase judges its rows with these descriptions (the shared Spotify title
+gate), but chooses its second query as `72b57db` did: the titles read exactly
+as `72b57db` read them (any bracket naming a theme role, with none of this
+change's quoting or rendition rules, and no Spotify description match), and the
+score read without the soundtrack-album medium refusal. A shallow row by
+another singer that this change refuses as a re-recording (`因为爱情
+(《甲》重錄電影主題曲)` for `因為愛情 (《甲》電影主題曲)`) therefore still keeps the
+artist in the second query, as on `72b57db`. A shallow row
+that matches only through a newly read description, a dash description or a
+listed song role (`因為愛情 (《甲》电视剧故事曲)` against another singer's
+`因为爱情`), therefore does not withhold the title-only page, and a shallow row
+that only the medium refusal rejects (another singer's `因为爱情` on `甲
+电视剧原声带` for `因為愛情 (《甲》電影主題曲)`) still keeps the artist in the
+second query, as on `72b57db`; admission still refuses it. NetEase's three
+performer-profile reads go first to rows plausible under `72b57db`'s titles,
+and a winner among those rows stands, as it did there, before any row
+plausible only through a newly read description takes a read or withholds it
+as ambiguous (an exact dash-title row credited `Chan, Eason` above three other
+singers' bare rows); such rows are read, and can withhold a winner, only when
+`72b57db`'s rows name none. Selection keeps the same order: rows whose titles
+match only once a description this change reads is set aside (`因为爱情` for
+`因為愛情 (《甲》电视剧故事曲)`, judged against `72b57db`'s own title reading,
+its dash grammar included) are ranked only after the rows `72b57db` matched have
+had their say: their direct winner, their winner after their profile reads, or
+their own lyric tie-break. That holds when only a newly matched row keeps the
+page unresolved: `72b57db`'s rows are then told apart by their sheets as there
+(two exact dash-title rows on the second page beside the singer's bare row:
+every sheet is read and an exact row stands, where `72b57db` returned the bare
+row). Each tie-break reads at most three sheets for the rows it ranks, over
+both pages: sheets read for a newly matched tie on the first page do not spend
+the reads `72b57db`'s rows had there (two exact rows on the second page are
+still told apart by their sheets after the singer's two bare rows took two
+reads on the first). So an exact row and a newly matched bare row by the
+same artist on the same album no longer tie: the exact row is returned after
+one search, as on `72b57db`. A newly matched row alone is still found, and a
+row `72b57db` matched keeps `72b57db`'s editions (a newly matched row is not
+one of its measured editions). `72b57db`'s own withholding (an unresolved
+identity winner while one of its plausible rows is unread) is judged on its
+rows alone: a newly matched row's identity evidence or direct credit neither
+triggers it nor lifts it. Before a page's profile reads, only that test
+withholds, so a newly matched row read on the first page does not stop the
+second page's exact row from being read and returned. Wherever a winner is
+returned, on any page, a row outside `72b57db`'s plausible rows (one only the
+Spotify title gate admits, as a bare row for `72b57db`'s dash form `因为爱情 -
+电视剧《甲》主题曲`) stands only once no plausible row with an unread performer
+is left; a row `72b57db` found plausible stands as it did there, and where
+such a row ties with one only the Spotify title gate admits while a plausible
+row stays unread, the winner among `72b57db`'s plausible rows alone stands
+(the dash form's exact row on the second page beside the singer's bare row).
+For a catalog (Apple) request, a row's title is also compared as `72b57db`'s
+catalog equivalence compared it, without a credited solo artist's prefix, so
+`Eason Chan - Synthetic (《甲》电视剧故事曲)`, which `72b57db` matched there, is
+one of its rows for `Synthetic (《甲》电视剧故事曲)`, and the newly matched
+`Eason Chan - Synthetic` is not. A first-page winner that only a newly read
+description matches waits for the second query, which `72b57db` made there
+because nothing on the first page matched it. The deeper page then decides
+over both pages' rows, as on `72b57db`: its winner stands (the exact dash-title
+row, or a bare row on the requested album over the held one on another album),
+and where it withholds (an identity winner while a plausible row's
+performer is unread, or a tie with the same singer's equally ranked row whose
+lyrics differ), the first page's winner is withheld too. The first
+page's winner stands when that search fails, or when the deeper page names no
+winner and withholds nothing. While a winner is held, the deeper search has
+2.5 s, ending at the latest 250 ms before the provider deadline (Spotify's and
+Apple's lookups, speculative discovery included, all set one); with less time
+left the search does not start, and a search still running then is abandoned
+as failed. Either way the held winner is returned instead of the request
+timing out, and the caller's own cancellation still cancels. Its sheet is read
+beside the deeper search (a lyric tie-break on the deeper page shares that
+read, which is cancelled when another row or nothing is returned). The held row
+comes back at once, with its sheet when that read has finished; otherwise the
+read is handed to the caller, whose own sheet request adopts it under its own
+deadline and cancellation as the one read it would have made: the sheet, its
+explicit absence or the read's failure is the caller's, and only a read ended
+before the caller came for it (a read nobody adopts ends at the provider
+deadline, or 2.5 s after the search returns without one) is read again; a read
+that has already failed keeps its failure, and a caller already cancelled gets
+its cancellation. After a cutoff it comes back as it stands, without
+the optional reads for a measured edition among its duplicates; otherwise
+those reads wait for its sheet until 250 ms before the provider deadline, and
+the row comes back as it stands when the sheet is not in hand by then. An
+explicitly empty sheet (`nolyric`) is in hand, so an empty held row may yield to
+a measured duplicate on its album, as any winner may. Those optional reads have at
+most 1.5 s, ending at the latest 250 ms before the provider deadline, for every
+NetEase winner.
+
+A Spotify title of the form `Latin (Han)`, `Beautiful Myth (美麗的神話)`, is its
+own title: no rule equates it with its Han wording alone, because the outer
+wording is open vocabulary (`Beautiful Myth Uncut (美麗的神話)` names another
+edition no word list can foresee), and the native catalogs carry no
+translation to check it against. Providers search it by its own wording. The
+reported recording is bound by review instead (Spotify reviewed sources,
+below).
+
+QQ checks a lyric sheet's own `[ar:]` and `[ti:]` headers against the fresh
+song details. A duet's sheet may name only some of its performers
+(`[ar:孙楠]` on 孙楠 & 韩红): the header splits only at credit separators into
+whole performer names from QQ's structured singer list (catalog or display
+name, never split), each naming a distinct performer; every way to read it (up
+to 64 readings; a header with more is refused) must name the same set of
+performers (a name two performers share, or a compound
+name that also reads as two performers, is ambiguous, and a header that names
+one performer twice, `[ar:Test & Test]`, is refused); QQ's structured singer
+echo must still name all of them. A sheet header may carry the song's own
+primary name (`[ti:一路生花]`) when the fresh details add only edition
+annotations in the display title, each from a closed grammar judged before
+normalization: Live (`Live`, `Live Version`, `Live版`, `现场版`), `Radio`,
+`Single` or `Album` `Edit`/`Version`, a remaster with an optional year, `Mono`
+or `Stereo` (`一路生花 (Live)`, `- 2011 Remaster`, same credits). `(出版风云)`,
+`(Theme)`, `(OST)`, `(Bonus)` or any other annotation grants nothing; QQ's
+structured song-name echo must still match the title.
+
+The `release-equivalence-1` selection capability (with the release-label
+equivalence in ARTIST_IDENTITY.md) invalidates old selection caches; failed
+lookups are not cached.
+
 Title/annotation parsing is shared by search, legacy recording names and Spotify
 recording names in `api/utils/recording-title.js`. The parser retains the raw
 label, normalized label, search and recording projections, extracted guests,
@@ -106,7 +371,19 @@ not freely shortened to admit a different recording. A narrowly quoted Chinese
 TV/film theme description after a dash can resolve through Apple catalog proof,
 matching album and duration within 0.5 seconds. Spotify treats only that same
 anchored description as presentation metadata while preserving its structured
-credits, version and duration checks. Arbitrary dash subtitles are not removed.
+credits, version and duration checks. The description names one quoted work, a
+medium (drama, film, web series, animation or game) on either side of it, `-
+電視劇《X》片尾曲` or Spotify's `- 《X》電視劇片尾曲`, and an explicit theme role
+(主题曲, 片尾曲, 片头曲, 插曲, 主题歌). Like a bracketed description it is
+informational (its work counts only for the conflicting-works rule and the
+theme-single album equivalence), and QQ's edition check for Spotify requests
+treats it like a bracketed description. Arbitrary dash subtitles, a dash
+description without a medium or role, an instrumental and anything after the
+description are not removed. Reported case: Spotify `2b3xiEbYupj2QpQPNP9o1R`
+(Ivyan, `三寸天堂 - 《步步驚心》電視劇片尾曲`), whose exact LRCLIB sheet `8102142`
+is a toneless pinyin transcript; the Han sheet `26135191` of the same release
+(`三寸天堂 (《步步惊心》电视剧片尾曲)`, Ivyan, 无·果, 288 s) now matches and wins
+by script (`tests/integration/spotify-dash-theme-description.test.js`).
 
 For Japanese parenthetical work names, `全話OP` is a description of that same
 work's opening theme. Matching retains the entire work name and all performer,
@@ -164,21 +441,40 @@ Hermetic tests cover retries, bounded discovery, recording/version/guest rejecti
 
 ## Durable recovery and freshness
 
-Automatic lookup includes a bounded Kugou fallback with exact full title/credits, one-second duration tolerance and recording-version checks including versions present only in the requested album. Only official recommended lyric candidates are eligible; tied candidates must agree. Transport credentials never enter the public response or caches.
+Automatic lookup includes a bounded Kugou fallback with exact full title/credits, one-second duration tolerance and recording-version checks including versions present only in the requested album. Only official recommended lyric candidates are eligible; tied candidates must agree. A leading `title - artist` heading is removed when its title matches the song's with the formal label `(正式版)` set aside on both sides. Transport credentials never enter the public response or caches.
 
 Reviewed cross-catalog discoveries are metadata-only registry entries. Every request revalidates its complete accepted Apple catalog signature and the exact NetEase recording ID, album ID/name, paired contributor IDs/names, duration, and noncontradictory lyric headers. Changed sources fail closed. This recovers the Tomorrow Will Be Better ensemble and Eason Chan Arcane recording without broadening ordinary performer matching.
 
 Spotify has a separate metadata-only registry in
 `api/data/spotify-reviewed-sources.json`. A recovery requires the exact Spotify
-track ID, complete ordered contributor names, supplied contributor IDs, title,
-album and near-identical duration, plus fresh independent source ID, album ID,
-paired performer IDs/names and recording metadata. Versions, ISRC and explicit
+track ID, the entry's credit as observed (a complete credit with its ordered
+contributor names, or App Remote's incomplete credit), title, album and
+near-identical duration, plus fresh independent source ID, album ID, paired
+performer IDs/names and recording metadata from NetEase or QQ; for QQ also the
+reviewed display title and subtitle as QQ's detail returns them (a blank or
+missing display title is another listing), which name the work and its
+medium. Artist IDs the request carries must be the reviewed ones; a request
+may leave them out unless the entry sets `requiresArtistIDs` (song 2's complete
+credit at QQ), so the NetEase entry binds a complete credit without IDs as on
+`72b57db`. Each entry names one
+provider, and a request reaches each provider's entry on its own. A reviewed
+request reads its source by ID (NetEase `/song/detail`, QQ's
+`get_song_detail_yqq` on `u.y.qq.com`, not QQ's legacy search host) and
+searches nothing else at that provider; a source that no longer matches its
+review fails there. Versions, ISRC and explicit
 conflicts still reject. This is no permission to equate arbitrary ensembles
 with Various Artists, and no Apple admission, transcription or timing is copied.
 The bound evidence and provider album ID survive cache and durable-document
 validation; source hints still fetch and revalidate their current source.
 Spotify `5bcbAT32LJS87hklgOxUqM` uses NetEase `5276925`, whose original ensemble
 is credited to 群星. The provider's own fresh YRC supplies measured cues.
+Spotify `1pzWTdNiR4m93WR3YaGhnB` (`Beautiful Myth (美麗的神話)`, 孫楠 and 韓紅,
+`Myth (神話)`, 292 s) uses QQ `97162` (美丽的神话, `《神话》电影主题曲`, 孙楠 &
+韩红, 忘不了你, album `8170`, 292 s), the 2005 film theme. It has two entries:
+the complete credit (Custom mode) and Default mode's App Remote request, which
+observes only 孫楠. QQ's own QRC supplies measured cues. NetEase's 孙楠 & 韩红
+row `238780` (恋曲神话) runs 299 s and is another recording
+(`tests/integration/spotify-reviewed-qq-source.test.js`).
 
 Both reported Spotify recordings (`6dMFbxf7TdjTy4KxnZJl7w` and
 `5bcbAT32LJS87hklgOxUqM`) are retained in the hermetic acquisition/save/reopen

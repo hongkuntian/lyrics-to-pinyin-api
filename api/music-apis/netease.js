@@ -2,7 +2,8 @@ import {BaseMusicAPI} from './base.js';
 import {fetchJSON,withDeadline} from '../utils/fetch-json.js';
 import {parseLRC} from '../utils/lrc.js';
 import {parseYRC} from '../utils/netease-yrc.js';
-import {findRecording,searchTitle,recordingNames,recordingScore,normalizeRecordingText,normalizedAlbum,sameRecordingVersions,RecordingMismatchError} from '../utils/recording-match.js';
+import {findRecording,searchTitle,sameSpotifyTitle,recordingNames,recordingScore,routingRecordingScore,normalizeRecordingText,normalizedAlbum,sameRecordingVersions,artistPrefixTitle,RecordingMismatchError} from '../utils/recording-match.js';
+import {parseRecordingTitle,newlyMatchedTitles} from '../utils/recording-title.js';
 import {cleanLyrics} from '../utils/lyric-quality.js';
 import {hasCompleteMeasuredVocalTiming} from '../utils/lyric-selection.js';
 import {BoundedCache} from '../utils/bounded-cache.js';
@@ -34,28 +35,105 @@ function withoutLRCMetadata(raw='') {
   }
   return kept.join('\n');
 }
+// While a first-page winner is held, the second search's budget (see
+// `searchSong`).
+const HELD_SEARCH_MS=2500,HELD_SEARCH_MARGIN_MS=250;
+// Sheets read for a held row beside its deeper search and handed to the
+// caller with the row (`searchSong`), keyed by the returned song.
+const handedSheets=new WeakMap();
 export class NeteaseAPI extends BaseMusicAPI {
   constructor() { super('NeteaseAPI',['zh','yue','en','ja','ko','ru']); this.supportsVocalTiming=true; this.languageAgnosticDiscovery=true; this.baseURL='https://netease-cloud-music-api-gules-mu.vercel.app'; this.artistAliases=new BoundedCache({limit:128,ttlMs:86400000}); }
   supportsLanguage(language) { return typeof language==='string'&&/^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(language); }
   async searchSong(artist,title,context={}) {
     context.signal?.throwIfAborted();
     const request={artist,title,...context},records=new Map(),profiles=new Map(),hydrated=new Set();
-    const reviewedID=reviewedSpotifySourceID(request);
+    const reviewedID=reviewedSpotifySourceID(request,'netease');
     if(reviewedID)return (await this.getRecording(reviewedID,request)).song;
-    const plausibleMetadata=song=>(recordingNames(song).title===recordingNames(request).title
-      ||context.recordingProvider==='spotify'&&neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText))
+    // A title that matches only once Spotify's soundtrack descriptions are
+    // set aside (the shared title gate) is plausible too. `legacy` is
+    // `72b57db`'s test instead: the titles read exactly as `72b57db` read them
+    // (`production`: any theme-role bracket, no listed song role, quoting or
+    // rendition rule), with `72b57db`'s descriptive-title evidence and no
+    // Spotify description match, and the score read without the
+    // soundtrack-album medium refusal this change added
+    // (`routingRecordingScore`).
+    const legacyTitle=value=>normalizeRecordingText(parseRecordingTitle(value??'',{production:true}).title);
+    const legacyTitleMatch=song=>legacyTitle(song.title)===legacyTitle(request.title)
+      ||context.recordingProvider==='spotify'&&neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText);
+    const plausibleMetadata=(song,{legacy=false}={})=>(legacy?legacyTitleMatch(song):recordingNames(song).title===recordingNames(request).title
+      ||context.recordingProvider==='spotify'&&(neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText)||sameSpotifyTitle(song.title,request.title)))
       &&Number.isFinite(song.duration)&&Number.isFinite(request.duration)
-      &&recordingScore({...song,title,artist,artistAliasEvidence:undefined,
+      &&(legacy?routingRecordingScore:recordingScore)({...song,title,artist,artistAliasEvidence:undefined,
         ...(context.recordingProvider==='spotify'?{creditedArtistNames:request.creditedArtistNames}:{})},request)>=0;
     let lastMismatch;
+    // A row whose title matches only once a description this change reads is
+    // set aside (`newlyMatchedTitles`) is ranked after `72b57db`'s own rows.
+    // A catalog request's titles are also compared as `72b57db`'s catalog
+    // equivalence compared them, without a credited solo artist's prefix
+    // (`Eason Chan - Synthetic (…)`).
+    const catalog=/^\d{1,20}$/.test(request.catalog_id||'');
+    const established=song=>!newlyMatchedTitles(song.title,request.title)
+      ||catalog&&typeof song.title==='string'&&typeof request.title==='string'
+        &&!newlyMatchedTitles(...[song.title,request.title].map(value=>artistPrefixTitle(value,[song.artist,request.artist])));
     const select=async()=> {
       const songs=[...records.values()].map(entry=>entry.song);
       const spotify=context.recordingProvider==='spotify';
-      const unresolvedRecovery=()=>songs.some(song=>song.artistAliasEvidence)
-        &&!songs.some(song=>!song.artistAliasEvidence&&recordingScore(song,request)>=0)
-        &&[...records.values()].some(({song,raw})=>plausibleMetadata(song)&&raw.artists?.some(p=>
+      // `72b57db`'s rows decide first: their winner (direct, after their
+      // profile reads, or by their own lyric tie-break) stands, as it did
+      // there, before the newly matched rows are ranked with them. A tie or
+      // refusal among `72b57db`'s rows alone records no mismatch; the whole
+      // page's does.
+      const filtered=songs.filter(established),narrowed=filtered.length<songs.length,establishedRows=narrowed?filtered:songs;
+      const pick=rows=>{
+        try { return findRecording(rows,request); }
+        catch(error) { if(error.code!=='recording_mismatch') throw error;if(rows===songs)lastMismatch=error;return null; }
+      };
+      // Metadata ties are the only reason to fetch lyrics during discovery.
+      // Never arbitrarily truncate a larger tie and call the subset verified.
+      // The three-sheet budget belongs to the rows ranked (`rows`, over both
+      // pages): sheets read for a newly matched tie outside them do not spend
+      // the reads `72b57db`'s rows had there.
+      const breakTie=async rows=>{
+        const ranked=rows.map(song=>({song,score:recordingScore(song,request)})).filter(item=>item.score>=0).sort((a,b)=>b.score-a.score);
+        const tied=ranked.filter(item=>Math.abs(item.score-ranked[0]?.score)<1e-9).map(item=>item.song);
+        const spent=rows.filter(song=>hydrated.has(song.id)).length;
+        if(!(tied.length>1 && tied.length<=3 && spent+tied.filter(song=>!hydrated.has(song.id)).length<=3))return null;
+        await Promise.all(tied.map(async song=>{
+          if(hydrated.has(song.id)) return;
+          hydrated.add(song.id);
+          song.lyricsData=await (song===held&&heldSheet?heldSheet.read:this.getLyrics(song.id,{...context,song}));
+        }));
+        return pick(rows);
+      };
+      // `eligible` limits every part of the test to its rows: under
+      // `legacyTitleMatch` it is `72b57db`'s own test, which neither a newly
+      // matched row's identity evidence nor its direct credit settles.
+      const unresolvedRecovery=(eligible=()=>true)=>songs.some(song=>eligible(song)&&song.artistAliasEvidence)
+        &&!songs.some(song=>eligible(song)&&!song.artistAliasEvidence&&recordingScore(song,request)>=0)
+        &&[...records.values()].some(({song,raw})=>eligible(song)&&plausibleMetadata(song)&&raw.artists?.some(p=>
           !recordingNames(request).credits.includes(normalizeRecordingText(p.name))&&!profiles.has(String(p.id))));
-      if(unresolvedRecovery()){lastMismatch=new RecordingMismatchError('duplicate_candidates');return null;}
+      // An unexamined row plausible under `72b57db` withholds a winner as
+      // before. When only rows plausible through a description this change
+      // reads stay unexamined, a winner among the rows `72b57db` found
+      // plausible (`legacyTitleMatch`) stands, as it did there; any other
+      // winner, an established row that only the Spotify title gate admits
+      // included, is withheld. `stands` applies that rule wherever a winner is
+      // returned, on every page.
+      const stands=song=>song&&(legacyTitleMatch(song)||!unresolvedRecovery())?song:null;
+      // Where the winner among every established row does not stand, the
+      // winner among `72b57db`'s own rows does, directly or by their own lyric
+      // tie-break.
+      const unresolved=async()=>{
+        if(unresolvedRecovery(legacyTitleMatch))return {ambiguous:true};
+        if(!unresolvedRecovery())return null;
+        const legacy=songs.filter(legacyTitleMatch);
+        const song=stands(pick(establishedRows))||pick(legacy)||await breakTie(legacy);
+        return song?{song}:{ambiguous:true};
+      };
+      // Before this page's profile reads, only `72b57db`'s own test withholds:
+      // a newly matched row read on an earlier page does not stop this page's
+      // reads, which may settle it.
+      if(unresolvedRecovery(legacyTitleMatch)){lastMismatch=new RecordingMismatchError('duplicate_candidates');return null;}
       const described=spotify?songs.filter(song=>neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText)
         &&Number.isFinite(song.duration)&&Number.isFinite(request.duration)
         &&recordingScore({...song,title,artist,creditedArtistNames:request.creditedArtistNames},request)>=0):[];
@@ -63,63 +141,191 @@ export class NeteaseAPI extends BaseMusicAPI {
       // every eligible descriptor candidate before the first ranking decision.
       if(described.length>3){lastMismatch=new RecordingMismatchError('duplicate_candidates');return null;}
       for(const song of described)await this.resolveArtistAliases(song,records.get(song.id).raw.artists||[],request,context,profiles);
-      try { return findRecording(songs,request); }
-      catch(error) { if(error.code!=='recording_mismatch') throw error;lastMismatch=error; }
+      let won=stands(pick(establishedRows));if(won)return won;
       const expected=recordingNames(request);
       // Resolve authoritative artist aliases only for plausible recordings.
       // The profile promises are shared between the shallow and deeper pages.
-      const plausible=songs.filter(song=>(recordingNames(song).title===expected.title||(spotify&&neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText))) && Number.isFinite(song.duration) && Number.isFinite(request.duration)
-        && recordingScore({...song,title,artist,...(spotify?{creditedArtistNames:request.creditedArtistNames}:{})},request)>=0).slice(0,3);
-      for(const song of plausible)
-        await this.resolveArtistAliases(song,records.get(song.id).raw.artists||[],request,context,profiles);
-      // One verified performer profile also applies to other search rows for
-      // that exact ID. The three-profile budget must not strand an exact album
-      // or a measured release merely because it appears later in the page.
-      for(const {song,raw} of records.values()) {
-        if(plausible.includes(song)||!performerIDs(raw)||!raw.artists.every(p=>profiles.has(String(p.id))))continue;
-        await this.resolveArtistAliases(song,raw.artists,request,context,profiles);
+      // Rows plausible under `72b57db`'s title policy come first, so a row
+      // plausible only through a description this change reads never takes a
+      // profile read that row would have had.
+      const plausible=songs.filter(song=>(recordingNames(song).title===expected.title||(spotify&&(neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText)||sameSpotifyTitle(song.title,request.title)))) && Number.isFinite(song.duration) && Number.isFinite(request.duration)
+        && recordingScore({...song,title,artist,...(spotify?{creditedArtistNames:request.creditedArtistNames}:{})},request)>=0)
+        .sort((a,b)=>legacyTitleMatch(b)-legacyTitleMatch(a)).slice(0,3);
+      const examined=new Set();
+      const readProfiles=async rows=>{
+        for(const song of rows) {
+          examined.add(song);
+          await this.resolveArtistAliases(song,records.get(song.id).raw.artists||[],request,context,profiles);
+        }
+        // One verified performer profile also applies to other search rows for
+        // that exact ID. The three-profile budget must not strand an exact album
+        // or a measured release merely because it appears later in the page.
+        for(const {song,raw} of records.values()) {
+          if(plausible.includes(song)||examined.has(song)||!performerIDs(raw)||!raw.artists.every(p=>profiles.has(String(p.id))))continue;
+          examined.add(song);
+          await this.resolveArtistAliases(song,raw.artists,request,context,profiles);
+        }
+      };
+      // `72b57db`'s rows are read first. Where they settle, their winner or
+      // their own lyric tie-break stands before any other row takes a profile
+      // read; a newly matched winner may then stand as a direct winner did
+      // there, before the other new rows are read.
+      await readProfiles(plausible.filter(legacyTitleMatch));
+      if(narrowed||plausible.some(song=>!legacyTitleMatch(song))) {
+        if(!unresolvedRecovery(legacyTitleMatch)) {
+          won=stands(pick(establishedRows))||narrowed&&(stands(await breakTie(establishedRows))||!unresolvedRecovery()&&pick(songs));
+          if(won)return won;
+        }
+        await readProfiles(plausible.filter(song=>!legacyTitleMatch(song)));
       }
-      if(unresolvedRecovery()) {
-        // A profile budget is not proof that an unexamined plausible artist
-        // cannot match. Do not turn the verified prefix into a fuzzy winner.
-        lastMismatch=new RecordingMismatchError('duplicate_candidates');return null;
-      }
-      try { return findRecording(songs,request); }
-      catch(error) { if(error.code!=='recording_mismatch') throw error;lastMismatch=error; }
-      const ranked=songs.map(song=>({song,score:recordingScore(song,request)})).filter(item=>item.score>=0).sort((a,b)=>b.score-a.score);
-      const tied=ranked.filter(item=>Math.abs(item.score-ranked[0]?.score)<1e-9).map(item=>item.song);
-      // Metadata ties are the only reason to fetch lyrics during discovery.
-      // Never arbitrarily truncate a larger tie and call the subset verified.
-      if(tied.length>1 && tied.length<=3 && hydrated.size+tied.filter(song=>!hydrated.has(song.id)).length<=3) {
-        await Promise.all(tied.map(async song=>{
-          if(hydrated.has(song.id)) return;
-          hydrated.add(song.id);
-          song.lyricsData=await this.getLyrics(song.id,{...context,song});
-        }));
-        try { return findRecording(songs,request); }
-        catch(error) { if(error.code!=='recording_mismatch') throw error;lastMismatch=error; }
-      }
-      return null;
+      // A profile budget is not proof that an unexamined plausible artist
+      // cannot match. Do not turn the verified prefix into a fuzzy winner.
+      const settled=await unresolved();
+      if(settled?.ambiguous){lastMismatch=new RecordingMismatchError('duplicate_candidates');return null;}
+      if(settled)return settled.song;
+      return pick(songs)||await breakTie(songs);
     };
-    for(const limit of [30,100]) {
-      const recoveryTitle=limit===100&&recoverySearchTitle(request)&&![...records.values()].some(({song})=>plausibleMetadata(song));
-      const query=recoveryTitle?searchTitle(title):`${context.artistSearchNames?.join(' & ')??artist} ${searchTitle(title)}`;
-      const data=await fetchJSON(`${this.baseURL}/search?limit=${limit}&keywords=${encodeURIComponent(simplifyRecordingScript(query))}`,context);
-      if(data.code!==200) throw new Error('NetEase search unavailable');
-      for(const raw of data.result?.songs || []) if(!records.has(raw.id)) {
-        const song={id:raw.id,title:raw.name,artist:raw.artists?.map(x=>x.name).join(' & ') || '',album:raw.album?.name,duration:raw.duration ? raw.duration/1000:null,source:'netease',...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),...(context.recordingProvider==='spotify'?{creditedArtistNames:raw.artists?.map(x=>x.name),creditedArtistIDs:raw.artists?.map(x=>String(x.id)),...(raw.isrc?{isrc:raw.isrc}:{})}:{})};
-        records.set(raw.id,{raw,song:withTitleEvidence({...song,...(recoveryTitle?{searchRecovery:'title_only_fallback'}:{})},raw,'alias',request)});
+    // A first-page winner whose title only a description this change reads
+    // matches (not `established`) waits for the second query, which `72b57db`
+    // made there because nothing on the first page matched it. The deeper page
+    // then decides over both pages' rows, as `72b57db`'s did: its winner
+    // stands and its withholding withholds. The first-page winner stands only
+    // when that page's search fails or stalls, or when the deeper page names
+    // no winner and withholds nothing. While a winner is held, the second
+    // search gets at most `HELD_SEARCH_MS` and ends `HELD_SEARCH_MARGIN_MS`
+    // before the provider's search deadline, so a stalled search leaves time
+    // to return it. The held row's sheet is read beside that search
+    // (`heldSheet`): it is the read the caller makes next, so a held row
+    // returned after a cutoff or a failed search comes with its sheet instead
+    // of spending the provider deadline on it afterwards. A lyric tie-break
+    // that ranks the held row shares that read, and it is cancelled when
+    // another row, or nothing, is returned.
+    let held=null,heldSheet=null,handed=false;
+    const readHeld=song=>{
+      // `end` ends a read still running, for the search's cancellation or the
+      // deadline of a read nobody adopted; the caller then reads the sheet
+      // itself. A read that has already settled keeps its result or failure.
+      const controller=new AbortController();
+      let grace,settled=false,ended=false;
+      const end=reason=>{if(!settled){ended=true;controller.abort(reason);}},relay=()=>end(context.signal.reason);
+      context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
+      const sheet={id:song.id,data:null,cancel:()=>controller.abort()};
+      sheet.read=this.getLyrics(song.id,{...context,signal:controller.signal,song});
+      sheet.read.then(data=>{sheet.data=data;},()=>{}).finally(()=>{settled=true;clearTimeout(grace);context.signal?.removeEventListener('abort',relay);});
+      // Handed to the caller with the held row: its `getLyrics` adopts the
+      // read under its own signal, as the one read it would have made. A read
+      // nobody adopts ends at the provider deadline, or 2.5 s after the search
+      // returns without one (`arm`, once the optional reads have stopped
+      // waiting for it).
+      sheet.handOver=()=>handedSheets.set(song,sheet);
+      sheet.arm=()=>{
+        if(settled||!handedSheets.has(song))return;
+        grace=setTimeout(end,Number.isFinite(context.providerDeadlineAtMS)?Math.max(0,context.providerDeadlineAtMS-Date.now()):HELD_SEARCH_MS);
+        grace.unref?.();
+      };
+      sheet.adopt=async signal=>{
+        clearTimeout(grace);
+        context.signal?.removeEventListener('abort',relay);
+        const handoff=()=>controller.abort(signal.reason);
+        signal?.addEventListener('abort',handoff,{once:true});if(signal?.aborted)handoff();
+        // The read's sheet (or its absence) and its failure are the caller's,
+        // as its own read's would be. The caller's cancellation throws; a read
+        // `end` ended before the caller adopted it is read again (null).
+        try { const data=await sheet.read; signal?.throwIfAborted(); return {data}; }
+        catch(error) { signal?.throwIfAborted(); if(ended)return null; throw error; }
+        finally { signal?.removeEventListener('abort',handoff); }
+      };
+      sheet.release=()=>{clearTimeout(grace);handedSheets.delete(song);};
+      return sheet;
+    };
+    // The held row comes back at once: with its sheet when that read has
+    // finished with one, otherwise with the read handed over to the caller, so
+    // a slow sheet is neither waited for here nor read twice.
+    const keep=()=>{
+      context.signal?.throwIfAborted();
+      if(heldSheet.data)held.lyricsData??=heldSheet.data;
+      else{handed=true;heldSheet.handOver();}
+      return held;
+    };
+    // The optional reads for a measured edition among the held row's
+    // duplicates need its own sheet in hand: a sheet, or NetEase's explicit
+    // absence (`nolyric`), whose empty baseline they may recover from as for
+    // any winner. They wait for it until `HELD_SEARCH_MARGIN_MS` before the
+    // provider deadline; a read still running then, or one that failed, stays
+    // with the caller and the row is returned as it stands.
+    const ready=async()=>{
+      if(held.lyricsData)return true;
+      let timer;
+      const limit=Number.isFinite(context.providerDeadlineAtMS)
+        ?[new Promise(resolve=>{timer=setTimeout(resolve,Math.max(0,context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS-Date.now()),null);})]:[];
+      const settled=await Promise.race([heldSheet.read.then(data=>({data}),()=>null),...limit]).finally(()=>clearTimeout(timer));
+      context.signal?.throwIfAborted();
+      if(!settled)return false;
+      held.lyricsData??=settled.data;
+      if(settled.data)heldSheet.release();
+      return true;
+    };
+    const finish=row=>this.measuredRelease(row,records,request,context,established,ready);
+    try {
+      for(const limit of [30,100]) {
+        // The second query is 72b57db's: a shallow row whose title matches only
+        // through a description this change reads (a Spotify dash description,
+        // a listed song role) does not withhold the title-only page.
+        const recoveryTitle=limit===100&&recoverySearchTitle(request)&&![...records.values()].some(({song})=>plausibleMetadata(song,{legacy:true}));
+        const query=recoveryTitle?searchTitle(title):`${context.artistSearchNames?.join(' & ')??artist} ${searchTitle(title)}`;
+        let data;
+        const url=`${this.baseURL}/search?limit=${limit}&keywords=${encodeURIComponent(simplifyRecordingScript(query))}`;
+        if(!held) {
+          data=await fetchJSON(url,context);
+          if(data.code!==200) throw new Error('NetEase search unavailable');
+        } else {
+          const until=Math.min(Date.now()+HELD_SEARCH_MS,Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS:Infinity);
+          // No time is left for the search: it does not start, and the held row
+          // is returned as it stands.
+          if(until<=Date.now())return keep();
+          const cutoff=new AbortController(),relay=()=>cutoff.abort(context.signal.reason);
+          context.signal?.addEventListener('abort',relay,{once:true});
+          let timer,lapsed=false;
+          try {
+            const expired=new Promise(resolve=>{timer=setTimeout(()=>{lapsed=true;cutoff.abort();resolve(null);},Math.max(0,until-Date.now()));});
+            data=await Promise.race([fetchJSON(url,{...context,signal:cutoff.signal}),expired]);
+            if(data&&data.code!==200) data=null;
+          } catch(error) {
+            if(context.signal?.aborted)throw error;
+            data=null;
+          } finally { clearTimeout(timer);context.signal?.removeEventListener('abort',relay); }
+          context.signal?.throwIfAborted();
+          // A search the budget cut off leaves no time for `measuredRelease`'s
+          // optional sheet reads: the held row is returned as it stands. After
+          // a failed search they keep their own bound (the provider deadline).
+          if(!data) return lapsed?keep():await finish(keep());
+        }
+        for(const raw of data.result?.songs || []) if(!records.has(raw.id)) {
+          const song={id:raw.id,title:raw.name,artist:raw.artists?.map(x=>x.name).join(' & ') || '',album:raw.album?.name,duration:raw.duration ? raw.duration/1000:null,source:'netease',...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),...(context.recordingProvider==='spotify'?{creditedArtistNames:raw.artists?.map(x=>x.name),creditedArtistIDs:raw.artists?.map(x=>String(x.id)),...(raw.isrc?{isrc:raw.isrc}:{})}:{})};
+          records.set(raw.id,{raw,song:withTitleEvidence({...song,...(recoveryTitle?{searchRecovery:'title_only_fallback'}:{})},raw,'alias',request)});
+        }
+        const earlier=lastMismatch;lastMismatch=undefined;
+        const song=await select();
+        if(song&&(established(song)||limit===100)) return song===held?await finish(keep()):await this.measuredRelease(song,records,request,context,established);
+        if(limit===30){held=song;if(song)heldSheet=readHeld(song);}
+        else if(held&&!lastMismatch) return await finish(keep());
+        lastMismatch??=earlier;
+        if(context.signal?.aborted) throw Object.assign(new Error('Lookup cancelled'),{name:'AbortError'});
       }
-      const song=await select();if(song) return this.measuredRelease(song,records,request,context);
-      if(context.signal?.aborted) throw Object.assign(new Error('Lookup cancelled'),{name:'AbortError'});
+    } finally {
+      if(!handed)heldSheet?.cancel();
+      else heldSheet.arm();
     }
     if(lastMismatch) throw lastMismatch;
     return null;
   }
-  async measuredRelease(best,records,request,context) {
+  async measuredRelease(best,records,request,context,established=()=>true,sheet) {
     const origin=records.get(best.id)?.raw,ids=performerIDs(origin);
     if(!ids||origin.originCoverType===2||!compatibleReleases(best,request)||!Number.isFinite(request.duration)||Math.abs(best.duration-request.duration)>0.5)return best;
+    // A row `72b57db` matched keeps `72b57db`'s family: rows matched only
+    // through a description this change reads are not its editions.
     const family=[...records.values()].filter(({song,raw})=>performerIDs(raw)===ids
+      &&(!established(best)||established(song))
       &&raw.originCoverType!==2
       &&Number.isFinite(song.duration)&&Math.abs(song.duration-best.duration)<=0.5&&Math.abs(song.duration-request.duration)<=0.5
       &&recordingScore(song,request)>=0&&sameRecordingVersions(song,best)&&sameRecordingVersions(song,request)
@@ -130,8 +336,12 @@ export class NeteaseAPI extends BaseMusicAPI {
     // optional source editions for that anchor, not a new uniqueness test.
     // Keep discovery and lyric acquisition bounded independently.
     if(family.length<2||family.length>16)return best;
-    best.lyricsData??=await this.getLyrics(best.id,{...context,song:best});
-    const cleaned=song=>cleanLyrics(song.lyricsData,{duration:song.duration,title:song.title,artist:song.artist});
+    // A held row's sheet comes from its own read (`sheet`, bounded by the
+    // provider deadline); when that read has not ended with a sheet or an
+    // explicit absence, the row is returned as it stands.
+    if(sheet){if(!await sheet())return best;}
+    else best.lyricsData??=await this.getLyrics(best.id,{...context,song:best});
+    const cleaned=song=>cleanLyrics(song.lyricsData,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
     const baseline=cleaned(best);
     if(baseline?.partial||baseline?.instrumental||hasCompleteMeasuredVocalTiming({song:best,lyrics:baseline}))return best;
     const text=lyrics=>normalizeRecordingText(lyrics.lines.map(l=>l.text).join(''));
@@ -142,9 +352,12 @@ export class NeteaseAPI extends BaseMusicAPI {
     const eligible=family.filter(({song})=>song!==best&&(expected
       ||normalizedAlbum(song.album)===normalizedAlbum(best.album)&&normalizedAlbum(song.album)===normalizedAlbum(request.album)));
     if(!eligible.length)return best;
+    // Optional acquisition owns a fixed sub-budget inside the caller's
+    // provider deadline: at most 1.5 s, ending `HELD_SEARCH_MARGIN_MS` before
+    // it when the request sets one. Failure keeps the readable primary.
+    const optionalMs=Math.min(1500,Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS-Date.now():Infinity);
+    if(optionalMs<=0)return best;
     try {
-      // Optional acquisition owns a fixed sub-budget inside the caller's
-      // unchanged provider deadline. Failure keeps the readable primary.
       const companions=eligible.sort((a,b)=>recordingScore(b.song,request)-recordingScore(a.song,request)
         ||String(a.song.id).localeCompare(String(b.song.id),'en',{numeric:true})).slice(0,3);
       const selected=await withDeadline(async signal=>{
@@ -163,7 +376,7 @@ export class NeteaseAPI extends BaseMusicAPI {
             return song;
           }));
         }finally{signal.removeEventListener('abort',relay);controller.abort();}
-      },1500,context.signal);
+      },optionalMs,context.signal);
       // Two sheets for this established recording can contain different
       // measured annotations, just as its LRC and YRC can. Adopt the first
       // complete verified edition; never combine or shift their cues.
@@ -246,7 +459,7 @@ export class NeteaseAPI extends BaseMusicAPI {
       throw Object.assign(new Error('Invalid NetEase source metadata'),{code:'recording_mismatch'});
     let song=withTitleEvidence({id:raw.id,title:raw.name,artist:performers.map(p=>p.name).join(' & '),album:raw.al?.name,duration:raw.dt/1000,source:'netease',...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),
       ...(context.recordingProvider==='spotify'?{creditedArtistNames:performers.map(p=>p.name),creditedArtistIDs:performers.map(p=>String(p.id)),...(raw.isrc?{isrc:raw.isrc}:{})}:{})},raw,'alia',context);
-    song=bindReviewedSpotifySource(song,raw,context);
+    song=bindReviewedSpotifySource(song,{albumID:raw.al?.id},context);
     if(recordingScore(song,context)<0)await this.resolveArtistAliases(song,performers,context,context);
     findRecording([song],context);
     context.signal?.throwIfAborted();
@@ -271,6 +484,16 @@ export class NeteaseAPI extends BaseMusicAPI {
   }
   async getLyrics(id,context={}) {
     if(context.song?.lyricsData) return context.song.lyricsData;
+    // A held row's sheet, read beside the deeper search, is adopted under the
+    // caller's own signal instead of being read again: its sheet, its absence
+    // or its failure is this read's. A read ended before adoption is read
+    // again.
+    const handed=context.song&&handedSheets.get(context.song);
+    if(handed&&String(handed.id)===String(id)) {
+      handedSheets.delete(context.song);
+      const adopted=await handed.adopt(context.signal);
+      if(adopted)return adopted.data;
+    }
     const decode=data=>{
       if(data?.code!==200)return {valid:false,lyrics:null};
       if(context.song?.artistAliasEvidence?.policy===SPOTIFY_REVIEWED_SOURCE_CAPABILITY) {

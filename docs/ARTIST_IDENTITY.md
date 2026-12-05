@@ -78,8 +78,9 @@ still says `artists_complete: false`. The ID reaches these paths only:
 
 - LRCLIB discovery evidence (`verified-artist-discovery-1`): same album and
   duration within 0.5 s.
-- QQ singer-MID evidence (`artist-id-qq-alias-recovery-1`): same album, the
-  ordinary recording duration bound and Wikidata `P10410` membership. A row
+- QQ singer-MID evidence (`artist-id-qq-alias-recovery-1`): same album (or
+  an equivalent release label, below), the ordinary recording duration bound
+  and Wikidata `P10410` membership. A row
   Smartbox already found that is compatible under the observed name skips the
   identity read, including an exact-name row on another album (a
   compilation), which then wins as it does without the ID. When Smartbox
@@ -99,6 +100,8 @@ still says `artists_complete: false`. The ID reaches these paths only:
   either mode. A cached QQ source hint (from an earlier answer for the same
   recording) is admitted only as it would be without the ID; an identity
   admission comes only from the bounded search that follows a rejected hint.
+  So an App Remote answer QQ admitted through identity evidence saves no QQ
+  source hint (it would be refused on every read).
   Identity work on an App Remote request (the identity wait, detail requests
   for its candidates and their sheets) is optional: it does not start once
   its time is spent and ends 250 ms before QQ's provider deadline. When the
@@ -110,12 +113,53 @@ still says `artists_complete: false`. The ID reaches these paths only:
   admission rule still decides.
 
 NetEase keeps its profile-alias rule for an incomplete credit: the App Remote ID
-starts no identity read and no title-only query there. Every identity admission
-requires the source's performer count to equal the request's, so a
-duet-credited source abstains for a one-artist App Remote request. Reported case:
-Spotify `3W8F4cWZ63V5SZIRIyXSBi` (`Zhou Shen`), whose only qualifying source is
-LRCLIB `36930561` credited 周深 (`tests/integration/spotify-app-remote-artist-id.test.js`;
-live in `docs/research/artist-discovery-corpus.json`).
+starts no identity read and no title-only query there. LRCLIB discovery evidence
+and every complete credit require the source's performer count to equal the
+request's. QQ evidence for an incomplete App Remote credit, which names one
+performer of a duet, admits a source of up to three performers: each requested
+name is assigned to exactly one performer, at least one through the identity,
+and the others stay as QQ credits them (rule `additional`). A second way to
+assign a requested name is ambiguous and abstains. Such a duet is a candidate
+only when no other row is admitted (QQ `selectRecording`): a same-album row
+whose performers are exactly the requested ones is selected whatever the IDs,
+and the duet's sheet is not read, as before this rule. A duet is never selected
+while any row without added performers is compatible with the request, even one
+QQ has no sheet for, and never by QQ's early selection from the Smartbox rows,
+before the legacy rows that may hold the solo exist, or after the legacy
+search failed (QQ then fails as it does without the ID, unless a row without
+added performers is admitted). NetEase identity
+evidence keeps the equal count. Reported cases: Spotify
+`3W8F4cWZ63V5SZIRIyXSBi` (`Zhou Shen`), whose only qualifying source is LRCLIB
+`36930561` credited 周深 (`tests/integration/spotify-app-remote-artist-id.test.js`;
+live in `docs/research/artist-discovery-corpus.json`); `2rTpQlobAboACLfHJQgPtr`
+(一路生花 - Live, `Angela Chang`), QQ `358725565` credited 张韶涵 & 周深; 全世界的雨
+(《八仙！》电影主题曲) (`Zhou Shen`), QQ `707587181` credited 周深 & Ella陈嘉桦.
+
+Release labels differ between catalogs for the same recording. QQ identity
+evidence (`sameIdentityAlbum`) and QQ's own edition check for Spotify requests
+accept two equivalences besides the same normalized album, and nothing else
+(Apple requests and NetEase identity evidence keep the same normalized album):
+
+- Both titles are live versions and the albums differ only by one trailing
+  release-level live marker (`Album (Live)`, `Album - Live`, or the marker
+  closing a bracketed caption right after Han text, inside that caption's own
+  bracket pair): `天赐的声音第三季 (第12期Live)` and `天赐的声音第三季 第12期`.
+  Another episode or season is another album.
+- The Spotify album is a single named after the track, whose title describes
+  it (in a bracket or a dash theme description) as a song of exactly one work,
+  `全世界的雨 (《八仙！》电影主题曲)`; the
+  source album is that work's name followed only by a soundtrack label
+  (原声, 原声带, 原声专辑, 原声音乐专辑, OST, Original Soundtrack):
+  `八仙！ 电影原声专辑`. A live soundtrack, another work, an artist
+  collection, or a work described as a film on a series soundtrack (or the
+  other way round, in Han or Latin labels: `Original Motion Picture
+  Soundtrack`, `Original Television Soundtrack`; 影视剧 and 动画 name neither)
+  is another album. The medium compared is the work's own, not another
+  description's (`X (《甲》主题曲)(电影插曲)` may be on `甲 电视剧原声带`); a work
+  described in both media, in two parts (`X (《甲》电视剧主题曲 - 电影版)`) or in
+  one (`X (《甲》电影及电视剧主题曲)`), is on neither medium's soundtrack.
+
+LRCLIB discovery evidence keeps the exact album.
 
 Ordinary provider aliases remain the fast path. When a fresh NetEase performer
 profile or QQ song detail cannot resolve the original Spotify credits, one bounded Wikidata lookup

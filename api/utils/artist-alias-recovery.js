@@ -1,9 +1,12 @@
-import {normalizeRecordingText,normalizedAlbum,sameRecordingVersions,recordingScore} from './recording-match.js';
+import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {validArtistIdentity} from './artist-identities.js';
 import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY,recoveredReviewedSpotifyNames} from './spotify-reviewed-source.js';
 import {ARTIST_DISCOVERY_CAPABILITY,recoveredDiscoveryNames,validDiscoveryIdentity} from './artist-discovery.js';
 
 export const ARTIST_ALIAS_RECOVERY_POLICY='artist-alias-recovery-1';
+// Evidence from the reviewed Spotify source registry; `recoveredArtistNames`
+// still has to verify it against the request and the fresh source.
+export const reviewedSpotifyEvidence=song=>song?.artistAliasEvidence?.policy===SPOTIFY_REVIEWED_SOURCE_CAPABILITY;
 export const ARTIST_ID_ALIAS_POLICY='artist-id-alias-recovery-1';
 export const QQ_ARTIST_ID_ALIAS_POLICY='artist-id-qq-alias-recovery-1';
 const text=value=>typeof value==='string'&&value.trim().length>0&&value.length<=512&&!/\p{C}/u.test(value);
@@ -101,16 +104,23 @@ export function recoveredArtistNames(song,request) {
   }catch{return null;}
 }
 
+const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&&song?.source==='qq';
 function identityEligible(song,request) {
   return request?.recordingProvider==='spotify'&&/^[A-Za-z0-9]{22}$/.test(request.recordingItemID??'')
     &&['netease','qq'].includes(song?.source)&&positiveID(song.id)&&text(song.album)&&text(request.album)
-    &&normalizedAlbum(song.album)===normalizedAlbum(request.album)
+    // QQ alone also accepts the two release-label equivalences.
+    &&(song.source==='qq'?sameIdentityAlbum(song,request):normalizedAlbum(song.album)===normalizedAlbum(request.album))
     &&Array.isArray(request.creditedArtistNames)&&request.creditedArtistNames.length>0&&request.creditedArtistNames.length<=3
     &&request.creditedArtistNames.every(text)&&new Set(request.creditedArtistNames.map(normalizeRecordingText)).size===request.creditedArtistNames.length
     &&Array.isArray(request.creditedArtistIDs)&&request.creditedArtistIDs.length===request.creditedArtistNames.length
     &&request.creditedArtistIDs.every(v=>typeof v==='string'&&/^[A-Za-z0-9]{22}$/.test(v))
     &&new Set(request.creditedArtistIDs).size===request.creditedArtistIDs.length
-    &&Array.isArray(song.creditedArtistNames)&&song.creditedArtistNames.length===request.creditedArtistNames.length
+    // A complete credit maps every performer. An incomplete App Remote credit
+    // names some of a QQ source's performers, as its ordinary admission allows
+    // (at most three).
+    &&Array.isArray(song.creditedArtistNames)&&(incompleteCredit(song,request)
+      ?song.creditedArtistNames.length>=request.creditedArtistNames.length&&song.creditedArtistNames.length<=3
+      :song.creditedArtistNames.length===request.creditedArtistNames.length)
     &&Array.isArray(song.creditedArtistIDs)&&song.creditedArtistIDs.length===song.creditedArtistNames.length
     &&song.creditedArtistIDs.every(v=>typeof v==='string'&&positiveID(v))&&new Set(song.creditedArtistIDs).size===song.creditedArtistIDs.length
     &&(song.source!=='qq'||Array.isArray(song.creditedArtistMIDs)&&song.creditedArtistMIDs.length===song.creditedArtistNames.length
@@ -131,10 +141,11 @@ function identitySupports(identity,performer,requested,requestedID,provider) {
   return new Set(performer.names.filter(name=>names.has(normalizeRecordingText(name))).map(normalizeRecordingText)).size>=2;
 }
 function identityAssignments(performers,request,identities,provider) {
-  const found=[];
+  const found=[],incomplete=request.creditedArtistsComplete===false&&provider==='qq';
   const visit=(at,used,chosen)=>{
     if(found.length>1)return;
-    if(at===performers.length){found.push(chosen);return;}
+    // Every requested name is assigned exactly once.
+    if(at===performers.length){if(used.size===request.creditedArtistNames.length)found.push(chosen);return;}
     const p=performers[at];
     for(let i=0;i<request.creditedArtistNames.length;i++)if(!used.has(i)) {
       const requested=request.creditedArtistNames[i],requestedID=request.creditedArtistIDs[i];
@@ -145,6 +156,9 @@ function identityAssignments(performers,request,identities,provider) {
         if(matched.length===1)visit(at+1,new Set([...used,i]),[...chosen,{...p,requested,requestedID,rule:'catalog_artist_identity',identity:matched[0]}]);
       }
     }
+    // An incomplete credit leaves the other performers as the source credits
+    // them; a second way to assign the requested name makes it ambiguous.
+    if(incomplete)visit(at+1,used,[...chosen,{...p,requested:p.name,rule:'additional'}]);
   };
   visit(0,new Set(),[]);return found;
 }

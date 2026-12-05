@@ -56,6 +56,12 @@ export function createVerifiedContextCache({redis,getFn=getCached,setFn=setLyric
    if(!context||!['LRCAPI','NeteaseAPI','QQMusicAPI'].includes(candidate.api?.name)||!/^\d{1,20}$/.test(String(candidate.song?.id??''))||candidate.timingCorrection?.status==='untimed_fallback')return context;
    // A new source observation cannot renew older Apple catalog proof.
    const metadata=context.kind==='catalog'?context.metadata:{acquisition_started_at:acquisitionStartedAt};
+   // QQ admits a cached App Remote source only as it would without the ID
+   // (getRecording reads no identity), so a row QQ admitted through identity
+   // evidence would be rejected on every read. A reviewed source needs no hint:
+   // its search reads the reviewed ID directly. Either replaces any older hint
+   // with none.
+   if(candidate.api.name==='QQMusicAPI'&&candidate.song.artistAliasEvidence&&candidate.target?.creditedArtistsComplete===false)return {...context,metadata,hints:[]};
    return {...context,metadata,hints:[{provider:candidate.api.name,id:String(candidate.song.id),signature:sourceSignature(candidate.song),target:sourceTarget(candidate.target)}]};
   },
   requireCatalogRefresh(context,acquisitionStartedAt){

@@ -72,3 +72,14 @@ test('duets require a unique one-to-one assignment; two plausible identities can
  const ambiguous=await createArtistIdentityResolver({fetchFn:catalog.fetchFn})(recording.metadata.artist_ids);
  assert.equal(buildArtistIdentityEvidence(song,performers,target,names,ambiguous),null);
 });
+test('the incomplete-credit duet rule and the release-label equivalences are QQ identity evidence only',async()=>{
+ const f=await fixture();
+ // NetEase: a duet under an incomplete App Remote credit is not assigned.
+ const duet={...f.song,artist:`${f.song.artist} & Guest`,creditedArtistNames:[f.song.artist,'Guest'],creditedArtistIDs:['27','28']};
+ const performers=[...f.performers,{id:28,name:'Guest'}],profiles=new Map([...f.profiles,['28',['Guest']]]);
+ assert.equal(buildArtistIdentityEvidence(duet,performers,{...f.target,creditedArtistsComplete:false},profiles,f.identities),null);
+ // NetEase: a release-level live marker is still another album.
+ const live={...f.song,title:`${f.song.title} (Live)`},liveTarget={...f.target,title:`${f.song.title} - Live`};
+ assert.ok(buildArtistIdentityEvidence(live,f.performers,liveTarget,f.profiles,f.identities));
+ assert.equal(buildArtistIdentityEvidence(live,f.performers,{...liveTarget,album:'Invented album (Live)'},f.profiles,f.identities),null);
+});

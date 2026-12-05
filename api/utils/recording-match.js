@@ -4,10 +4,10 @@ import {cleanLyrics} from './lyric-quality.js';
 import {neteaseDescriptiveTitleMatches} from './netease-title-evidence.js';
 import {validTimingTimestamp,sourceDurationResolution} from './vocal-timing.js';
 import {simplifyRecordingScript} from './recording-script.js';
-import {recoveredArtistNames} from './artist-alias-recovery.js';
+import {recoveredArtistNames,reviewedSpotifyEvidence} from './artist-alias-recovery.js';
 import {lyricScriptFit} from './lyric-script.js';
-import {parseRecordingTitle,stripTitleDescription,stripThemeDescriptionSuffix,sensitiveCredit} from './recording-title.js';
-export {stripTitleDescription,stripThemeDescriptionSuffix,japaneseThemeSearchTitle} from './recording-title.js';
+import {parseRecordingTitle,stripTitleDescription,stripThemeDescriptionSuffix,sensitiveCredit,normalizeRecordingText,descriptionWorks,conflictingWorks,describedMedia,mediumKind} from './recording-title.js';
+export {stripTitleDescription,stripThemeDescriptionSuffix,japaneseThemeSearchTitle,normalizeRecordingText,displayAddsOnlyEdition} from './recording-title.js';
 const require=createRequire(import.meta.url);
 const {artists:reviewedArtists}=require('../data/lyric-performers.json');
 const escapePattern=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -30,9 +30,6 @@ function splitCredits(value,entityNames=[]) {
     credits.push(text.slice(start,match.index));start=match.index+match[0].length;
   }
   credits.push(text.slice(start));return credits;
-}
-export function normalizeRecordingText(value = '') {
-  return simplifyRecordingScript(value).toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
 }
 export class RecordingMismatchError extends Error {
   constructor(reason='recording_mismatch',matchDiagnostics) {
@@ -78,14 +75,90 @@ function recordingNameFailure(first,second) {
   if(first.recordingProvider==='spotify')return spotifyNameFailure(second,first);
   const entities=[...(first.artist_entities??[]),...(second.artist_entities??[])];
   const left=recordingNames(first,entities),right=recordingNames(second,entities);
-  if(left.title!==right.title)return 'title_conflict';
+  if(left.title!==right.title||worksConflict(first.title,second.title)||soundtrackMediumConflict(first,second))return 'title_conflict';
   return JSON.stringify(left.credits)===JSON.stringify(right.credits)?null:'contributor_conflict';
 }
+// Two titles whose soundtrack descriptions (bracket or dash) name works and
+// share none are two songs, under every title policy.
+const worksConflict=(a,b)=>conflictingWorks(parseRecordingTitle(a??'',{themeSuffix:true}),parseRecordingTitle(b??'',{themeSuffix:true}));
 export function searchTitle(value) {
   return parseRecordingTitle(value).searchTitle;
 }
+// The same title once descriptions are set aside.
+const sharedTitle=(left,right)=>normalizeRecordingText(left.title)===normalizeRecordingText(right.title);
+export function sameSpotifyTitle(songTitle,requestTitle) {
+  const left=parseRecordingTitle(songTitle,{themeSuffix:true}),right=parseRecordingTitle(requestTitle,{themeSuffix:true});
+  return sharedTitle(left,right)&&!conflictingWorks(left,right);
+}
 function isLive(value) {
   return /\blive\b|演唱会|现场/i.test(chinese.sify(value));
+}
+// One trailing release-level live marker: `Album (Live)`, `Album - Live`, or
+// the marker closing a bracketed Han caption, as in `Show (第12期Live)`.
+// The caption marker needs the caption's own opening bracket.
+const captionLiveMarker=[['\\(','\\)'],['\\[','\\]'],['（','）'],['【','】']]
+  .map(([open,close])=>`(?<=${open}[^${open}${close}]*\\p{Script=Han})(?:live|现场|現場)\\s*版?(?=\\s*${close}\\s*$)`).join('|');
+const releaseLiveMarker=new RegExp(`(?:\\s*[-–—]\\s*(?:live|现场|現場)\\s*版?|\\s*(?:\\(\\s*(?:live|现场|現場)\\s*版?\\s*\\)|\\[\\s*(?:live|现场|現場)\\s*版?\\s*\\]|（\\s*(?:live|现场|現場)\\s*版?\\s*）|【\\s*(?:live|现场|現場)\\s*版?\\s*】))\\s*$|${captionLiveMarker}`,'iu');
+// ID-anchored admission requires the same album. Catalogs disagree about
+// repeating a recording's live version on the release label, so when both
+// titles are live versions one trailing release-level live marker is not a
+// different album. Every other label difference still is.
+export function sameIdentityAlbum(song,request) {
+  if(typeof song?.album!=='string'||typeof request?.album!=='string')return false;
+  const a=normalizedAlbum(song.album),b=normalizedAlbum(request.album);
+  if(!a||!b)return false;
+  if(a===b)return true;
+  if(soundtrackAlbumOfSingle(a,b,request.title))return true;
+  if(!isLive(song.title??'')||!isLive(request.title??''))return false;
+  const strip=value=>normalizedAlbum(unwrappedAlbum(value).normalize('NFKC').replace(releaseLiveMarker,''));
+  const left=strip(song.album),right=strip(request.album);
+  return !!left&&left===right;
+}
+// Spotify often carries a theme song as a single named after the track, while
+// native catalogs file it on the work's soundtrack album. The single must be
+// self-titled and its title must name exactly one work, `全世界的雨
+// (《八仙！》电影主题曲)`; the source album must be that work's name followed
+// only by a soundtrack label, `八仙！ 电影原声专辑`.
+const soundtrackAlbumLabel=/^(?:电影|电视剧|影视剧|影视|剧集|网剧|动画|动画电影)?原声(?:音乐|大碟|专辑|带|集)*$|^ost$|^(?:original)?(?:motionpicture|television|series)?soundtrack$/u;
+// A film and a series are different releases (`mediumKind`).
+// A title that describes its work in one medium is not on that work's
+// soundtrack album in the other medium: `Synthetic (《甲》电影故事曲)` and a
+// `Synthetic` filed on `甲 电视剧原声带` are two songs, under every policy.
+// The album is the work's name followed only by a soundtrack label that names
+// a medium; this refusal reads more label wording than the equivalence above
+// admits (`甲 电视连续剧原声带`, `甲 Original Drama Soundtrack`), and another
+// work's album (`甲乙 电视剧原声带`) is not that work's. A theatrical edition
+// (`甲 剧场版原声带`) and a television film (`电视电影`, `TV Movie`,
+// `Made-for-TV Movie`) are films, and a Latin `TV` label is television
+// (`Alpha Original TV Soundtrack`), as in a description.
+const mediumSoundtrackLabel=/^(?:原创)?(?:电影|动画电影|网络电影|电视电影|剧场版|电视剧|电视连续剧|连续剧|网剧|网络剧|剧集|影集)(?:原创)?(?:原声(?:音乐|大碟|专辑|带|集|碟)*|ost)$|^(?:the)?(?:original)?(?:motionpicture|movie|film|television|tv|tvseries|tvdrama|(?:madefor)?(?:tv|television)(?:movie|film)|series|drama|webseries)(?:original)?(?:soundtrack(?:album)?|score|ost)$/u;
+const labelMedium=label=>mediumKind(label.replace(/^((?:the)?(?:original)?)tv(?=(?:original)?(?:soundtrack|score|ost))/u,'$1television'));
+function releasedInOtherMedium(title,album) {
+  if(typeof title!=='string'||typeof album!=='string')return false;
+  const released=normalizedAlbum(album);if(!released)return false;
+  for(const [work,kinds] of describedMedia(parseRecordingTitle(title,{themeSuffix:true})).works) {
+    if(!kinds.size||!released.startsWith(work))continue;
+    const label=released.slice(work.length),kind=labelMedium(label);
+    if(mediumSoundtrackLabel.test(label)&&kind&&!kinds.has(kind))return true;
+  }
+  return false;
+}
+const withoutMediumRefusal=Symbol('withoutMediumRefusal');
+const soundtrackMediumConflict=(a,b)=>!a?.[withoutMediumRefusal]&&!b?.[withoutMediumRefusal]
+  &&(releasedInOtherMedium(a?.title,b?.album)||releasedInOtherMedium(b?.title,a?.album));
+function soundtrackAlbumOfSingle(sourceAlbum,requestAlbum,requestTitle) {
+  if(typeof requestTitle!=='string'||requestAlbum!==normalizeRecordingText(requestTitle))return false;
+  const parsed=parseRecordingTitle(requestTitle,{themeSuffix:true}),works=descriptionWorks(parsed);
+  if(works.size!==1)return false;
+  const [work]=works;
+  if(!sourceAlbum.startsWith(work)||!soundtrackAlbumLabel.test(sourceAlbum.slice(work.length)))return false;
+  // The work's own medium (`describedMedia`), not another description's. A
+  // work described in two media, in two parts (`《甲》电视剧主题曲 - 电影版`)
+  // or in one (`《甲》电影及电视剧主题曲`), names no one medium, so its single
+  // is the soundtrack of neither.
+  const media=describedMedia(parsed),described=media.both.has(work)?new Set(['film','series']):media.works.get(work);
+  const released=mediumKind(sourceAlbum.slice(work.length));
+  return !described?.size||!released||described.size===1&&described.has(released);
 }
 function version(value='') {
   const text=chinese.sify(value);
@@ -112,7 +185,7 @@ function compoundStageName(a,b) {
   }
   return false;
 }
-function artistPrefixTitle(title,artists) {
+export function artistPrefixTitle(title,artists) {
   const parts=title.match(/^(.+?)\s+[-–—]\s+(.+)$/u);
   if(!parts || !artists.some(artist=>soloArtist(artist) && normalizeRecordingText(parts[1])===normalizeRecordingText(artist))) return title;
   return parts[2];
@@ -134,7 +207,7 @@ function oneLongLatinEdit(a,b) {
   return edits+tail.length===1 && (!tail || /^[a-z]$/.test(tail));
 }
 export function metadataEquivalence(song,request) {
-  if(sameRecordingNames(song,request)) return null;
+  if(sameRecordingNames(song,request)||worksConflict(song.title,request.title)||soundtrackMediumConflict(song,request)) return null;
   if(!/^\d{1,20}$/.test(request.catalog_id || '') || !song.album || !request.album
     || !normalizedAlbum(song.album) || normalizedAlbum(song.album)!==normalizedAlbum(request.album)
     || !Number.isFinite(song.duration) || !Number.isFinite(request.duration) || Math.abs(song.duration-request.duration)>0.5) return null;
@@ -183,6 +256,12 @@ function equivalentLyrics(a,b) {
 }
 export function recordingScore(song, request) {
   return evaluateRecordingMatch(song,request).score;
+}
+// The score without the soundtrack-album medium refusal, which `72b57db` did
+// not have: NetEase's choice of its second query keeps `72b57db`'s decision,
+// while admission still refuses.
+export function routingRecordingScore(song, request) {
+  return evaluateRecordingMatch(song,{...request,[withoutMediumRefusal]:true}).score;
 }
 const rejectedMatch=reason=>({score:-1,reason,rules:[]});
 function evaluateRecordingMatch(song,request) {
@@ -286,7 +365,9 @@ export function findLyricsRecording(songs, request) {
 
 // Opt-in adapter for Spotify: complete catalog names are indivisible credits.
 // The search-only joined string is never used as the request credit identity.
-export function creditSegmentations(value,knownNames) {
+// Returns up to `limit` distinct readings; a result of `limit` readings may be
+// incomplete.
+export function creditSegmentations(value,knownNames,{limit=2}={}) {
   if(typeof value!=='string'||!value.trim())return [];
   const text=value.normalize('NFKC').trim(),known=new Set(knownNames.map(normalizeRecordingText));
   const separators=[...text.matchAll(creditSeparator)].map(m=>({left:m.index,right:m.index+m[0].length}));
@@ -301,9 +382,9 @@ export function creditSegmentations(value,knownNames) {
       for(const tail of tails) {
         const result=[token,...tail];
         if(!found.some(old=>JSON.stringify(old)===JSON.stringify(result)))found.push(result);
-        if(found.length>=2)break;
+        if(found.length>=limit)break;
       }
-      if(found.length>=2)break;
+      if(found.length>=limit)break;
     }
     memo.set(start,found);return found;
   };
@@ -321,7 +402,13 @@ function spotifyNameFailure(song,request) {
   const recovered=song.artistAliasEvidence===undefined?null:recoveredArtistNames(song,request);
   if(song.artistAliasEvidence!==undefined&&!recovered)return 'artist_evidence_conflict';
   const source=recovered??structuredNames(song),left=parseRecordingTitle(song.title,{themeSuffix:true}),right=parseRecordingTitle(request.title,{themeSuffix:true});
-  if(normalizeRecordingText(left.title)!==normalizeRecordingText(right.title)&&!neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText))return 'title_conflict';
+  // A reviewed Spotify source (spotify-reviewed-source.js) binds this exact
+  // Spotify item to this exact source after fresh checks of its ID, album,
+  // performers, title, duration and versions: its title is reviewed, not
+  // compared. Every other source compares titles.
+  const reviewed=!!recovered&&reviewedSpotifyEvidence(song);
+  if(!reviewed&&(!sharedTitle(left,right)&&!neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText)||conflictingWorks(left,right)
+    ||soundtrackMediumConflict(song,request)))return 'title_conflict';
   const known=[...requested,...(source??[])];
   // Protect complete known names before interpreting feature separators. New
   // printed guests remain material even if omitted from a catalog artist list.

@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {reviewedSpotifySourceID} from '../../api/utils/spotify-reviewed-source.js';
+const {recordings}=createRequire(import.meta.url)('../../api/data/spotify-reviewed-sources.json');
+const requestFor=({item_id,metadata:m})=>({recordingProvider:'spotify',recordingItemID:item_id,title:m.title,album:m.album,duration:m.duration_ms/1000,
+ artist:m.artists.join(' & '),creditedArtistNames:[...m.artists],creditedArtistsComplete:m.artists_complete!==false,...(m.artist_ids?{creditedArtistIDs:[...m.artist_ids]}:{})});
+test('every reviewed entry is reached by its own request at its own provider, and only there',()=>{
+ for(const entry of recordings) {
+  const request=requestFor(entry.request);
+  assert.equal(reviewedSpotifySourceID(request,entry.source.provider),entry.source.id,entry.id);
+  for(const provider of ['netease','qq'].filter(p=>p!==entry.source.provider))
+   assert.equal(reviewedSpotifySourceID(request,provider),null,`${entry.id} at ${provider}`);
+ }
+ // An incomplete credit names App Remote's observation, a complete one the Web API's.
+ for(const entry of recordings)
+  assert.equal(entry.request.metadata.artists_complete===false,entry.request.metadata.observation==='app_remote',entry.id);
+});
