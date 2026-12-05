@@ -317,11 +317,15 @@ function bracketAt(text,start) {
   return null;
 }
 
-function adjacentLabels(text,from) {
+function adjacentLabels(text,from,titleClosers) {
   const labels=[];
   let end=from;
   for(;;) {
     const start=end+labelSeparators.exec(text.slice(end))[0].length;
+    if(titleClosers?.has(start)) {
+      end=start+1;
+      continue;
+    }
     if(!editionBrackets.has(text[start]))return {labels,end};
     const label=bracketAt(text,start);
     if(!label)return null;
@@ -367,8 +371,8 @@ function recordingSpans(text,name,syntax,editions) {
     const largerQuote=enclosingQuotes.some(quote=>quote!==syntax&&quote!=='('+syntax+')');
     // Check edition conflicts in every mention. A title independently quoted
     // inside parenthetical prose can anchor evidence outside another title.
-    const embedded=brackets.some(label=>{
-      if(label.start>=start||end>=label.end)return false;
+    const enclosingBrackets=brackets.filter(label=>label.start<start&&end<label.end);
+    const embedded=enclosingBrackets.some(label=>{
       if(largerQuote)return true;
       return !titleQuote&&!(label.opener==='【'&&titleSyntax(label.text.toLowerCase())===syntax);
     });
@@ -377,7 +381,12 @@ function recordingSpans(text,name,syntax,editions) {
     if(quotes.some(quote=>!separate([start,end],quote)&&
       !(start<quote[0]&&end>=quote[1])&&!(start>=quote[0]&&end<=quote[1])))continue;
     const quoted=quotes.some(([left,right])=>left<=start&&end<=right);
-    const suffix=adjacentLabels(text,end);
+    // Walk past brackets wrapping the title itself so a following edition
+    // label is still checked. The scan stops at any intervening prose.
+    const titleClosers=embedded?undefined:new Set(enclosingBrackets
+      .filter(label=>!/[\p{L}\p{N}]/u.test(text.slice(label.start+1,start)))
+      .map(label=>label.end-1));
+    const suffix=adjacentLabels(text,end,titleClosers);
     const editionsInPassage=[];
     let conflict=!suffix;
     for(const label of suffix?.labels??[]) {
