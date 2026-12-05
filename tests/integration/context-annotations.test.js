@@ -189,6 +189,22 @@ test('direct evidence checks the exact page, recording and proposed reference be
       doc:recording('Original test song (2019 Original)','Test artist')},
     {passage:'Test artist performed “Original test song” (2023 Remake), which refers to daylilies.',
       doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song” – (2023 Remake), which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Original test song,” — [2023 Remake], which refers to daylilies.',
+      doc:recording('Original test song (2019 Original)','Test artist')},
+    {passage:'Test artist performed “Stay With Me (Live at Wembley)”, which refers to daylilies.',
+      doc:recording('Stay With Me Live (BBC Session)','Test artist')},
+    {passage:'Test artist performed “Stay With Me (Live) Tonight”, which refers to daylilies.',
+      doc:recording('Stay With Me Live Tonight','Test artist')},
+    {passage:'Test artist performed “Stay With Me (Live) Tonight”, which refers to daylilies.',
+      doc:recording('Stay With Me (Live) Tonight','Test artist'),confirmed:true},
+    {passage:'Test artist performed ‘Don’t Stop’, which refers to daylilies.',
+      doc:recording('Don’t Stop','Test artist'),confirmed:true},
+    {passage:"Test artist performed 'Don't Stop', which refers to daylilies.",
+      doc:recording("Don't Stop",'Test artist'),confirmed:true},
+    {passage:'Test artist refers to daylilies in “Original test song (Live at St. James Theatre)”.',
+      doc:recording('Original test song (Live at St. James Theatre)','Test artist'),confirmed:true},
     {passage:"Test artist performed ‘Original test song’ [2023 Remake], which refers to daylilies.",
       doc:recording('Original test song (2019 Original)','Test artist')},
     {passage:'測試歌手演唱的《歌曲》(2023版)提到daylilies。',doc:recording('歌曲 (2019版)','測試歌手')},
@@ -245,7 +261,7 @@ test('direct evidence checks the exact page, recording and proposed reference be
       const data=phase===3?{connections:[{index:0,url,passage}]}:{notes:[note,background]};
       return annotationResponse(model,data,phase===2?[searched]:phase===3?[action]:[]);
     }});
-    assert.deepEqual(result.notes.map(note=>note.sources[0].role),confirmed?['connection','background']:['background']);
+    assert.deepEqual(result.notes.map(note=>note.sources[0].role),confirmed?['connection','background']:['background'],passage);
     assert.deepEqual(result.audit.drops,confirmed?[]:['unconfirmed_song_connection']);
     assert.equal(phase,note.kind!=='idiom'&&note.sources[0].reference?3:2);
   }
