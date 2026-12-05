@@ -361,14 +361,16 @@ function recordingSpans(text,name,syntax,editions) {
     const start=opening?opening.index:firstWord;
     // The alphanumeric match cannot borrow words from an edition label.
     if(titleSyntax(text.slice(start,end).toLowerCase())!==syntax)continue;
-    const titleQuote=quotes.some(([left,right])=>left<=start&&end<=right&&
-      titleSyntax(text.slice(left,right).toLowerCase())===syntax);
+    const enclosingQuotes=quotes.filter(([left,right])=>left<=start&&end<=right)
+      .map(([left,right])=>titleSyntax(text.slice(left,right).toLowerCase()));
+    const titleQuote=enclosingQuotes.includes(syntax);
+    const largerQuote=enclosingQuotes.some(quote=>quote!==syntax&&quote!=='('+syntax+')');
     // Check edition conflicts in every mention. A title independently quoted
     // inside parenthetical prose can anchor evidence outside another title.
     const embedded=brackets.some(label=>{
       if(label.start>=start||end>=label.end)return false;
-      if(titleSyntax(label.text.toLowerCase())===syntax)return label.opener!=='【';
-      return !titleQuote||quotes.some(([left,right])=>left<=label.start&&label.end<=right);
+      if(largerQuote)return true;
+      return !titleQuote&&!(label.opener==='【'&&titleSyntax(label.text.toLowerCase())===syntax);
     });
     // Internal quoted words are part of a name. A candidate cannot use part
     // of somebody else's quote to supply one end of a title.
@@ -405,6 +407,21 @@ function maskMatchedEditions(text,recordings) {
   return characters.join('');
 }
 
+const numericCitation=String.raw`\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\]`;
+const citationGap=String.raw`[\s”’」』》〉»"')\]】]*`;
+const citationTerminal=new RegExp(
+  String.raw`\p{Sentence_Terminal}(?=${citationGap}${numericCitation})|(?<=${numericCitation}${citationGap})\p{Sentence_Terminal}`,'gu');
+
+function markCitationSentenceBreaks(original,text) {
+  const characters=text.split('');
+  for(const {0:terminal,index} of original.matchAll(citationTerminal)) {
+    if(characters[index]!==terminal[0])continue;
+    characters.fill(' ',index,index+terminal.length);
+    characters[index]='\n';
+  }
+  return characters.join('');
+}
+
 function namesInPassage(passage,{title,performers,album},reference) {
   if(!nonblank(passage,600)||/\.{3}|[…⋯]/u.test(passage)||!nonblank(title,300))return false;
   const {base,editions}=recordingTitle(title);
@@ -416,12 +433,10 @@ function namesInPassage(passage,{title,performers,album},reference) {
   let previousRecording=false,confirmed=false;
   const original=chineseScript['zh-Hans'](passage.normalize('NFKC'));
   const recordings=recordingSpans(original,name,syntax,editions);
-  // Preserve sentence breaks before numeric citations even when the segmenter
+  // Preserve sentence breaks next to numeric citations even when the segmenter
   // reads the following lowercase word or year as a continuation.
-  const sentenceText=maskMatchedEditions(original,recordings)
-    .replace(/\b(co|corp|inc|ltd)\.(?=\/\p{L})/giu,'$1 ')
-    .replace(/\p{Sentence_Terminal}(?=[\s”’」』》〉»"')\]】]*\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\])/gu,
-      terminal=>'\n'.padEnd(terminal.length,' '));
+  const sentenceText=markCitationSentenceBreaks(original,maskMatchedEditions(original,recordings)
+    .replace(/\b(co|corp|inc|ltd)\.(?=\/\p{L})/giu,'$1 '));
   for(const {segment,index} of sentences.segment(sentenceText)) {
     const end=index+segment.length;
     const sentenceRecordings=recordings.filter(recording=>index<=recording.start&&recording.end<=end);
