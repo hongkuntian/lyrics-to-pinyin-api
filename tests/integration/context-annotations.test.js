@@ -97,6 +97,54 @@ test('checked evidence is bound to tool citations, exact spans and the kind of c
   assert.throws(()=>validateAnnotation(source,[{...wordplay,anchors:[{sourceID:'L0001',quote:'false'}]}]),/invalid_annotation_anchor/);
 });
 
+test('automatic annotations recover an exact wrapped anchor and a unique retrieved article URL',async()=>{
+  const filename='detail-abcdefg1234567.d.html';
+  const proposed=`https://www.example.com/news/${filename}`;
+  const retrieved=`https://ent.example.com/music/interviews/${filename}`;
+  const citation=` ([ent.example.com](${retrieved}?utm_source=openai#section))`;
+  const output={...wordplay,kind:'cultural_reference',text:wordplay.text+citation,
+    anchors:[{sourceID:'L0001',quote:'「今天」'}],
+    sources:[{url:proposed,role:'connection',claim:'The songwriter describes the reference in this interview.'+citation}]};
+  let calls=0;
+  const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+    const body=JSON.parse(request.body),search=++calls===2;
+    return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',
+      usage:{input_tokens:10,output_tokens:10},output:[
+        ...(search?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved}]}}]:[]),
+        {type:'message',content:[{type:'output_text',text:JSON.stringify({notes:[output]}),annotations:[]}]}
+      ]}));
+  }});
+  assert.deepEqual(result.notes[0].anchors,[{sourceID:'L0001',quote:'今天',lower:1,upper:3}]);
+  assert.equal(result.notes[0].sources[0].url,retrieved);
+  assert.equal(result.notes[0].text,wordplay.text);
+  assert.equal(result.notes[0].sources[0].claim,'The songwriter describes the reference in this interview.');
+  assert.deepEqual(result.audit.anchorRepairs,['outer_quote_marks']);
+  assert.deepEqual(result.audit.evidenceRepairs,['retrieved_article_url']);
+  assert.throws(()=>validateAnnotation(source,[{...wordplay,anchors:output.anchors}]),/invalid_annotation_anchor/);
+  const article={...output,text:wordplay.text,anchors:wordplay.anchors,
+    sources:[{...output.sources[0],claim:'The songwriter describes the reference in this interview.'}]};
+  assert.throws(()=>validateAnnotation(source,[{...article,text:output.text}],
+    {verifiedURLs:new Map()}),/invalid_annotation/);
+  assert.throws(()=>validateAnnotation(source,[{...article,text:wordplay.text+` ([wrong.example.com](${retrieved}))`}],
+    {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation/);
+  assert.throws(()=>validateAnnotation(source,[{...article,text:output.text,sources:[{...article.sources[0],url:retrieved}]}]),
+    /invalid_annotation/);
+
+  for(const candidates of [
+    [`https://news.other.com/${filename}`],
+    [retrieved+'?edition=2'],
+    [retrieved,`https://news.example.com/sports/${filename}`]
+  ]) {
+    assert.throws(()=>validateAnnotation(source,[article],{verifiedURLs:new Map(candidates.map(url=>[url,'Interview']))}),
+      /unretrieved_annotation_evidence/);
+  }
+  const hosted={...article,sources:[{...article.sources[0],url:`https://site1.github.io/news/${filename}`}]};
+  assert.throws(()=>validateAnnotation(source,[hosted],{verifiedURLs:new Map([[`https://site2.github.io/news/${filename}`,'Interview']])}),
+    /unretrieved_annotation_evidence/);
+  assert.throws(()=>validateAnnotation(source,[{...article,anchors:[{sourceID:'L0001',quote:'「今 天」'}]}],
+    {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation_anchor/);
+});
+
 test('HTTP read automatically schedules a missing language in the background and fences the source hash',async t=>{
   const {store,doc}=await fixture(t);
   const tasks=[];

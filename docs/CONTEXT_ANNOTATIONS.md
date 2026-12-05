@@ -18,7 +18,10 @@ access rules.
 
 A drafting pass proposes up to five notes. An independent pass checks the notes
 against the full source and can make up to three completed OpenAI search calls.
-Every external URL must match a source returned by a completed search. Notes
+Every published external URL comes from a completed search. If the model
+rewrites a publisher's URL, the backend can recover a unique retrieved page
+with the same distinctive article filename, site, port and query. Known search
+citation markup is removed from generated prose before validating it. Notes
 store a source title, link, evidence role and learner-language description of
 the claim it supports. Lyric-only wordplay uses the exact lyrics as evidence.
 Background evidence explains a reference. A documented connection to the song
@@ -27,7 +30,9 @@ alongside authoritative background. Plausible allusions with weaker evidence
 are labeled possible.
 
 The backend verifies exact lyric quotes and calculates grapheme ranges for each
-occurrence. Within a line an ambiguous repeated quote anchors to its first
+occurrence. For generated notes, the backend can remove one pair of model-added
+corner brackets when the enclosed text matches the same occurrence verbatim.
+Within a line an ambiguous repeated quote anchors to its first
 occurrence. Models can use a longer quote to identify a later occurrence. The
 backend checks each note and retains valid siblings when a note fails validation.
 A completed verification can return an empty set. A malformed nonempty set
