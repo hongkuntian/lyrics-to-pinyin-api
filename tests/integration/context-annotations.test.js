@@ -97,7 +97,7 @@ test('checked evidence is bound to tool citations, exact spans and the kind of c
   assert.throws(()=>validateAnnotation(source,[{...wordplay,anchors:[{sourceID:'L0001',quote:'false'}]}]),/invalid_annotation_anchor/);
 });
 
-test('automatic annotations recover an exact wrapped anchor and a unique retrieved article URL',async()=>{
+test('automatic annotations recover an exact wrapped anchor and the retrieved Sina article URL',async()=>{
   const filename='detail-abcdefg1234567.d.html';
   const date='2006-05-11';
   const proposed=`https://www.sina.cn/news/${date}/${filename}`;
@@ -106,14 +106,17 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
   const citation=` ([example.org](${background}?utm_source=openai#section))`;
   const output={...wordplay,kind:'cultural_reference',text:wordplay.text+citation,
     anchors:[{sourceID:'L0001',quote:'「今天」'}],
-    sources:[{url:proposed,role:'connection',claim:'The songwriter describes the reference in this interview.'+citation}]};
+    sources:[{url:proposed,role:'connection',reference:'Butterfly Lovers',claim:'The songwriter describes the reference in this interview.'+citation}]};
   let calls=0;
   const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
     const body=JSON.parse(request.body),phase=++calls;
     const input=JSON.parse(body.input);
-    if(phase===3)assert.equal(input.proposals[0].url,retrieved);
+    if(phase===3) {
+      assert.equal(input.proposals[0].url,retrieved);
+      assert.equal(input.proposals[0].reference,'Butterfly Lovers');
+    }
     const outputText=phase===3?{connections:[{index:0,url:retrieved,
-      passage:`In ${input.title}, the songwriter references the Butterfly Lovers.`,reference:'Butterfly Lovers'}]}:{notes:[output]};
+      passage:`In ${input.title}, ${input.artist} references the Butterfly Lovers.`}]}:{notes:[output]};
     return new Response(JSON.stringify({status:'completed',id:'test',model:body.model,service_tier:'default',
       usage:{input_tokens:10,output_tokens:10},output:[
         ...(phase===2?[{type:'web_search_call',status:'completed',action:{type:'search',sources:[{url:retrieved},{url:background}]}}]:[]),
@@ -157,36 +160,87 @@ test('automatic annotations recover an exact wrapped anchor and a unique retriev
     {verifiedURLs:new Map([[retrieved,'Interview']])}),/invalid_annotation_anchor/);
 });
 
-test('background facts are kept separate from independently checked song connections',async()=>{
+test('direct evidence checks the exact page, recording and proposed reference before publication',async()=>{
   const url='https://example.org/daylily';
-  const falseConnection={...wordplay,kind:'cultural_reference',text:'This flower is an established reference in this particular song.',
-    sources:[{url,role:'connection',claim:'This subject appears in historical sources about botany and plant symbolism.'}]};
-  const contextualBackground={...wordplay,kind:'allusion',certainty:'possible',
-    text:'This phrase may suggest setting aside distress as a possible reading.',
-    anchors:[{sourceID:'L0001',quote:'一首歌'}],sources:[{url,role:'background',claim:'This subject appears in historical sources about botany and plant symbolism.'}]};
+  const other='https://example.org/other';
+  const direct={...wordplay,kind:'cultural_reference',text:'This song makes a documented reference to daylilies.',
+    sources:[{url,role:'connection',reference:'daylilies',claim:'The songwriter describes the traditional significance of daylilies.'}]};
+  const background={...wordplay,kind:'allusion',certainty:'possible',
+    text:'This expression may suggest setting aside distress as a possible reading.',
+    anchors:[{sourceID:'L0001',quote:'一首歌'}],
+    sources:[{url:other,role:'background',claim:'This subject appears in historical sources about botany and plant symbolism.'}]};
+  const positive='Original test song by Test artist refers to daylilies.';
+  const opened={type:'open_page',url};
+  const found={type:'find_in_page',url};
+  const searched={type:'search',sources:[{url},{url:other}]};
 
-  for(const {opened,passage} of [
-    {opened:url,passage:'This subject appears in historical sources about botany and plant symbolism.'},
-    {opened:'https://example.org/other',passage:'Original test song refers to daylilies.'},
-    {opened:url,passage:'Original test song is another recording from this artist.'}
+  for(const {action=opened,passage=positive,note=direct,confirmed=false} of [
+    {confirmed:true},
+    {action:found,confirmed:true},
+    {passage:'歌曲Original test song由Test artist演唱并提到daylilies的象征。',confirmed:true},
+    {passage:'Daylilies have a long history in botany and plant symbolism.'},
+    {passage:'Original test song by a different artist refers to daylilies.'},
+    {passage:'Original test song by Test artist refers to lilies.'},
+    {passage:'Original test songwriter Test artist refers to daylilies.'},
+    {action:{type:'open_page',url:other}},
+    {action:searched},
+    {note:{...direct,sources:[{...direct.sources[0],reference:'Test artist'}]},
+      passage:'Original test song by Test artist is a popular release by Test artist.'},
+    {note:{...direct,sources:[{...direct.sources[0],reference:''}]}}
   ]) {
     let phase=0;
     const result=await generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
       const model=JSON.parse(request.body).model;
       phase++;
-      const data=phase===3?{connections:[{index:0,url,passage,reference:'daylilies'}]}:{notes:[falseConnection,contextualBackground]};
-      const action=phase===2?{type:'search',sources:[{url}]}:{type:'open_page',url:opened};
-      return new Response(JSON.stringify({status:'completed',id:'test',model,service_tier:'default',
-        usage:{input_tokens:10,output_tokens:10},output:[
-          ...(phase>1?[{type:'web_search_call',status:'completed',action}]:[]),
-          {type:'message',content:[{type:'output_text',text:JSON.stringify(data),annotations:[]}]}
-        ]}));
+      const data=phase===3?{connections:[{index:0,url,passage}]}:{notes:[note,background]};
+      return annotationResponse(model,data,phase===2?[searched]:phase===3?[action]:[]);
     }});
+    assert.deepEqual(result.notes.map(note=>note.sources[0].role),confirmed?['connection','background']:['background']);
+    assert.deepEqual(result.audit.drops,confirmed?[]:['unconfirmed_song_connection']);
+    assert.equal(phase,note===direct||note.sources[0].reference?3:2);
+  }
+});
+
+function annotationResponse(model,data,actions=[]) {
+  return new Response(JSON.stringify({status:'completed',id:'test',model,service_tier:'default',
+    usage:{input_tokens:10,output_tokens:10},output:[
+      ...actions.map(action=>({type:'web_search_call',status:'completed',action})),
+      {type:'message',content:[{type:'output_text',text:JSON.stringify(data),annotations:[]}]}
+    ]}));
+}
+
+test('opening a guessed URL during verification cannot make it a publishable source',async()=>{
+  const url='https://example.org/guessed';
+  const note={...wordplay,kind:'idiom',sources:[{url,role:'background',claim:'This dictionary defines the traditional idiom.'}]};
+  let phase=0;
+  await assert.rejects(generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+    const model=JSON.parse(request.body).model;
+    return annotationResponse(model,{notes:[note]},++phase===2?[{type:'open_page',url}]:[]);
+  }}),{code:'invalid_annotation_set'});
+  assert.equal(phase,2);
+});
+
+test('a known-cost direct check failure retains background notes, and unknown cost follows recovery',async()=>{
+  const url='https://example.org/known';
+  const direct={...wordplay,kind:'cultural_reference',
+    sources:[{url,role:'connection',reference:'daylilies',claim:'A published interview names the song and its reference to daylilies.'}]};
+  const background={...wordplay,anchors:[{sourceID:'L0001',quote:'一首歌'}],kind:'idiom',
+    sources:[{url,role:'background',claim:'This dictionary defines the traditional idiom.'}]};
+  for(const status of [429,503]) {
+    let phase=0;
+    const work=generateContextAnnotations(source,'en',{apiKey:'test',fetchFn:async(_,request)=>{
+      const model=JSON.parse(request.body).model;
+      if(++phase===3)return new Response(null,{status});
+      return annotationResponse(model,{notes:[direct,background]},phase===2?[{type:'search',sources:[{url}]}]:[]);
+    }});
+    if(status===429) {
+      const result=await work;
+      assert.deepEqual(result.notes.map(note=>note.sources[0].role),['background']);
+      assert.equal(result.audit.connectionCheckError,'annotation_provider_busy');
+      assert.deepEqual(result.audit.drops,['unconfirmed_song_connection']);
+      assert.ok(result.micros>10_000);
+    } else await assert.rejects(work,{code:'annotation_provider_failed',micros:null,retryable:false});
     assert.equal(phase,3);
-    assert.equal(result.notes.length,1);
-    assert.equal(result.notes[0].sources[0].role,'background');
-    assert.deepEqual(result.audit.drops,['unconfirmed_song_connection']);
-    assert.equal(result.audit.searchCalls,2);
   }
 });
 
