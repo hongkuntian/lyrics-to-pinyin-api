@@ -6,6 +6,7 @@ import {libraryDB,source} from '../helpers/library-db.js';
 import {contextAnnotationService,publishEditorialAnnotations,reportAnnotation,requeueAnnotation,settleUnknownAnnotationSpend} from '../../api/utils/song-library/context-annotations.js';
 import {generateContextAnnotations,validateAnnotation,validateAnnotationLanguage} from '../../api/utils/song-library/context-annotation-model.js';
 import {createSongLibraryService} from '../../api/song-library.js';
+import {createReviewReportsHandler} from '../../api/review-reports.js';
 import {validateSchema} from '../contracts/schema-validator.js';
 import {migrateLibrary} from '../../scripts/library-migrations.js';
 import {SongLibraryStore} from '../../api/utils/song-library/store.js';
@@ -90,6 +91,9 @@ test('checked evidence is bound to tool citations, exact spans and the kind of c
   assert.equal(result.notes[0].sources[0].url,cited);
   assert.throws(()=>validateAnnotation(source,[output],{verifiedURLs:new Map()}),/unretrieved_annotation_evidence/);
   assert.throws(()=>validateAnnotation(source,[{...output,certainty:'supported'}],{verifiedURLs:new Map([[cited,'Dictionary']])}),/missing_annotation_connection_evidence/);
+  const duplicated=[output.sources[0],{...output.sources[0],url:cited+'?utm_source=openai',role:'lyric'}];
+  assert.throws(()=>validateAnnotation(source,[{...output,kind:'cultural_reference',certainty:'supported',sources:duplicated}],
+    {verifiedURLs:new Map([[cited,'Dictionary']])}),/missing_annotation_connection_evidence/);
   assert.throws(()=>validateAnnotation(source,[{...wordplay,anchors:[{sourceID:'L0001',quote:'false'}]}]),/invalid_annotation_anchor/);
 });
 
@@ -123,6 +127,14 @@ test('known target controls catch confident wrong-language and wrong-script text
   assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:textFor.en}],'fr'),/invalid_annotation_language/);
   assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:textFor['zh-Hans']}],'zh-Hant'),/invalid_annotation_language/);
   assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:textFor['zh-Hant']}],'zh-Hans'),/invalid_annotation_language/);
+  validateAnnotationLanguage([{...wordplay,text:'著名的历史人物乾隆在这里借指一位皇帝。'}],'zh-Hans');
+  validateAnnotationLanguage([{...wordplay,text:'周杰倫唱到皇后與鄰里曾經熟悉的故事。'}],'zh-Hant');
+  const named={...source,response:{...source.response,song:{...source.response.song,title:{original:'傳統故事'}}}};
+  validateAnnotationLanguage([{...wordplay,text:'这句借用了《傳統故事》，是著名的传说。'}],'zh-Hans',named);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:'这句写着《任意傳統詞彙》，意思是听不明白。'}],
+    'zh-Hans',named),/invalid_annotation_language/);
+  assert.throws(()=>validateAnnotationLanguage([{...wordplay,text:'la tradición tradition culturelle du genre musical.'}],
+    'en'),/invalid_annotation_language/);
 });
 
 test('spend ceiling prevents dispatch and a worker with no queued work expires stale claims',async t=>{
@@ -281,4 +293,80 @@ test('late role provision grants only annotation deletion predicates and attribu
   }),{code:'42501'});
   assert.equal((await db.query('SELECT count(*)::int AS n FROM context_annotation_reports')).rows[0].n,0);
   assert.equal((await db.query('SELECT queued_by FROM context_annotation_sets')).rows[0].queued_by,null);
+});
+
+
+test('successful draft and ambiguous verification retain distinct correlations and known draft usage',async t=>{
+  const {store,db,doc}=await fixture(t);
+  const calls=[];
+  const service=contextAnnotationService(store,{apiKey:'test',limits,logger:{error(){}},selectionRevision:source.selectionRevision,
+    generate:(doc,language,options)=>generateContextAnnotations(doc,language,{...options,fetchFn:async(_,request)=>{
+      const requestID=request.headers['X-Client-Request-Id'];
+      calls.push(requestID);
+      const operation=(await db.query('SELECT context_annotation_stages FROM library_spend_operations')).rows[0];
+      if(calls.length===2) {
+        assert.equal(operation.context_annotation_stages.draft.responseID,'resp_test_draft');
+        assert.equal(operation.context_annotation_stages.draft.estimatedMicros,15);
+        assert.equal(operation.context_annotation_stages.verification.clientRequestID,requestID);
+        throw new Error('transport timeout');
+      }
+      assert.equal(operation.context_annotation_stages.draft.clientRequestID,requestID);
+      return new Response(JSON.stringify({model:JSON.parse(request.body).model,service_tier:'default',status:'completed',
+        id:'resp_test_draft',usage:{input_tokens:40,output_tokens:20},output:[{type:'message',content:[
+          {type:'output_text',text:JSON.stringify({notes:[wordplay]})}]}]}),{headers:{'x-request-id':'req_test_draft'}});
+    }})});
+  await prepare(service,doc,'en');
+  const row=(await db.query('SELECT state,accounted_micros,context_annotation_stages FROM library_spend_operations')).rows[0];
+  assert.equal(row.state,'unknown');
+  assert.equal(row.accounted_micros,150000);
+  assert.equal(row.context_annotation_stages.draft.requestID,'req_test_draft');
+  assert.equal(row.context_annotation_stages.draft.estimatedMicros,15);
+  assert.equal(row.context_annotation_stages.verification.estimatedMicros,null);
+  assert.notEqual(calls[0],calls[1]);
+});
+
+test('an expired worker can settle billing before the sweeper without publishing',async t=>{
+  const {store,db,doc}=await fixture(t);
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async()=>{
+      await db.query("UPDATE context_annotation_sets SET started_at=now()-interval '7 minutes'");
+      return {notes:[wordplay],micros:700};
+    }});
+  await prepare(service,doc,'en');
+  assert.equal((await request(service,doc,'en')).state,'unknown');
+  assert.deepEqual((await db.query('SELECT state,accounted_micros FROM library_spend_operations')).rows,
+    [{state:'settled',accounted_micros:700}]);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM context_annotation_revisions')).rows[0].n,0);
+});
+
+test('annotation drain failures are visible to the scheduled alert monitor',async()=>{
+  const environment={VERCEL_ENV:'production',OPENAI_API_KEY:'fixture',CRON_SECRET:'q'.repeat(32)};
+  let workerError;
+  const route=createReviewReportsHandler({env:environment,db:{},run:async()=>({state:'empty'}),
+    drainAnnotations:async()=>{throw new Error('annotation storage down');},
+    alerts:async result=>{workerError=result.workerError;}});
+  const req={method:'GET',headers:{authorization:`Bearer ${environment.CRON_SECRET}`}};
+  const res={setHeader(){},status(code){this.code=code;return this;},json(body){return {code:this.code,body};}};
+  assert.deepEqual(await route(req,res),{code:200,body:{state:'empty',contextAnnotations:{code:'worker_unavailable'}}});
+  assert.equal(workerError,true);
+});
+
+test('automatic context generation admits non-Mandarin catalog sources through the same entry point',async t=>{
+  const {store}=await fixture(t);
+  const generated=[];
+  const service=contextAnnotationService(store,{apiKey:'test',limits,selectionRevision:source.selectionRevision,
+    generate:async(doc,language)=>{
+      generated.push([doc.response.song.language,language]);
+      return {notes:[{...wordplay,anchors:[{sourceID:'L0001',quote:doc.structure.occurrences[0].lyricText}]}],micros:500};
+    }});
+  const inputs={ja:'鶴の恩返しを思い出す',ko:'오래된 이야기를 다시 부른다',es:'Vuelvo a contar el cuento'};
+  for(const [language,text] of Object.entries(inputs)) {
+    const doc=await store.saveDocument({...source,id:`document-${language}`,recordingKey:`recording-${language}`,
+      requestKey:`request-${language}`,sourceHash:`source-${language}`,
+      response:{...source.response,song:{...source.response.song,language},lines:[{original:text,timestamp:0}]},
+      structure:{speakers:[],occurrences:[{...source.structure.occurrences[0],lyricText:text,sourceText:text}]}});
+    await prepare(service,doc,'en');
+    assert.equal((await request(service,doc,'en')).notes[0].anchors[0].quote,text);
+  }
+  assert.deepEqual(generated,[['ja','en'],['ko','en'],['es','en']]);
 });

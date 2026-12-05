@@ -34,11 +34,12 @@ async function lockDocument(db,doc,{archived=false}={}) {
     AND ($3 OR superseded_by IS NULL) FOR SHARE`,[doc.id,doc.sourceHash,archived]);
 }
 const byDocument='document_id=$1 AND language=$2';
-const lockSet=(db,id)=>first(db,'SELECT * FROM context_annotation_sets WHERE id=$1 FOR UPDATE',[id]);
+const lockSet=(db,id)=>first(db,`SELECT *,eligible_at<=now() AS due,${expired} AS expired
+  FROM context_annotation_sets WHERE id=$1 FOR UPDATE`,[id]);
 
 async function putRevision(db,id,doc,language,origin,rawNotes,audit=null) {
   const notes=validateAnnotation(doc,rawNotes).map(note=>({id:noteID(note.anchors),...note}));
-  validateAnnotationLanguage(notes,language);
+  validateAnnotationLanguage(notes,language,doc);
   const revision=randomUUID();
   await db.query(`INSERT INTO context_annotation_revisions(id,set_id,origin,content,recipe,audit)
     VALUES($1,$2,$3,$4,$5,$6)`,[revision,id,origin,JSON.stringify(notes),
@@ -112,12 +113,12 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
   async function admit(doc,language,user) {
     if(!eligible(doc)||!await current(db,doc))return;
     return db.transaction(async tx=>{
+      const settings=await first(tx,'SELECT enabled FROM library_settings WHERE id=1 FOR UPDATE');
+      if(!settings?.enabled)return;
       if(!await first(tx,'SELECT id FROM library_users WHERE id=$1 AND NOT disabled FOR UPDATE',[user]))
         throw new LibraryError('app_access_revoked',403);
       const count=await first(tx,`SELECT count(*) AS n FROM context_annotation_sets WHERE queued_by=$1 AND created_at>=${utcDay}`,[user]);
       if(Number(count.n)>=5)return;
-      const settings=await first(tx,'SELECT enabled FROM library_settings WHERE id=1 FOR UPDATE');
-      if(!settings?.enabled)return;
       const queued=await first(tx,"SELECT count(*) AS n FROM context_annotation_sets WHERE state='queued'");
       if(Number(queued.n)>=Math.min(500,limits.daily*2))return;
       await tx.query(`INSERT INTO context_annotation_sets(id,document_id,language,queued_by,state)
@@ -148,8 +149,7 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
       const settings=await first(tx,'SELECT * FROM library_settings WHERE id=1 FOR UPDATE');
       if(!settings?.enabled)return null;
       const set=await lockSet(tx,id);
-      if(set?.state!=='queued'||set.document_id!==doc.id||
-          !await first(tx,'SELECT 1 FROM context_annotation_sets WHERE id=$1 AND eligible_at<=now()',[id]))return null;
+      if(set?.state!=='queued'||set.document_id!==doc.id||!set.due)return null;
       if(set.current_revision!==set.generation_base||!eligible(doc)||!await lockDocument(tx,doc)||!await current(tx,doc)) {
         await tx.query("UPDATE context_annotation_sets SET state='obsolete' WHERE id=$1",[id]);
         return null;
@@ -170,14 +170,25 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
     });
   }
 
+  async function recordStage(operation,stage,data,{starting}) {
+    const row=await first(db,`UPDATE library_spend_operations
+      SET context_annotation_stages=jsonb_set(context_annotation_stages,ARRAY[$2]::text[],$3::jsonb)
+      WHERE id=$1 AND (
+        (state='submitted' AND (NOT $4 OR submitted_at>=now()-interval '6 minutes'))
+        OR (state='unknown' AND NOT $4)
+      ) RETURNING id`,[operation,stage,JSON.stringify(data),starting]);
+    if(!row&&starting)throw new LibraryError('annotation_claim_expired',409);
+  }
+
   async function run(id,doc) {
     if(!enabled)return 'deferred';
     const job=await claim(id,doc);
     if(!job)return 'deferred';
     let candidate,error;
     try {
-      candidate=await generate(doc,job.language,{apiKey});
-      validateAnnotationLanguage(validateAnnotation(doc,candidate.notes),job.language);
+      candidate=await generate(doc,job.language,{apiKey,operationID:job.operation,
+        onStage:(stage,data,options)=>recordStage(job.operation,stage,data,options)});
+      validateAnnotationLanguage(validateAnnotation(doc,candidate.notes),job.language,doc);
     } catch(failure) {error=failure;}
     const micros=error?.micros??candidate?.micros;
     const charged=Number.isSafeInteger(micros)&&micros>=0?micros:null;
@@ -185,12 +196,19 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
     return db.transaction(async tx=>{
       await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
       const set=await lockSet(tx,id);
+      const matches=set.operation_id===job.operation;
+      if(!matches) {
+        const operation=await first(tx,'SELECT state FROM library_spend_operations WHERE id=$1',[job.operation]);
+        if(operation?.state!=='unknown'||charged===null)return 'unknown';
+      }
       const code=await settleSubmittedOperation(tx,job.operation,{actualMicros:charged,
         providerID:candidate?.audit?.verificationID??candidate?.audit?.draftID??null,errorCode:reason});
-      // An expired operation can settle billing but cannot publish.
-      if(set.operation_id!==job.operation)return 'unknown';
+      // A late response can settle billing, including before the sweeper runs.
+      if(!matches)return 'unknown';
       let state='idle',outcome='ready';
-      if(charged===null||code) {
+      if(set.expired){
+        state='unknown';outcome=state;
+      } else if(charged===null||code) {
         state=code==='provider_configuration_changed'||code==='cost_reservation_exceeded'?'failed'
           :charged===null?'unknown':error?.retryable&&job.attempts<3?'queued':'failed';
         outcome=state;
@@ -208,23 +226,26 @@ export function contextAnnotationService(store,{apiKey,generate=generateContextA
 
   async function drain() {
     const expiredCount=await db.transaction(tx=>expire(tx));
-    const summary={expired:expiredCount,examined:0,ready:0,failed:0,obsolete:0,queued:0,deferred:0,unknown:0};
+    const summary={expired:expiredCount,examined:0,storageErrors:0,ready:0,failed:0,obsolete:0,queued:0,deferred:0,unknown:0};
     if(!enabled)return summary;
-    // A wave takes at most 150s in provider time. Stop admitting by 120s.
-    const deadline=Date.now()+120_000;
+    // A wave takes up to 150s in provider time. Reserve time for DB work and alerts.
+    const deadline=Date.now()+90_000;
     while(summary.examined<12&&Date.now()<deadline) {
       const pending=await db.query(`SELECT id,document_id FROM context_annotation_sets
         WHERE state='queued' AND eligible_at<=now() ORDER BY eligible_at,created_at LIMIT 4`);
       if(!pending.rows.length)break;
-      const outcomes=await Promise.all(pending.rows.map(async row=>{
+      const outcomes=await Promise.allSettled(pending.rows.map(async row=>{
         const doc=await store.document(row.document_id);
         if(doc)return run(row.id,doc);
         await db.query("UPDATE context_annotation_sets SET state='obsolete' WHERE id=$1 AND state='queued'",[row.id]);
         return 'obsolete';
       }));
       summary.examined+=outcomes.length;
-      for(const outcome of outcomes)summary[outcome]++;
-      if(outcomes.every(outcome=>outcome==='deferred'))break;
+      for(const outcome of outcomes) {
+        if(outcome.status==='fulfilled')summary[outcome.value]++;
+        else summary.storageErrors++;
+      }
+      if(outcomes.every(outcome=>outcome.status==='rejected'||outcome.value==='deferred'))break;
     }
     return summary;
   }

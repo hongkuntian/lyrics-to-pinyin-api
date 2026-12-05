@@ -57,9 +57,9 @@ try {
     console.log(JSON.stringify(await requeueAnnotation(db,doc,canonicalTarget(language),SELECTION_REVISION,expectedRevision)));
   } else if(command==='annotation-jobs') {
     const result=await db.query(`SELECT s.document_id,d.source_hash,s.language,s.state,s.current_revision,
-      s.attempts,s.eligible_at,o.id AS operation_id,o.state AS spend_state,o.accounted_micros,o.error_code
+      s.attempts,s.eligible_at,o.id AS operation_id,o.state AS spend_state,o.accounted_micros,o.error_code,o.context_annotation_stages
       FROM context_annotation_sets s JOIN lyric_documents d ON d.id=s.document_id
-      LEFT JOIN LATERAL (SELECT id,state,accounted_micros,error_code FROM library_spend_operations
+      LEFT JOIN LATERAL (SELECT id,state,accounted_micros,error_code,context_annotation_stages FROM library_spend_operations
         WHERE context_annotation_id=s.id ORDER BY created_at DESC LIMIT 1) o ON true
       WHERE s.state<>'idle' ORDER BY s.created_at DESC LIMIT 100`);
     console.log(JSON.stringify(result.rows,null,2));

@@ -21,7 +21,8 @@ CREATE TABLE context_annotation_revisions (
 ALTER TABLE context_annotation_sets ADD FOREIGN KEY(id,current_revision) REFERENCES context_annotation_revisions(set_id,id);
 ALTER TABLE context_annotation_sets ADD FOREIGN KEY(id,generation_base) REFERENCES context_annotation_revisions(set_id,id);
 
-ALTER TABLE library_spend_operations ADD COLUMN context_annotation_id uuid REFERENCES context_annotation_sets(id);
+ALTER TABLE library_spend_operations ADD COLUMN context_annotation_id uuid REFERENCES context_annotation_sets(id),
+  ADD COLUMN context_annotation_stages jsonb NOT NULL DEFAULT '{}' CHECK(jsonb_typeof(context_annotation_stages)='object');
 ALTER TABLE library_spend_operations DROP CONSTRAINT library_spend_operations_kind_check,
   DROP CONSTRAINT library_spend_operations_check;
 ALTER TABLE library_spend_operations ADD CHECK(kind IN ('generation','review_assessment','review_verification','study_explanation','context_annotation')),
@@ -49,7 +50,8 @@ DO $$ BEGIN
   GRANT SELECT,INSERT ON context_annotation_sets,context_annotation_revisions,context_annotation_reports TO lyrica_runtime_v1;
   GRANT UPDATE(current_revision,generation_base,operation_id,state,started_at,eligible_at,attempts)
     ON context_annotation_sets TO lyrica_runtime_v1;
-  GRANT SELECT(context_annotation_id),INSERT(context_annotation_id) ON library_spend_operations TO lyrica_runtime_v1;
+  GRANT SELECT(context_annotation_id,context_annotation_stages),INSERT(context_annotation_id),
+    UPDATE(context_annotation_stages) ON library_spend_operations TO lyrica_runtime_v1;
  END IF;
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='lyrica_account_v1')
   AND to_regclass('public.context_annotation_reports') IS NOT NULL THEN

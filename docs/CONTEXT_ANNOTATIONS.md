@@ -45,7 +45,9 @@ withdraw old notes for a superseded lyric document.
 
 Claims reserve the cost of both model stages and web search through the existing
 spend ledger before contacting the provider. Unknown spend holds the reservation
-in daily and monthly totals. The shared emergency and ordinary dollar ceilings
+in daily and monthly totals. The ledger records request correlation before each
+provider call and retains available stage usage even if the next call fails.
+The shared emergency and ordinary dollar ceilings
 apply. Annotation work does not consume a learner's Study or translation
 allowance. The default limits are 100 attempted jobs per UTC day, 2,000 per UTC
 month, four concurrent jobs, and five new sets per account per UTC day.
@@ -57,7 +59,8 @@ also drains due work and expires abandoned claims, even when the queue is empty.
 A known-cost retryable failure can retry twice with a delay. An interrupted
 request with uncertain billing will not be dispatched again automatically.
 Provider settings drift and spend exceeding the reservation use the shared
-generation pause. The review response reports annotation drain counts separately.
+generation pause. The review response reports annotation drain counts separately. An annotation
+worker failure also reaches the existing scheduler alert monitor.
 
 ## API and operator actions
 
