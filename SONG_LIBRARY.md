@@ -155,18 +155,31 @@ and an increasing sequence beginning at 1. A line carries
 `{sourceID,lyricText}`; complete carries the ordinary committed public translation.
 Progressive delivery uses the same provider prompt, model, schema and recipe.
 
-An explicit generation request may carry `X-Lyrica-Translation-Intent: explicit`.
+A generation request may carry `X-Lyrica-Translation-Speed: fast`, the member's
+Fast translations choice. It applies to tapped and automatic requests alike.
 When Fast admission is enabled, the server checks for active Pro at new-job admission and freezes Luna Fast
-with xhigh reasoning for that request. The allowance charge is the ordinary
-song translation charge. The provider reservation covers Fast pricing, and
-settlement uses the returned tier. A provider downshift to Standard completes
-the same job. Requests without the header and existing jobs follow their
-previous path. The header has no effect on access, resuming, or cached reads.
+with xhigh reasoning for that request. Access-code accounts, which are never
+charged, stay on Standard. A Fast translation reserves
+`costs.fastTranslation` allowance units, twice a Standard one. Admission first
+decides every refusal for the Standard job. The job then runs on Standard, at
+the Standard charge and reservation, when the allowance covers a Standard
+translation but not a Fast one, or when the daily, monthly or emergency
+provider budget has room for the Standard reservation but not the Fast one.
+The provider reservation of a Fast job covers Fast pricing, and settlement uses
+the returned tier: a provider downshift to Standard completes the same job and
+settles the member's charge at the Standard cost. Requests without the header
+and existing jobs follow their previous path.
+The header has no effect on access, resuming, or cached reads.
+`X-Lyrica-Translation-Intent: explicit`, which builds before the setting send
+on a tap, is accepted and no longer selects a tier.
 
-Deploy the tier-aware workers with Fast admission disabled before enabling
-the production handler. To roll back, disable admission in the handler or
-restore the tier-aware deployment that had it disabled. Keep tier handling
-and reuse normalization in production for stored Fast jobs and translations.
+`FAST_TRANSLATIONS` in `api/utils/membership/policy.js` is the one switch: while
+it is true the production handler admits the Fast choice and the membership
+snapshot reports `costs.fastTranslation`. To roll back, set it to false and
+deploy. Admission then ignores the header and the snapshot leaves the cost out,
+which hides the choice in the app, so no member is shown Fast while every job
+runs Standard. Keep tier handling and reuse normalization in production for
+stored Fast jobs and translations.
 
 Lines are provisional display data: they have no accepted translation revision,
 are never saved separately, and cannot be used as Study context. A completed

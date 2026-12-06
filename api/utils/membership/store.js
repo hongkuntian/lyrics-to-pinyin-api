@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {LibraryError} from '../song-library/store.js';
-import {first,monthlyPeriod,PRODUCTS,FREE,ALLOWANCE,USES,LEGACY_UNITS,batchUnits,validBatch,PREVIEW,TESTFLIGHT,storeEnvironment} from './policy.js';
+import {first,monthlyPeriod,PRODUCTS,FREE,ALLOWANCE,FAST_TRANSLATIONS,USES,LEGACY_UNITS,batchUnits,validBatch,PREVIEW,TESTFLIGHT,storeEnvironment} from './policy.js';
 import {DeviceCheckError,defaultDeviceCheck,rejectedDeviceToken,validDeviceToken} from './device-check.js';
 
 async function account(db,userID,{lock=false,includeDisabled=false}={}) {
@@ -75,15 +75,18 @@ async function batchCharge(db,userID,operationID,batch) {
 // provider budget admission, immutable job identity and cache/coalescing checks.
 // use is translation, explanation (one selection) or line (one study-line job);
 // batch {batchID,size} prices a line as part of one Prepare nearby lines quote.
-export async function reserveMemberUsage(db,userID,operationID,use,{batch=null}={}) {
-  if(!Object.hasOwn(USES,use)||(batch&&use!=='line'))throw new LibraryError('invalid_usage',500);
+// fast asks for a translation at the Fast charge. When the pool covers a Standard
+// translation but not a Fast one, the Standard charge is reserved instead. The
+// result says which was reserved; accounts that are never charged keep what they asked for.
+export async function reserveMemberUsage(db,userID,operationID,use,{batch=null,fast=false}={}) {
+  if(!Object.hasOwn(USES,use)||(batch&&use!=='line')||(fast&&use!=='translation'))throw new LibraryError('invalid_usage',500);
   const kind=USES[use];
   const user=await account(db,userID,{lock:true});
-  if(user.access_kind==='beta'||user.unlimited_generation)return;
+  if(user.access_kind==='beta'||user.unlimited_generation)return {fast};
   const previous=await first(db,'SELECT * FROM membership_usage WHERE operation_id=$1',[operationID]);
   if(previous) {
     if(previous.user_id!==userID||previous.kind!==kind)throw new LibraryError('usage_conflict',409);
-    if(previous.state!=='released')return;
+    if(previous.state!=='released')return {fast:fast&&previous.units>ALLOWANCE.costs.translation};
   }
   const now=(await first(db,'SELECT now() AS now')).now,sub=await entitlement(db,userID,now);
   const terms=poolTerms(sub,now);
@@ -92,14 +95,24 @@ export async function reserveMemberUsage(db,userID,operationID,use,{batch=null}=
     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id,kind,period_key) DO NOTHING`,[randomUUID(),userID,kind,terms.key,terms.limit,terms.expires]);
   const grant=await first(db,'SELECT * FROM membership_grants WHERE user_id=$1 AND kind=$2 AND period_key=$3 FOR UPDATE',[userID,kind,terms.key]);
   if(!grant)throw new LibraryError('membership_required',403);
-  const units=batch?await batchCharge(db,userID,operationID,batch):ALLOWANCE.costs[use];
-  if(units>0&&await poolUsed(db,terms.key)+units>terms.limit)throw new LibraryError('membership_allowance_exhausted',429);
+  let units=batch?await batchCharge(db,userID,operationID,batch):ALLOWANCE.costs[use];
+  const used=units>0?await poolUsed(db,terms.key):0;
+  if(fast) {
+    if(used+ALLOWANCE.costs.fastTranslation<=terms.limit)units=ALLOWANCE.costs.fastTranslation;
+    else fast=false;
+  }
+  if(units>0&&used+units>terms.limit)throw new LibraryError('membership_allowance_exhausted',429);
   await db.query(`INSERT INTO membership_usage(operation_id,user_id,grant_id,kind,state,units,batch_id,batch_size) VALUES($1,$2,$3,$4,'reserved',$5,$6,$7)
     ON CONFLICT(operation_id) DO UPDATE SET grant_id=$3,state='reserved',units=$5,batch_id=$6,batch_size=$7 WHERE membership_usage.state='released'`,
     [operationID,userID,grant.id,kind,units,batch?batch.batchID.toLowerCase():null,batch?.size??null]);
+  return {fast};
 }
-export async function settleMemberUsage(db,operationID,success) {
-  await db.query("UPDATE membership_usage SET state=$2 WHERE operation_id=$1 AND state='reserved'",[operationID,success?'consumed':'released']);
+// standardTier: the provider ran a Fast request on its Standard tier, so a Fast
+// reservation settles at the Standard charge. Any larger translation charge is a
+// Fast one, including a job reserved before the Fast price last changed.
+export async function settleMemberUsage(db,operationID,success,{standardTier=false}={}) {
+  await db.query(`UPDATE membership_usage SET state=$2,units=CASE WHEN $3 AND kind='translation' AND units>$4 THEN $4 ELSE units END
+    WHERE operation_id=$1 AND state='reserved'`,[operationID,success?'consumed':'released',standardTier,ALLOWANCE.costs.translation]);
 }
 
 // Gates delivery of an existing shared translation. Members, beta and unlimited
@@ -135,8 +148,8 @@ async function previewNeeded(db,user,settings) {
 }
 
 export class MembershipStore {
-  constructor(db,{now=()=>new Date(),deviceCheck=defaultDeviceCheck(),logger=console}={}) {
-    this.db=db;this.now=now;this.deviceCheck=deviceCheck;this.logger=logger;
+  constructor(db,{now=()=>new Date(),deviceCheck=defaultDeviceCheck(),logger=console,fastTranslations=FAST_TRANSLATIONS}={}) {
+    this.db=db;this.now=now;this.deviceCheck=deviceCheck;this.logger=logger;this.fastTranslations=fastTranslations;
   }
   async snapshot(userID) {
     const user=await account(this.db,userID),now=this.now();
@@ -144,7 +157,9 @@ export class MembershipStore {
     if(!settings)throw new LibraryError('membership_unavailable',503);
     const sub=await entitlement(this.db,userID,now),terms=poolTerms(sub,now);
     const limit=terms?.limit??0,used=terms?Math.min(limit,await poolUsed(this.db,terms.key)):0,remaining=limit-used,resetsAt=terms?.expires.toISOString()??null;
-    const allowance={limit,used,remaining,resetsAt,costs:{...ALLOWANCE.costs}};
+    // The Fast cost is reported only while Fast is admitted; without it the app hides the choice.
+    const {fastTranslation,...standardCosts}=ALLOWANCE.costs;
+    const allowance={limit,used,remaining,resetsAt,costs:this.fastTranslations?{...ALLOWANCE.costs}:standardCosts};
     // Builds before the shared pool read these two; both are views of the pool.
     const translationLimit=limit/ALLOWANCE.costs.translation,translationRemaining=Math.floor(remaining/ALLOWANCE.costs.translation);
     const allowances={translation:{limit:translationLimit,used:translationLimit-translationRemaining,remaining:translationRemaining,resetsAt},

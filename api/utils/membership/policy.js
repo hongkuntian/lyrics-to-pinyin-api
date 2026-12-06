@@ -9,7 +9,13 @@ export const FREE=Object.freeze({libraryTranslationsPerWeek:3,windowDays:7});
 // Pro is one shared monthly allowance of units. The app shows it as a
 // percentage (1 unit = 0.5%). Saved, cached, coalesced and joined results are free.
 // nearbyTwo/nearbyFive price one "Prepare nearby lines" batch of 2 or 3-5 missing lines.
-export const ALLOWANCE=Object.freeze({units:200,costs:Object.freeze({translation:4,explanation:1,line:2,nearbyTwo:3,nearbyFive:4})});
+// fastTranslation is a new song translation the member asked to run on the Fast tier. It is
+// twice a Standard one, matching the provider's Fast price; the owner sets the final number before launch.
+export const ALLOWANCE=Object.freeze({units:200,costs:Object.freeze({translation:4,fastTranslation:8,explanation:1,line:2,nearbyTwo:3,nearbyFive:4})});
+// One switch for the Fast choice: the library handler admits it and the membership
+// snapshot reports its cost only while this is true. The app shows the choice only
+// when it sees the cost, so setting this to false withdraws Fast everywhere at once.
+export const FAST_TRANSLATIONS=true;
 // Each use is recorded under its ledger kind. Rows from before the shared pool
 // carry no units and count with these weights.
 export const USES=Object.freeze({translation:'translation',explanation:'study',line:'study'});

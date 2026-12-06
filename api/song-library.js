@@ -20,7 +20,7 @@ import {translationDelivery} from './utils/song-library/translation-delivery.js'
 import {lineSelections,lineKey,lineBody,generateLine,publicLine,LINE_RECIPE} from './utils/song-library/study-line.js';
 import {executeTranslationJob} from './utils/song-library/translation-worker.js';
 import {admitLibraryTranslation} from './utils/membership/store.js';
-import {validBatch} from './utils/membership/policy.js';
+import {validBatch,FAST_TRANSLATIONS} from './utils/membership/policy.js';
 import {publicDocument,publicTranslation} from './utils/song-library/public-content.js';
 import {starterSongs,starterEvent,recordStarterEvent} from './utils/song-library/starter-songs.js';
 
@@ -52,7 +52,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
   selectionRevision=SELECTION_REVISION,waitUntilFn=waitUntil,logger=console,languagePolicy=null,pronunciationFn=annotationFor,pronunciationProfiles=enabledProfiles,
   lyricSourceNeedsRefreshFn=lyricSourceNeedsRefresh,loadSelectedSource=createLyricSourceLoader(),selectedSourceTimeoutMs=6000,
   preparedStore,annotationFactory=contextAnnotationService,verifiedTerritory=async()=>null,preparedReader,
-  translationAccess=(store,userID,documentID,options)=>admitLibraryTranslation(store.db,userID,documentID,options),randomIndex,explicitProFast=false}={}) {
+  translationAccess=(store,userID,documentID,options)=>admitLibraryTranslation(store.db,userID,documentID,options),randomIndex,proFast=false}={}) {
   const getStore=()=>store??new SongLibraryStore(database());
   const execute=(db,id,doc,observer=null)=>executeTranslationJob(db,id,{apiKey,generateFn,doc,observer});
   return withLyricsDelivery(async(req,res)=> {
@@ -260,7 +260,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         requireDirection(policy,'translation',doc.response.song.language,target);
         const body=requestBody(doc,target);
         const result=await db.reserve({userID:user.id,documentID:doc.id,target,recipe:translationRecipe(target),reservedMicros:reservationMicros(body),generationRequest:body,allowGeneration:!!input.allowGeneration,
-          interactive:explicitProFast&&req.headers?.['x-lyrica-translation-intent']==='explicit'});
+          fast:proFast&&req.headers?.['x-lyrica-translation-speed']==='fast'});
         if(result.kind==='ready')return await readable()?send(200,{state:'ready',translation:publicTranslation(result.translation,doc)}):locked();
         if(result.job.state==='queued'&&await launch(result.job,doc,target))return;
         if(result.kind==='unknown'||result.kind==='failed')return send(409,{state:result.kind,job:result.job,code:result.job.errorCode??'review_required'});
@@ -362,4 +362,4 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
 export function createSongLibraryHandler(dependencies={}) {
   return withAppAuth(createSongLibraryService(dependencies),{...dependencies,libraryStore:dependencies.store,route:'library'});
 }
-export default createSongLibraryHandler({explicitProFast:true});
+export default createSongLibraryHandler({proFast:FAST_TRANSLATIONS});

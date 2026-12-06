@@ -296,7 +296,7 @@ export class SongLibraryStore {
   claimReviewOperation(id) { return claimReviewOperation(this.db,id); }
   finishReviewOperation(id,args) { return finishReviewOperation(this.db,id,args); }
   releaseReviewOperation(id) { return releaseReviewOperation(this.db,id); }
-  async reserve({userID,documentID,target,recipe,reservedMicros,generationRequest=null,allowGeneration=false,interactive=false}) {
+  async reserve({userID,documentID,target,recipe,reservedMicros,generationRequest=null,allowGeneration=false,fast:wantsFast=false}) {
     if(canonicalTarget(target)!==target||typeof recipe!=='string'||!recipe||!Number.isSafeInteger(reservedMicros)||reservedMicros<=0) throw new LibraryError('invalid_generation',400);
     return this.db.transaction(async db=> {
       // All admission decisions use the same locked row: cached, coalesced, quota and spend checks
@@ -328,18 +328,32 @@ export class SongLibraryStore {
       // never redispatch, but must not block unrelated learning forever.
       const active=await first(db,"SELECT id FROM translation_jobs WHERE user_id=$1 AND state IN ('queued','running') UNION ALL SELECT id FROM study_explanations WHERE user_id=$1 AND state IN ('queued','running') LIMIT 1",[userID]);
       if(active) throw new LibraryError('user_busy',429);
-      const fast=interactive&&allowGeneration&&generationRequest?.model===MODEL&&await hasActivePro(db,userID);
-      const admittedRequest=fast?{...generationRequest,service_tier:'fast'}:generationRequest;
-      const admittedMicros=fast?reservationMicros(admittedRequest):reservedMicros;
-      checkEmergencyBudget(settings,await budget(db),admittedMicros);
+      // The member's Fast choice applies to any new generation, tapped or automatic.
+      // Access-code accounts stay on Standard, as in the app.
+      let fast=wantsFast&&allowGeneration&&generationRequest?.model===MODEL&&user.access_kind!=='beta'&&await hasActivePro(db,userID);
+      const fastRequest=fast?{...generationRequest,service_tier:'fast'}:null,fastMicros=fast?reservationMicros(fastRequest):0;
+      // Every refusal below is decided for the Standard job, which Fast falls back to.
+      checkEmergencyBudget(settings,await budget(db),reservedMicros);
       if(!user.unlimited_generation) {
         const counts=await first(db,`SELECT count(*) FILTER(WHERE created_at>=date_trunc('day',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS daily,
           count(*) AS monthly FROM (SELECT user_id,created_at FROM translation_jobs UNION ALL SELECT user_id,created_at FROM study_explanations UNION ALL SELECT j.user_id,r.created_at FROM translation_retry_requests r JOIN translation_jobs j ON j.id=r.job_id) attempts WHERE user_id=$1 AND created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,[userID]);
         if(user.access_kind==='beta'&&(Number(counts.daily)>=settings.user_daily || Number(counts.monthly)>=settings.user_monthly)) throw new LibraryError('generation_allowance_exhausted',429);
-        checkBudget(settings,await budget(db),admittedMicros);
+        checkBudget(settings,await budget(db),reservedMicros);
+      }
+      // Fast needs room for its larger reservation in the same budgets. Without it the job runs on Standard.
+      if(fast) {
+        try {
+          const totals=await budget(db);
+          if(user.unlimited_generation)checkEmergencyBudget(settings,totals,fastMicros);else checkBudget(settings,totals,fastMicros);
+        } catch(error) {
+          if(!(error instanceof LibraryError))throw error;
+          fast=false;
+        }
       }
       const id=randomUUID();
-      await reserveMemberUsage(db,userID,id,'translation');
+      // An allowance that covers a Standard translation but not a Fast one gets the Standard tier.
+      fast=(await reserveMemberUsage(db,userID,id,'translation',{fast})).fast;
+      const admittedRequest=fast?fastRequest:generationRequest,admittedMicros=fast?fastMicros:reservedMicros;
       const row=await first(db,`INSERT INTO translation_jobs(id,document_id,target,recipe,user_id,state,reserved_micros,accounted_micros,generation_request)
         VALUES($1,$2,$3,$4,$5,'queued',$6,$6,$7) RETURNING *`,[id,documentID,target,recipe,userID,admittedMicros,admittedRequest?JSON.stringify(admittedRequest):null]);
       if(identity)await db.query('INSERT INTO translation_generation_keys(identity,target,job_id) VALUES($1,$2,$3) ON CONFLICT(identity,target) DO NOTHING',[identity,target,row.id]);
@@ -386,7 +400,7 @@ export class SongLibraryStore {
       }
       if(state==='ready') await db.query(`INSERT INTO song_translations(id,document_id,target,recipe,content) VALUES($1,$2,$3,$4,$5)`,[id,job.document_id,job.target,job.recipe,JSON.stringify(content)]);
       await db.query(`UPDATE translation_jobs SET state=$2,accounted_micros=$3,error_code=$4,provider_response=$5,finished_at=now(),cost_final=$6 WHERE id=$1`,[id,state,charged,errorCode,JSON.stringify(response),actualMicros!==null]);
-      await settleMemberUsage(db,id,state==='ready');
+      await settleMemberUsage(db,id,state==='ready',{standardTier:job.generation_request?.service_tier==='fast'&&response?.service_tier==='default'});
     });
   }
   async job(id) {

@@ -28,8 +28,13 @@ test('membership responses keep account, allowances and actual capabilities in a
  await (await import('../helpers/membership.js')).activateMembership(f.store.db,'reader-a');
  const pro={version:1,...await store.snapshot('reader-a')};
  assert.deepEqual(validateSchema(schema,pro),[]);
- assert.deepEqual({...pro.allowance,resetsAt:null},{limit:200,used:0,remaining:200,resetsAt:null,costs:{translation:4,explanation:1,line:2,nearbyTwo:3,nearbyFive:4}});
+ assert.deepEqual({...pro.allowance,resetsAt:null},{limit:200,used:0,remaining:200,resetsAt:null,costs:{translation:4,fastTranslation:8,explanation:1,line:2,nearbyTwo:3,nearbyFive:4}});
  assert.deepEqual([pro.allowances.translation.limit,pro.allowances.study.limit],[50,200]);
  const {allowance,...older}=pro;assert.ok(validateSchema(schema,older).length);
  const {nearbyFive,...costs}=pro.allowance.costs;assert.ok(validateSchema(schema,{...pro,allowance:{...pro.allowance,costs}}).length);
+ // With Fast withdrawn the snapshot leaves its cost out, which is how the app knows to hide the choice.
+ const withdrawn={version:1,...await new MembershipStore(f.store.db,{fastTranslations:false}).snapshot('reader-a')};
+ assert.deepEqual(withdrawn.allowance.costs,{translation:4,explanation:1,line:2,nearbyTwo:3,nearbyFive:4});
+ assert.deepEqual(validateSchema(schema,withdrawn),[]);
+ assert.ok(validateSchema(schema,{...pro,allowance:{...pro.allowance,costs:{...pro.allowance.costs,fastTranslation:0}}}).length);
 });

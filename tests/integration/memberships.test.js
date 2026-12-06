@@ -26,7 +26,7 @@ test('free accounts cannot generate; a guest without membership needs one, never
   const {db,member}=await fixture(t);
   const snapshot=await member.snapshot('reader-a');
   assert.equal(snapshot.allowances.translation.remaining,0);assert.equal(snapshot.allowances.study.remaining,0);
-  assert.deepEqual(snapshot.allowance,{limit:0,used:0,remaining:0,resetsAt:null,costs:{translation:4,explanation:1,line:2,nearbyTwo:3,nearbyFive:4}});
+  assert.deepEqual(snapshot.allowance,{limit:0,used:0,remaining:0,resetsAt:null,costs:{translation:4,fastTranslation:8,explanation:1,line:2,nearbyTwo:3,nearbyFive:4}});
   assert.equal(snapshot.starter,undefined);assert.equal(snapshot.tier,'free');
   assert.deepEqual(snapshot.libraryTranslations,{unlimited:false,limit:3,used:0,remaining:3,nextAvailableAt:null});
   assert.equal(member.claimStarter,undefined);
@@ -91,6 +91,37 @@ test('reservations draw on one shared pool; repeat operations and failed work ne
   assert.deepEqual(snapshot.allowances.translation,{limit:50,used:3,remaining:47,resetsAt:snapshot.allowance.resetsAt});
   assert.deepEqual(snapshot.allowances.study,{limit:200,used:11,remaining:189,resetsAt:snapshot.allowance.resetsAt});
   await assert.rejects(db.transaction(tx=>reserveMemberUsage(tx,'reader-a',randomUUID(),'study')),{code:'invalid_usage'});
+});
+
+test('a Fast translation reserves twice a Standard one and falls back to Standard when only that fits',async t=>{
+  const {db,member,appToken}=await fixture(t);await member.recordTransaction('reader-a',transaction(appToken));
+  const reserve=(id,use,options)=>db.transaction(tx=>reserveMemberUsage(tx,'reader-a',id,use,options));
+  const units=async id=>(await db.query('SELECT units,state FROM membership_usage WHERE operation_id=$1',[id])).rows[0];
+  const first=randomUUID();
+  assert.deepEqual(await reserve(first,'translation',{fast:true}),{fast:true});
+  assert.deepEqual(await units(first),{units:8,state:'reserved'});
+  // Asking again for the same operation reserves nothing more and reports what it holds.
+  assert.deepEqual(await reserve(first,'translation',{fast:true}),{fast:true});
+  assert.equal((await member.snapshot('reader-a')).allowance.used,8);
+  // The provider ran it on its Standard tier: the member pays the Standard charge.
+  await settleMemberUsage(db,first,true,{standardTier:true});
+  assert.deepEqual(await units(first),{units:4,state:'consumed'});
+  const kept=randomUUID();await reserve(kept,'translation',{fast:true});await settleMemberUsage(db,kept,true);
+  assert.deepEqual(await units(kept),{units:8,state:'consumed'});
+  // A Standard reservation is never repriced by the tier flag.
+  const standard=randomUUID();assert.deepEqual(await reserve(standard,'translation'),{fast:false});
+  await settleMemberUsage(db,standard,true,{standardTier:true});assert.equal((await units(standard)).units,4);
+  // 6 units left: a Fast translation does not fit, a Standard one does.
+  await db.query('UPDATE membership_usage SET units=182 WHERE operation_id=$1',[standard]);
+  assert.equal((await member.snapshot('reader-a')).allowance.remaining,6);
+  const fallback=randomUUID();
+  assert.deepEqual(await reserve(fallback,'translation',{fast:true}),{fast:false});
+  assert.equal((await units(fallback)).units,4);
+  await assert.rejects(reserve(randomUUID(),'translation',{fast:true}),e=>e.code==='membership_allowance_exhausted'&&e.status===429);
+  // Only a translation can be Fast, and accounts that are never charged keep their choice.
+  await assert.rejects(reserve(randomUUID(),'explanation',{fast:true}),{code:'invalid_usage'});
+  await db.query("UPDATE library_users SET unlimited_generation=true WHERE id='reader-a'");
+  assert.deepEqual(await reserve(randomUUID(),'translation',{fast:true}),{fast:true});
 });
 
 test('a balance below the cost refuses the work, and rows from before the pool keep their legacy weights',async t=>{
