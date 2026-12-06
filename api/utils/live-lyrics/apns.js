@@ -58,7 +58,7 @@ export function createAPNsSender({env=process.env,now=Date.now,send=sendAPNs}={}
     const result=await send({...request,jwt:cached.token});
     if(result.status===200)return;
     if(['BadDeviceToken','DeviceTokenNotForTopic','Unregistered'].includes(result.reason))throw new LibraryError('push_token_invalid',410);
-    if(result.status===429)throw new LibraryError('push_rate_limited',429);
+    if(result.status===429){const error=new LibraryError('push_rate_limited',429);error.detail='apns';throw error;}
     if(result.status===403){cached=null;throw new LibraryError('push_credentials_rejected',503);}
     throw new LibraryError('push_unavailable',503);
   };

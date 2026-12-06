@@ -19,11 +19,15 @@ export function createLiveLyricsHandler({authStore,relay,env=process.env,send=cr
       const input={...validatePush(req.body,now()),bundleID:user.bundleID};
       // An unconfigured experiment performs no push or receipt writes.
       if(!relay)apnsConfiguration(env);
-      const result=await (relay??new LiveLyricsPushRelay(auth.db,{send,now})).update(user.id,input);
+      // LIVE_LYRICS_COMPACT_STEPS=off stops compact Island steps for everyone; lines are unaffected.
+      const compactSteps=env.LIVE_LYRICS_COMPACT_STEPS!=='off';
+      const result=await (relay??new LiveLyricsPushRelay(auth.db,{send,now,compactSteps})).update(user.id,input);
       return res.status(200).json({version:1,...result});
     } catch(error){
       if(error instanceof LibraryError && error.code==='push_rate_limited') {
-        res.setHeader('Retry-After','1');return res.status(429).json({version:1,code:error.code});
+        res.setHeader('Retry-After','1');
+        return res.status(429).json({version:1,code:error.code,...(error.detail?{detail:error.detail}:{}),
+          ...(error.sequence!=null?{sequence:error.sequence}:{})});
       }
       return authError(res,error,logger);
     }

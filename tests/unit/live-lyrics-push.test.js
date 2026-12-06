@@ -40,6 +40,40 @@ test('push validation accepts the lines around the sung one and bounds each of t
     const b=structuredClone(valid);mutate(b);assert.throws(()=>validatePush(b,pushTime),{code:'invalid_request'});
   }
 });
+test('push validation accepts neighbour reading aids and a compact anchor, and bounds each of them',()=>{
+  const valid=pushBody();
+  Object.assign(valid.state,{previousOriginal:'你说过会回来',previousReadings:['nǐ','shuō','guò','huì','huí','lái'],
+    previousTranslation:'You said you would come back',laterOriginals:['夜慢慢变长','等你'],
+    laterReadings:[['yè','màn','màn','biàn','cháng'],['děng','nǐ']],laterTranslations:['The night grows long','Waiting for you'],
+    lineIndex:3,compactAnchor:4});
+  assert.deepEqual(validatePush(valid,pushTime).state,valid.state);
+  // Every new field is optional, and the edges of each bound are accepted.
+  for(const mutate of [b=>{for(const k of ['previousReadings','previousTranslation','laterReadings','laterTranslations','compactAnchor'])delete b.state[k];},
+    b=>b.state.previousReadings=[],b=>b.state.laterReadings=[],b=>b.state.laterTranslations=[],b=>b.state.compactAnchor=1,
+    b=>b.state.compactAnchor=999,b=>b.state.previousReadings=Array(256).fill('a'),b=>b.state.previousReadings=['a'.repeat(128)],
+    b=>b.state.laterReadings=[[],[],[]],b=>b.state.laterTranslations=['','',''],b=>b.state.previousTranslation='a'.repeat(398)]) {
+    const b=structuredClone(valid);mutate(b);assert.equal(validatePush(b,pushTime).observed,pushTime/1000);
+  }
+  for(const mutate of [b=>b.state.previousReadings='nǐ',b=>b.state.previousReadings=Array(257).fill('a'),
+    b=>b.state.previousReadings=['a'.repeat(129)],b=>b.state.previousReadings=[1],b=>b.state.previousTranslation=1,
+    b=>b.state.previousTranslation='a'.repeat(399),b=>b.state.previousTranslation='"'.repeat(200),
+    b=>b.state.laterReadings=['yè'],b=>b.state.laterReadings=[[],[],[],[]],b=>b.state.laterReadings=[['a'.repeat(129)]],
+    b=>b.state.laterReadings=[Array(257).fill('a')],b=>b.state.laterTranslations='等你',b=>b.state.laterTranslations=['','','',''],
+    b=>b.state.laterTranslations=['a'.repeat(399)],b=>b.state.laterTranslations=[1],b=>b.state.compactAnchor=0,
+    b=>b.state.compactAnchor=1000,b=>b.state.compactAnchor=1.5,b=>b.state.compactAnchor='4',b=>b.state.compactAnchor=-1]) {
+    const b=structuredClone(valid);mutate(b);assert.throws(()=>validatePush(b,pushTime),{code:'invalid_request'});
+  }
+});
+test('a compact step must name its page, and only the compact reason is new',()=>{
+  const step=pushBody();step.reason='compact';step.state.compactAnchor=4;
+  assert.equal(validatePush(step,pushTime).reason,'compact');
+  // A line may carry an anchor too: the card it draws keeps the page the app has reached.
+  for(const reason of ['content','progress','heartbeat']){const b=structuredClone(step);b.reason=reason;assert.equal(validatePush(b,pushTime).reason,reason);}
+  const bare=structuredClone(step);delete bare.state.compactAnchor;
+  assert.throws(()=>validatePush(bare,pushTime),{code:'invalid_request'});
+  const unknown=structuredClone(step);unknown.reason='page';
+  assert.throws(()=>validatePush(unknown,pushTime),{code:'invalid_request'});
+});
 test('HTTP/2 delivery chooses the correct environment, topic, priority and zero expiry',async()=>{
   for(const environment of ['development','production']) for(const bundleID of ['com.hongkuntian.Lyrica.Debug','com.hongkuntian.Lyrica']) {
     let host,headers,body,closed=false;
@@ -63,6 +97,8 @@ test('APNs errors are bounded and invalid activity tokens are distinguished from
   for(const [result,code] of [[{status:410,reason:'Unregistered'},'push_token_invalid'],[{status:403},'push_credentials_rejected'],[{status:429},'push_rate_limited'],[{status:500},'push_unavailable']]) {
     const send=createAPNsSender({env,send:async()=>result});await assert.rejects(()=>send({}),{code});
   }
+  // APNs' own throttling is told apart from the relay's one push a second.
+  await assert.rejects(()=>createAPNsSender({env,send:async()=>({status:429})})({}),{code:'push_rate_limited',detail:'apns'});
   const send=createAPNsSender({env:{},send:async()=>{throw Error('should not send');}});
   await assert.rejects(()=>send({}),{code:'push_not_configured'});
 });
