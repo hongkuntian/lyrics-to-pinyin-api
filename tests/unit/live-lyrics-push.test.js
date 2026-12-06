@@ -5,6 +5,7 @@ import {EventEmitter} from 'node:events';
 import {providerToken,sendAPNs,createAPNsSender} from '../../api/utils/live-lyrics/apns.js';
 import {validatePush} from '../../api/utils/live-lyrics/relay.js';
 import {pushBody,pushTime} from '../helpers/live-lyrics.js';
+import {readFileSync} from 'node:fs';
 
 test('APNs JWT uses P-256 ES256, a Unix issue time and the intended team',()=>{
   const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -73,6 +74,18 @@ test('a compact step must name its page, and only the compact reason is new',()=
   assert.throws(()=>validatePush(bare,pushTime),{code:'invalid_request'});
   const unknown=structuredClone(step);unknown.reason='page';
   assert.throws(()=>validatePush(unknown,pushTime),{code:'invalid_request'});
+});
+test('the app\'s fullest push, as Swift encodes it, is accepted whole',()=>{
+  // Written by LyricaTests/LiveLyricsPushTests.swift theFullestPushMatchesTheRelaysFixture; keep both copies identical.
+  const fixture=JSON.parse(readFileSync(new URL('../fixtures/live-lyrics-fullest-push.json',import.meta.url),'utf8'));
+  for(const key of ['previousOriginal','laterOriginals','lineIndex','previousReadings','previousTranslation','laterReadings','laterTranslations','compactAnchor','artwork'])
+    assert.ok(fixture.state[key]!=null,key);
+  const accepted=validatePush(fixture,pushTime);
+  assert.equal(accepted.reason,'compact');assert.equal(accepted.observed,pushTime/1000);
+  assert.deepEqual(accepted.state,fixture.state);
+  const bytes=Buffer.byteLength(JSON.stringify(fixture.state));
+  assert.ok(bytes>3200&&bytes<3500,String(bytes));
+  for(const reason of ['content','progress','heartbeat']){const b=structuredClone(fixture);b.reason=reason;assert.equal(validatePush(b,pushTime).reason,reason);}
 });
 test('HTTP/2 delivery chooses the correct environment, topic, priority and zero expiry',async()=>{
   for(const environment of ['development','production']) for(const bundleID of ['com.hongkuntian.Lyrica.Debug','com.hongkuntian.Lyrica']) {
