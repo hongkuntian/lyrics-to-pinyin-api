@@ -31,6 +31,7 @@ test('published document artifact satisfies ordinary music response contract req
 });
 test('licensed readings have a distinct request and response identity',async()=>{
  const {licensedReadingFixture}=await import('../helpers/licensed-reading.js');
+ await assert.rejects(licensedReadingFixture(undefined,{provisional:true}),{code:'licensed_reading_source_changed'});
  const b=await licensedReadingFixture(),row={bundle:b,generation:'1',state:'published'};
  const input={action:'prepared_reading',songID:b.songID},store={lookupReading:async()=>row};
  const result={version:1,...await preparedRequest(input,{store})};

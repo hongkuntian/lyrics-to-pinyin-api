@@ -46,8 +46,8 @@ export async function readPreparedContent(input,{store,read,territory=null}){
  const localStore={
   all:()=>store.all(),
   lookup:variant=>store.lookup(variant),
-  lookupReading:async songID=>{const row=await store.lookupReading(songID);localEdition=Boolean(row);return row;},
-  edition:async (...args)=>{const row=await store.edition(...args);localEdition=Boolean(row);return row;}
+  lookupReading:async (...args)=>{const row=await store.lookupReading(...args);localEdition ||= Boolean(row);return row;},
+  edition:async (...args)=>{const row=await store.edition(...args);localEdition ||= Boolean(row);return row;}
  };
  let result;
  try{result=await preparedRequest(input,{store:localStore,territory});}

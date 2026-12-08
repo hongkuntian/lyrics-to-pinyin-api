@@ -1,5 +1,5 @@
 import {acceptedTranslations,assembleBundle,studyArtifact,validateInspectorManifest} from './compiler.js';
-import {artifact,fail,hashID,licensedRecordingKey,licensedSongID,licensedSourceHash,validateBundle} from './core.js';
+import {artifact,exact,fail,hashID,licensedRecordingKey,licensedSongID,licensedSourceHash,validateBundle} from './core.js';
 import {validatePreparedDocumentWire} from './document-wire.js';
 import {prepareReadingAids} from './reading-aids.js';
 import {canonicalJSON} from '../song-library/spotify-recording.js';
@@ -12,6 +12,7 @@ const key=entry=>canonicalJSON({kind:entry.kind,selector:entry.selector});
 export async function prepareLicensedReading({document,ready,recordingHash,spec}){
  if(!licensedSongID(spec?.songID)||!hashID(recordingHash)||recordingHash!==spec.recordingHash||
   !ready?.complete||ready.sourceHash!==document?.sourceHash||
+  !exact(ready.manifest,['version','documentID','sourceHash','requests'])||
   artifact('document',document).id!==spec.sourceArtifactID||
   artifact('manifest',ready.manifest).id!==spec.studyManifestID||
   digest(canonicalJSON(ready))!==spec.reviewedReadingHash)fail('licensed_reading_source_changed',422);
@@ -31,6 +32,10 @@ export async function prepareLicensedReading({document,ready,recordingHash,spec}
   selectionRevision:'licensed-reading-1',structure:document.structure,
   response:{song:{...song,id:spec.songID},lines,quality,metadata,...(song_details?{song_details}:{})}
  });
+ for(const [profile,aid] of Object.entries(doc.preparedReadingAids??{})){
+  const reviewed=document.preparedReadingAids?.[profile];
+  if(aid.readingRevision!==reviewed?.readingRevision||canonicalJSON(aid.lines)!==canonicalJSON(reviewed.lines))fail('licensed_reading_source_changed',422);
+ }
  const translations=acceptedTranslations(doc,Object.values(ready.translations).map(t=>({target:t.target,content:{lines:t.lines,sourceNotes:t.sourceNotes}})));
  const studyArtifacts=[],requests=[];
  for(const q of ready.manifest.requests){

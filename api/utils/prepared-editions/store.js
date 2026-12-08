@@ -10,9 +10,13 @@ export class PreparedEditionStore{
   return (await this.db.query(`SELECT (e.bundle - 'artifacts') || ${projection} AS bundle,e.generation::text,e.state FROM prepared_editions e WHERE edition_id=$1`,artifactID?[id,artifactID]:[id])).rows[0]??null;
  }
  async lookup(variant){return this.lookupKey(variantKey(variant));}
- async lookupReading(songID){return this.lookupKey(readingKey(songID));}
- async lookupKey(key){return (await this.db.query(`SELECT (e.bundle - 'artifacts') || jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb)) AS bundle,e.generation::text,e.state FROM prepared_edition_variants v JOIN prepared_editions e ON e.edition_id=v.edition_id WHERE v.variant_key=$1 ORDER BY e.generation DESC LIMIT 1`,[key])).rows[0]??null;}
- async all(){return (await this.db.query("SELECT bundle - 'artifacts' AS bundle,generation::text,state FROM prepared_editions WHERE state='published' ORDER BY generation DESC")).rows;}
+ async lookupReading(songID,{descriptors=true}={}){return this.lookupKey(readingKey(songID),descriptors);}
+ async lookupKey(key,descriptors=true){
+  const artifactProjection=descriptors?" || jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb))":"";
+  return (await this.db.query(`SELECT (e.bundle - 'artifacts')${artifactProjection} AS bundle,e.generation::text,e.state FROM prepared_edition_variants v JOIN prepared_editions e ON e.edition_id=v.edition_id WHERE v.variant_key=$1 ORDER BY e.generation DESC LIMIT 1`,[key])).rows[0]??null;}
+ async all(){return (await this.db.query(`SELECT e.bundle - 'artifacts' AS bundle,e.generation::text,e.state FROM prepared_editions e
+  WHERE e.state='published' AND EXISTS (SELECT 1 FROM prepared_edition_variants v WHERE v.edition_id=e.edition_id AND v.variant_key NOT LIKE 'reading:%')
+  ORDER BY e.generation DESC`)).rows;}
  // Serialized, compare-and-swap publication/withdrawal. Never expose through HTTP.
  async publish(bundle,{expectedGeneration=null,expectedHead=null}={}){
   validateBundle(bundle);

@@ -16,7 +16,7 @@ async function setup(t){
  const call=async(body,authorized=true)=>{const r=reply();await handler({method:'POST',headers:authorized?{authorization:'Bearer lyrica_s_test_session'}:{},body},r);return r;};
  return {db,store,preparedStore,call};
 }
-const pinned=(b,p,extra={})=>({editionID:b.editionID,generation:p.generation,use:'read',...extra});
+const pinned=(b,p,extra={})=>({editionID:b.editionID,generation:p.generation,use:'read',...(b.recordingHash?{songID:b.songID}:{}),...extra});
 const ledger=async db=>Promise.all(['library_spend_operations','translation_jobs','study_explanations','membership_usage','membership_grants','starter_song_totals'].map(async table=>[table,(await db.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n]));
 test('licensed reading publishes and withdraws on its own identity without exposing an Apple mapping or paid work',async t=>{
  const {db,preparedStore,call}=await setup(t),before=await ledger(db);
@@ -28,17 +28,21 @@ test('licensed reading publishes and withdraws on its own identity without expos
  assert.equal(lookup.body.edition.recordingHash,first.recordingHash);
  assert.equal(lookup.body.edition.documentVariant,undefined);
  assert.deepEqual(lookup.body.edition.variants,[]);
+ const bare={action:'prepared_grant',editionID:first.editionID,generation:p.generation,use:'read'};
+ assert.equal((await call(bare)).code,403);
+ assert.equal((await call({...bare,songID:'licensed-wrong'})).code,404);
  assert.equal((await call({action:'prepared_grant',...pinned(first,p,{use:'play',variant:bundle().variants[0]})})).code,403);
  assert.equal((await call({action:'prepared_grant',...pinned(first,p,{variant:bundle().variants[0]})})).code,403);
  const document=await call({action:'prepared_artifact',...pinned(first,p),artifactID:first.artifacts[0].id});
  assert.equal(document.body.artifact.content.response.quality.synced,false);
  assert.equal(document.headers['Cache-Control'],'private, no-store');
  const starters=await call({action:'prepared_starters',languages:['cmn']});
+ assert.deepEqual(await preparedStore.all(),[]);
  assert.deepEqual(starters.body.preparedStarters,[{language:'cmn',songs:[]}]);
  const replacement=await licensedReadingFixture('b'.repeat(64));
  const updated=await preparedStore.publish(replacement,{expectedHead:p.generation});
  assert.equal((await call({action:'prepared_reading',songID:first.songID})).body.edition.editionID,replacement.editionID);
- assert.equal((await call({action:'prepared_grant',...pinned(first,p)})).body.code,'prepared_unavailable');
+ assert.equal((await call({action:'prepared_grant',...pinned(first,p)})).body.code,'publication_changed');
  const withdrawn=await preparedStore.withdraw(replacement.editionID,updated.generation);
  assert.notEqual(withdrawn.generation,updated.generation);
  assert.equal((await call({action:'prepared_reading',songID:first.songID})).body.code,'prepared_unavailable');
@@ -140,7 +144,7 @@ test('authenticated Sandbox readers reuse only live published content without ge
   await publisher({method:options.method,headers:{authorization:options.headers.Authorization},body:JSON.parse(options.body)},r);
   return Response.json(r.body,{status:r.code});
  });
- const qa=createSongLibraryHandler({store,preparedStore:{all:async()=>[],lookup:async()=>null,edition:async()=>null},preparedReader:reader,
+ const qa=createSongLibraryHandler({store,preparedStore:{all:async()=>[],lookup:async()=>null,edition:async()=>null,lookupReading:async()=>null},preparedReader:reader,
   authStore:{authenticate:async()=>({id:'reader-a',isGuest:true})},generateFn:()=>assert.fail('unexpected generation'),
   lineFn:()=>assert.fail('unexpected Study generation'),logger:{error(){}}});
  const call=async(body,authorized=true)=>{const r=reply();await qa({method:'POST',headers:authorized?{authorization:'Bearer lyrica_s_test'}:{},body},r);return r;};
@@ -153,4 +157,23 @@ test('authenticated Sandbox readers reuse only live published content without ge
  assert.deepEqual(await ledger(db),before);
  await preparedStore.withdraw(b.editionID,p.generation);
  assert.equal((await call(artifact)).body.code,'prepared_unavailable');
+});
+
+test('a shared licensed grant honors a local slug withdrawal even for a different edition ID',async t=>{
+ const {preparedStore}=await setup(t);
+ const {licensedReadingFixture}=await import('../helpers/licensed-reading.js');
+ const {readPreparedContent}=await import('../../api/utils/prepared-editions/shared.js');
+ const remote=await licensedReadingFixture(),local=await licensedReadingFixture('b'.repeat(64));
+ const ask={action:'prepared_grant',...pinned(remote,{generation:'20'})};
+ let calls=0;
+ const read=async()=>{calls++;return {state:'ready'};};
+ const lookup={action:'prepared_reading',songID:remote.songID};
+ assert.equal((await readPreparedContent(lookup,{store:preparedStore,read})).state,'ready');
+ assert.equal((await readPreparedContent(ask,{store:preparedStore,read})).state,'ready');
+ const publication=await preparedStore.publish(local);
+ await assert.rejects(readPreparedContent(ask,{store:preparedStore,read}),{code:'publication_changed'});
+ await preparedStore.withdraw(local.editionID,publication.generation);
+ await assert.rejects(readPreparedContent(ask,{store:preparedStore,read}),{code:'prepared_unavailable'});
+ await assert.rejects(readPreparedContent(lookup,{store:preparedStore,read}),{code:'prepared_unavailable'});
+ assert.equal(calls,2);
 });

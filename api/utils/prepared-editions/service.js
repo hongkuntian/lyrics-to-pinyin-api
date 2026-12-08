@@ -1,5 +1,5 @@
 import {POOL,hashID,licensedSongID,variantKey,fail,publicationGrant,descriptors,summary} from './core.js';
-export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant'],prepared_artifact:['editionID','generation','use','variant','artifactID']};
+export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant','songID'],prepared_artifact:['editionID','generation','use','variant','songID','artifactID']};
 export async function preparedRequest(input,{store,territory=null,now=Date.now()}={}){
  const action=input.action;
  if(!Object.hasOwn(preparedActions,action)||Object.keys(input).some(k=>k!=='action'&&!preparedActions[action].includes(k)))fail();
@@ -7,7 +7,7 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
  if(action==='prepared_reading'){
   if(!licensedSongID(input.songID))fail();
   const row=await store.lookupReading(input.songID);
-  if(!row?.bundle.recordingHash)fail('prepared_unavailable',404);
+  if(!row?.bundle.recordingHash||row.bundle.songID!==input.songID)fail('prepared_unavailable',404);
   const grant=publicationGrant(row,'read',territory,now);
   return {state:'ready',edition:summary(row),grant,artifacts:descriptors(row.bundle)};
  }
@@ -34,8 +34,17 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
  }
  if(!hashID(input.editionID)||typeof input.generation!=='string'||!/^[1-9]\d{0,18}$/.test(input.generation)||input.use==='play'&&!input.variant)fail();
  if(action==='prepared_artifact'&&!hashID(input.artifactID))fail();
+ if(input.songID!==undefined){
+  if(!licensedSongID(input.songID))fail();
+  if(input.use!=='read'||input.variant!==undefined)fail('variant_unavailable',403);
+  const current=await store.lookupReading(input.songID,{descriptors:false});
+  if(!current?.bundle.recordingHash||current.bundle.songID!==input.songID)fail('prepared_unavailable',404);
+  publicationGrant(current,'read',territory,now);
+  if(current.bundle.editionID!==input.editionID||String(current.generation)!==input.generation)fail('publication_changed',409);
+ }
  const row=await store.edition(input.editionID,{artifactID:action==='prepared_artifact'?input.artifactID:null});
  if(!row)fail('prepared_unavailable',404);
+ if(row.bundle.recordingHash?input.songID!==row.bundle.songID:input.songID!==undefined)fail('variant_unavailable',403);
  // Withdrawal takes precedence over a stale generation: callers must close the page.
  const grant=publicationGrant(row,input.use,territory,now,input.variant);
  if(String(row.generation)!==input.generation)fail('publication_changed',409);
