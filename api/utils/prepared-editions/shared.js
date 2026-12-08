@@ -46,13 +46,14 @@ export async function readPreparedContent(input,{store,read,territory=null}){
  const localStore={
   all:()=>store.all(),
   lookup:variant=>store.lookup(variant),
+  lookupReading:async songID=>{const row=await store.lookupReading(songID);localEdition=Boolean(row);return row;},
   edition:async (...args)=>{const row=await store.edition(...args);localEdition=Boolean(row);return row;}
  };
  let result;
  try{result=await preparedRequest(input,{store:localStore,territory});}
  catch(error){
   if(!localEdition&&error instanceof LibraryError&&error.code==='prepared_unavailable'&&
-     ['prepared_grant','prepared_artifact'].includes(input.action))return read(input);
+     ['prepared_reading','prepared_grant','prepared_artifact'].includes(input.action))return read(input);
   throw error;
  }
  if(result.state==='unprepared'||result.preparedStarters?.every(group=>!group.songs.length))return read(input);

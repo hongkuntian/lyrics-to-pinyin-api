@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Offline operator commands. No listener-controlled operation reaches this file.
 import {readFile,writeFile,mkdir,stat} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
 import {dirname} from 'node:path';
 import {parseArgs} from 'node:util';
 import {createHash} from 'node:crypto';
@@ -10,8 +11,9 @@ import {prepareAcquiredReadingAids,nativeExporterInput,poolInventory,acquireEdit
 import {verifyReadingAids} from '../api/utils/prepared-editions/reading-aids.js';
 import {PreparedEditionStore} from '../api/utils/prepared-editions/store.js';
 import {validateBundle} from '../api/utils/prepared-editions/core.js';
+import {prepareLicensedReading} from '../api/utils/prepared-editions/licensed-reading.js';
 import {migrateLibrary,migrationNames} from './library-migrations.js';
-const {values:v,positionals:[command]}=parseArgs({allowPositionals:true,options:Object.fromEntries(['input','output','spec','stage','translations','native-rows','native-manifest','pilot-usage','review','job','database-config-file','edition-id','generation','expected-head','expected-generation','migration-plan'].map(k=>[k,{type:'string'}]).concat([['provisional',{type:'boolean'}]]))});
+const {values:v,positionals:[command]}=parseArgs({allowPositionals:true,options:Object.fromEntries(['input','output','spec','document','recording-file','stage','translations','native-rows','native-manifest','pilot-usage','review','job','database-config-file','edition-id','generation','expected-head','expected-generation','migration-plan'].map(k=>[k,{type:'string'}]).concat([['provisional',{type:'boolean'}]]))});
 const read=async path=>JSON.parse(await readFile(path,'utf8'));
 const output=async value=>{if(v.output){await mkdir(dirname(v.output),{recursive:true});await writeFile(v.output,JSON.stringify(value,null,2)+'\n',{mode:0o600,flag:'wx'});}else console.log(JSON.stringify(value,null,2));};
 let db;
@@ -23,6 +25,11 @@ async function openDB(){
 }
 try{
  if(command==='inventory')await output(poolInventory());
+ else if(command==='prepare-licensed'){
+  const hash=createHash('sha256');
+  for await(const chunk of createReadStream(v['recording-file']))hash.update(chunk);
+  await output(await prepareLicensedReading({document:await read(v.document),ready:await read(v.input),spec:await read(v.spec),recordingHash:hash.digest('hex')}));
+ }
  else if(command==='reading-aids')await output(await prepareAcquiredReadingAids(await read(v.input)));
  else if(command==='native-input')await output(await nativeExporterInput(await read(v.input),await read(v.translations)));
  else if(command==='acquire'){

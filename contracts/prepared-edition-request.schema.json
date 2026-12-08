@@ -87,6 +87,24 @@
       "type": "object",
       "properties": {
         "action": {
+          "const": "prepared_reading"
+        },
+        "songID": {
+          "type": "string",
+          "pattern": "^licensed-[a-z0-9]+(-[a-z0-9]+)*$",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "action",
+        "songID"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "action": {
           "const": "prepared_grant"
         },
         "editionID": {

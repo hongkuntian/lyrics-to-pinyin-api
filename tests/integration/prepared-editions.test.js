@@ -18,6 +18,32 @@ async function setup(t){
 }
 const pinned=(b,p,extra={})=>({editionID:b.editionID,generation:p.generation,use:'read',...extra});
 const ledger=async db=>Promise.all(['library_spend_operations','translation_jobs','study_explanations','membership_usage','membership_grants','starter_song_totals'].map(async table=>[table,(await db.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n]));
+test('licensed reading publishes and withdraws on its own identity without exposing an Apple mapping or paid work',async t=>{
+ const {db,preparedStore,call}=await setup(t),before=await ledger(db);
+ const {licensedReadingFixture}=await import('../helpers/licensed-reading.js');
+ const first=await licensedReadingFixture(),p=await preparedStore.publish(first);
+ assert.equal((await call({action:'prepared_reading',songID:first.songID},false)).code,401);
+ const lookup=await call({action:'prepared_reading',songID:first.songID});
+ assert.equal(lookup.body.state,'ready');
+ assert.equal(lookup.body.edition.recordingHash,first.recordingHash);
+ assert.equal(lookup.body.edition.documentVariant,undefined);
+ assert.deepEqual(lookup.body.edition.variants,[]);
+ assert.equal((await call({action:'prepared_grant',...pinned(first,p,{use:'play',variant:bundle().variants[0]})})).code,403);
+ assert.equal((await call({action:'prepared_grant',...pinned(first,p,{variant:bundle().variants[0]})})).code,403);
+ const document=await call({action:'prepared_artifact',...pinned(first,p),artifactID:first.artifacts[0].id});
+ assert.equal(document.body.artifact.content.response.quality.synced,false);
+ assert.equal(document.headers['Cache-Control'],'private, no-store');
+ const starters=await call({action:'prepared_starters',languages:['cmn']});
+ assert.deepEqual(starters.body.preparedStarters,[{language:'cmn',songs:[]}]);
+ const replacement=await licensedReadingFixture('b'.repeat(64));
+ const updated=await preparedStore.publish(replacement,{expectedHead:p.generation});
+ assert.equal((await call({action:'prepared_reading',songID:first.songID})).body.edition.editionID,replacement.editionID);
+ assert.equal((await call({action:'prepared_grant',...pinned(first,p)})).body.code,'prepared_unavailable');
+ const withdrawn=await preparedStore.withdraw(replacement.editionID,updated.generation);
+ assert.notEqual(withdrawn.generation,updated.generation);
+ assert.equal((await call({action:'prepared_reading',songID:first.songID})).body.code,'prepared_unavailable');
+ assert.deepEqual(await ledger(db),before);
+});
 test('guest at zero allowance reads every prepared artifact without generation, unlock or selection analytics',async t=>{
  const {db,preparedStore,call}=await setup(t),b=bundle(),p=await preparedStore.publish(b),before=await ledger(db);
  const list=await call({action:'prepared_starters',languages:['cmn']});assert.equal(list.code,200);assert.equal(list.body.preparedStarters[0].songs.length,1);

@@ -1,9 +1,16 @@
-import {POOL,hashID,exact,variantKey,fail,publicationGrant,descriptors,summary} from './core.js';
-export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use'],prepared_grant:['editionID','generation','use','variant'],prepared_artifact:['editionID','generation','use','variant','artifactID']};
+import {POOL,hashID,licensedSongID,variantKey,fail,publicationGrant,descriptors,summary} from './core.js';
+export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant'],prepared_artifact:['editionID','generation','use','variant','artifactID']};
 export async function preparedRequest(input,{store,territory=null,now=Date.now()}={}){
  const action=input.action;
  if(!Object.hasOwn(preparedActions,action)||Object.keys(input).some(k=>k!=='action'&&!preparedActions[action].includes(k)))fail();
  if(input.variant!==undefined)variantKey(input.variant);
+ if(action==='prepared_reading'){
+  if(!licensedSongID(input.songID))fail();
+  const row=await store.lookupReading(input.songID);
+  if(!row?.bundle.recordingHash)fail('prepared_unavailable',404);
+  const grant=publicationGrant(row,'read',territory,now);
+  return {state:'ready',edition:summary(row),grant,artifacts:descriptors(row.bundle)};
+ }
  if(action==='prepared_starters'){
   if(!Array.isArray(input.languages)||!input.languages.length||input.languages.length>6||new Set(input.languages).size!==input.languages.length||input.languages.some(l=>!Object.hasOwn(POOL,l))||input.catalogStorefront!==undefined&&!/^[a-z]{2}$/.test(input.catalogStorefront))fail();
   const rows=await store.all();

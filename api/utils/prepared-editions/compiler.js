@@ -107,5 +107,6 @@ export function assembleBundle({doc,translations,manifest,studyArtifacts,spec}){
  const b={version:1,songID:spec.songID,display:spec.display,documentVariant:spec.documentVariant,documentID:doc.id,sourceHash:doc.sourceHash,
   variants:spec.variants,uses:spec.uses,rights:spec.rights,recordingEvidence:spec.recordingEvidence,
   coverage:{complete:true,targets:Object.keys(TARGETS),nativeManifestHash:m.id,parityReference:spec.parityReference,requiredArtifactIDs:artifacts.map(a=>a.id)},artifacts};
+ if(spec.recordingHash!==undefined){delete b.documentVariant;b.recordingHash=spec.recordingHash;}
  return {...b,editionID:editionIdentity(b)};
 }

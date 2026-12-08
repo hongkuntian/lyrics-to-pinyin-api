@@ -14,7 +14,7 @@ const catalogResolution=shape({version:string,method:string,requested:anchor,can
 const languageDetails=shape({version:integer,primary:string,languages:array(string),scripts:array(string),mixed:bool,confidence:string,pronunciation_language:optional(string),pronunciation_basis:string,lines:array(shape({sourceID:string,language:string,confidence:string}))});
 const songDetails=shape({catalog_id:optional(string),source_id:string,source:string,credits:array(shape({role:string,contributors:array(string),instrument:optional(string),source:string,original:optional(string)}))});
 const providerTranslation=shape({language:string,source:string,kind:string,lines:array(shape({sourceID:string,sourceText:string,text:string,original:string}))});
-export function validatePreparedDocumentWire(d){
+export function validatePreparedDocumentWire(d,{independent=false}={}){
  const bad=()=>{throw new LibraryError('invalid_prepared_document',422);};
  if(!d||![d.id,d.sourceHash,d.recordingKey].every(hash)||!nonblank(d.selectionRevision))bad();
  for(const key of ['textRevision','timingRevision','readingRevision'])if(d[key]!=null&&!hash(d[key]))bad();
@@ -24,7 +24,7 @@ export function validatePreparedDocumentWire(d){
  for(const text of [s.title,s.artist])if(!text||!nonblank(text.original)||!string(text.romanized))bad();
  if(!(Number.isSafeInteger(s.id)&&s.id>=0||string(s.id)&&s.id.length>0&&Buffer.byteLength(s.id)<=128&&!/[\s\p{Cc}]/u.test(s.id))||!nonblank(s.language)||!nonblank(s.romanization_system))bad();
  if(s.album!=null&&!string(s.album)||s.duration!=null&&(!Number.isFinite(s.duration)||s.duration<=0||s.duration>7200))bad();
- if(q.synced!==true||q.partial!==undefined&&typeof q.partial!=='boolean'||q.instrumental!==undefined&&typeof q.instrumental!=='boolean'||q.partial===true||q.instrumental===true)bad();
+ if(q.synced !== !independent||q.partial!==undefined&&typeof q.partial!=='boolean'||q.instrumental!==undefined&&typeof q.instrumental!=='boolean'||q.partial===true||q.instrumental===true)bad();
  if(!string(m.timestamp)||!nonblank(m.version))bad();
  for(const field of ['source','detected_script','processor','music_api','selection_revision'])if(m[field]!=null&&!string(m[field]))bad();
  if(m.processing_time!=null&&!Number.isSafeInteger(m.processing_time))bad();

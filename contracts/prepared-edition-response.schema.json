@@ -260,103 +260,172 @@
           "const": "ready"
         },
         "edition": {
-          "type": "object",
-          "properties": {
-            "language": {
-              "type": "string"
-            },
-            "songID": {
-              "type": "string"
-            },
-            "editionID": {
-              "type": "string"
-            },
-            "generation": {
-              "type": "string"
-            },
-            "title": {
-              "type": "string"
-            },
-            "artist": {
-              "type": "string"
-            },
-            "duration": {
-              "type": "number"
-            },
-            "documentVariant": {
+          "anyOf": [
+            {
               "type": "object",
               "properties": {
-                "provider": {
-                  "const": "apple"
-                },
-                "catalogID": {
+                "language": {
                   "type": "string"
                 },
-                "storefront": {
+                "songID": {
+                  "type": "string"
+                },
+                "editionID": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "artist": {
+                  "type": "string"
+                },
+                "duration": {
+                  "type": "number"
+                },
+                "documentVariant": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "const": "apple"
+                    },
+                    "catalogID": {
+                      "type": "string"
+                    },
+                    "storefront": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "catalogID",
+                    "storefront"
+                  ],
+                  "additionalProperties": false
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "const": "apple"
+                      },
+                      "catalogID": {
+                        "type": "string"
+                      },
+                      "storefront": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "catalogID",
+                      "storefront"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "uses": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "read",
+                      "play"
+                    ]
+                  }
+                },
+                "documentID": {
+                  "type": "string"
+                },
+                "sourceHash": {
                   "type": "string"
                 }
               },
               "required": [
-                "provider",
-                "catalogID",
-                "storefront"
+                "language",
+                "songID",
+                "editionID",
+                "generation",
+                "title",
+                "artist",
+                "duration",
+                "documentVariant",
+                "variants",
+                "uses",
+                "documentID",
+                "sourceHash"
               ],
               "additionalProperties": false
             },
-            "variants": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "provider": {
-                    "const": "apple"
-                  },
-                  "catalogID": {
-                    "type": "string"
-                  },
-                  "storefront": {
-                    "type": "string"
-                  }
+            {
+              "type": "object",
+              "properties": {
+                "language": {
+                  "type": "string"
                 },
-                "required": [
-                  "provider",
-                  "catalogID",
-                  "storefront"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "uses": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "read",
-                  "play"
-                ]
-              }
-            },
-            "documentID": {
-              "type": "string"
-            },
-            "sourceHash": {
-              "type": "string"
+                "songID": {
+                  "type": "string",
+                  "pattern": "^licensed-[a-z0-9]+(-[a-z0-9]+)*$",
+                  "maxLength": 64
+                },
+                "editionID": {
+                  "type": "string"
+                },
+                "generation": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "artist": {
+                  "type": "string"
+                },
+                "duration": {
+                  "type": "number"
+                },
+                "variants": {
+                  "type": "array",
+                  "maxItems": 0
+                },
+                "uses": {
+                  "type": "array",
+                  "items": {
+                    "const": "read"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                },
+                "documentID": {
+                  "type": "string"
+                },
+                "sourceHash": {
+                  "type": "string"
+                },
+                "recordingHash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "required": [
+                "language",
+                "songID",
+                "editionID",
+                "generation",
+                "title",
+                "artist",
+                "duration",
+                "recordingHash",
+                "variants",
+                "uses",
+                "documentID",
+                "sourceHash"
+              ],
+              "additionalProperties": false
             }
-          },
-          "required": [
-            "language",
-            "songID",
-            "editionID",
-            "generation",
-            "title",
-            "artist",
-            "duration",
-            "documentVariant",
-            "variants",
-            "uses",
-            "documentID",
-            "sourceHash"
-          ],
-          "additionalProperties": false
+          ]
         },
         "grant": {
           "type": "object",

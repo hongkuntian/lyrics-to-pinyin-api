@@ -29,3 +29,32 @@ test('published document artifact satisfies ordinary music response contract req
  const body=await preparedRequest({action:'prepared_artifact',editionID:b.editionID,generation:'1',use:'read',artifactID:document.id},{store:{edition:async()=>row}});
  assert.deepEqual(validateSchema(schema,body.artifact.content.response),[]);
 });
+test('licensed readings have a distinct request and response identity',async()=>{
+ const {licensedReadingFixture}=await import('../helpers/licensed-reading.js');
+ const b=await licensedReadingFixture(),row={bundle:b,generation:'1',state:'published'};
+ const input={action:'prepared_reading',songID:b.songID},store={lookupReading:async()=>row};
+ const result={version:1,...await preparedRequest(input,{store})};
+ assert.deepEqual(validateSchema(request,input),[]);
+ assert.deepEqual(validateSchema(response,result),[]);
+ assert.deepEqual(result.edition.variants,[]);
+ assert.equal(result.edition.recordingHash,b.recordingHash);
+ assert.equal(result.grant.use,'read');
+ assert.equal(result.edition.documentVariant,undefined);
+ await assert.rejects(preparedRequest({...input,variant:bundle().variants[0]},{store}),{code:'invalid_request'});
+ await assert.rejects(preparedRequest({...input,songID:'licensed-extra/path'},{store}),{code:'invalid_request'});
+ const {validateBundle,editionIdentity,artifact}=await import('../../api/utils/prepared-editions/core.js');
+ const document=b.artifacts.find(a=>a.kind==='document');
+ const rejectsChange=change=>{
+  const tampered=structuredClone(b);change(tampered);
+  tampered.editionID=editionIdentity(tampered);
+  assert.throws(()=>validateBundle(tampered),{code:'invalid_publication'});
+ };
+ rejectsChange(x=>{x.uses.push('play');});
+ rejectsChange(x=>{x.variants.push(bundle().variants[0]);});
+ rejectsChange(x=>{x.recordingHash='f'.repeat(64);});
+ rejectsChange(x=>{
+  const timed=structuredClone(document.content);
+  timed.response.lines[0].timestamp=1;
+  x.artifacts[x.artifacts.findIndex(a=>a.kind==='document')]=artifact('document',timed);
+ });
+});
