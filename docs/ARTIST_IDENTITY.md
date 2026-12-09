@@ -112,8 +112,32 @@ still says `artists_complete: false`. The ID reaches these paths only:
   or fails), which searches the identity's native names; each provider's own
   admission rule still decides.
 
-NetEase keeps its profile-alias rule for an incomplete credit: the App Remote ID
-starts no identity read and no title-only query there. LRCLIB discovery evidence
+NetEase matches an incomplete credit by its provider profile names. A row
+whose sole performer's profile names miss the observed one becomes a last-resort
+contender, and one identity read for the observed ID starts beside the search.
+Only when both NetEase searches admit no row the ordinary way (and no bilingual
+row) can that identity admit a contender, under the complete-credit rule below:
+a NetEase artist-ID claim or two distinct provider profile names corroborating
+the entity (a successful profile read may be reused for up to a day; a failed
+one is not kept), the same normalized album and every recording gate. Ordinary
+selection's vetoes stand: a tie it withheld, a row it admits but did not
+choose, or a plausible row whose readable performer profile has no usable
+answer (left unread by its budget, or the read failed) leaves the identity
+unused. A row that cannot
+pass the identity's metadata gate (another album, a request without one) is
+no contender and starts no read. Tied contenders fail; the admitted rows keep
+their evidence, so the measured-edition check sees every admitted edition. The wait ends before the provider deadline. Duet rows and profile names
+matching more than one way stay on the profile rule, the ID adds no NetEase
+search query, and an exact-ID read (`getRecording`, a cached source hint) never
+admits through it, so such an answer saves no NetEase source hint. Identity
+admission reports no verified credits, leaving the native-name discovery
+continuation (with NetEase) in place. The equal count is against the one
+observed name, not the track's full credit list: a Spotify duet observed by its
+first artist can take a solo row on the same album, title and duration, as the
+profile rule already allows. Reported case: Spotify
+`5WD10VSuBAm2YxnaiqQ3eA` (聽海, `A-Mei Chang`), NetEase `327584` credited 张惠妹
+(profile names aMEI, 阿妹, 阿密特), whose measured sheet the request reached only
+as a complete Web API credit before 9 December 2026. LRCLIB discovery evidence
 and every complete credit require the source's performer count to equal the
 request's. QQ evidence for an incomplete App Remote credit, which names one
 performer of a duet, admits a source of up to three performers: each requested

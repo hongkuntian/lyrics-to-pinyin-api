@@ -1,4 +1,5 @@
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
+import {ARTIST_ID_ALIAS_POLICY} from './artist-alias-recovery.js';
 import {createHash} from 'node:crypto';
 import {BoundedCache} from './bounded-cache.js';
 import {getCached,setLyricsCached,cacheUnavailable,suspendCache} from './cache.js';
@@ -64,7 +65,10 @@ export function createVerifiedContextCache({redis,getFn=getCached,setFn=setLyric
    // evidence would be rejected on every read. A reviewed source needs no hint:
    // its search reads the reviewed ID directly. Either replaces any older hint
    // with none.
-   if(candidate.api.name==='QQMusicAPI'&&candidate.song.artistAliasEvidence&&candidate.target?.creditedArtistsComplete===false)return {...context,metadata,hints:[]};
+   // NetEase admits identity evidence for an App Remote credit only after
+   // searching (`appRemoteIdentityRecording`), never from an exact-ID read.
+   if(candidate.target?.creditedArtistsComplete===false&&(candidate.api.name==='QQMusicAPI'&&candidate.song.artistAliasEvidence
+     ||candidate.api.name==='NeteaseAPI'&&candidate.song.artistAliasEvidence?.policy===ARTIST_ID_ALIAS_POLICY))return {...context,metadata,hints:[]};
    return {...context,metadata,hints:[{provider:candidate.api.name,id:String(candidate.song.id),signature:sourceSignature(candidate.song),target:sourceTarget(candidate.target),
      ...(context.kind==='spotify'&&candidate.api.name==='NeteaseAPI'&&candidate.song.artistAliasEvidence?.policy===BILINGUAL_ARTIST_POLICY
        ?{bilingualArtistProof:structuredClone(candidate.song.artistAliasEvidence)}:{})}]};

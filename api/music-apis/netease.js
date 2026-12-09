@@ -12,7 +12,7 @@ import {BoundedCache} from '../utils/bounded-cache.js';
 import {neteaseTitleEvidence,neteaseDescriptiveTitleMatches} from '../utils/netease-title-evidence.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {isNeteaseMetadataRow} from '../utils/netease-metadata.js';
-import {ambiguousBilingualProfile,bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
+import {ambiguousBilingualProfile,bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,identityEligible,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,SPOTIFY_REVIEWED_SOURCE_CAPABILITY} from '../utils/spotify-reviewed-source.js';
 const performerIDs=raw=>Array.isArray(raw?.artists)&&raw.artists.length>0&&raw.artists.length<=3
  &&raw.artists.every(p=>/^[1-9]\d{0,19}$/.test(String(p.id)))
@@ -75,6 +75,8 @@ export class NeteaseAPI extends BaseMusicAPI {
     context.signal?.throwIfAborted();
     const request={artist,title,...context},records=new Map(),profiles=new Map(),hydrated=new Set();
     if(hasBilingualArtistRequest(request))context={...context,bilingualProfiles:new Map()};
+    if(request.recordingProvider==='spotify'&&request.creditedArtistsComplete===false&&request.creditedArtistIDs?.length===1
+      &&typeof context.resolveArtistIdentities==='function')context={...context,appRemoteIdentity:{rows:new Map(),read:null}};
     const reviewedID=reviewedSpotifySourceID(request,'netease');
     if(reviewedID)return (await this.getRecording(reviewedID,request)).song;
     // A title that matches only once Spotify's soundtrack descriptions are
@@ -350,8 +352,52 @@ export class NeteaseAPI extends BaseMusicAPI {
       const candidate=await this.bilingualRecording([...records.values()].map(row=>row.song),request,context);
       if(candidate)return this.measuredRelease(candidate,records,request,context,established);
     }
+    // Ordinary selection's vetoes stand. A tie it withheld, a row it admits but
+    // did not choose (as `bilingualRecording` refuses), or a plausible row whose
+    // performer profile it could have read but has no usable answer for (never
+    // read, or the read failed) leaves the identity unused. Only profiles
+    // `resolveArtistAliases` reads count (at most three performers, numeric
+    // IDs), for performers its structured credit comparison does not match.
+    const fallback=context.appRemoteIdentity?.rows.size>0,credits=(request.creditedArtistNames??[]).map(normalizeRecordingText);
+    const withheldTie=()=>lastMismatch?.reason==='duplicate_candidates';
+    const ordinaryAdmitted=()=>[...records.values()].some(({song})=>recordingScore(song,request)>=0);
+    const unknownProfile=async()=>(await Promise.all([...records.values()].flatMap(({song,raw})=>
+      plausibleMetadata(song)&&Array.isArray(raw.artists)&&raw.artists.length<=3?raw.artists:[])
+      .filter(p=>/^\d{1,20}$/.test(String(p?.id))&&!credits.includes(normalizeRecordingText(p.name??'')))
+      .map(async p=>!profiles.has(String(p.id))||!(await profiles.get(String(p.id)))?.length))).some(Boolean);
+    const vetoed=fallback&&(withheldTie()||ordinaryAdmitted()||await unknownProfile());
+    const identified=fallback&&!vetoed&&await this.appRemoteIdentityRecording(request,context);
+    if(identified)return this.measuredRelease(identified,records,request,context,established);
     if(lastMismatch) throw lastMismatch;
     return null;
+  }
+
+  // An App Remote credit names one artist, so another performer the track
+  // credits may be missing from it. Only once both searches admit no row in
+  // the ordinary way can the observed artist ID's verified identity admit a
+  // sole performer whose fresh profile corroborates it, under the
+  // complete-credit identity rule (same album, every recording gate). Ties
+  // fail. The wait ends before the provider deadline; an exact-ID read
+  // (`getRecording`) never takes this path.
+  async appRemoteIdentityRecording(request,context) {
+    const fallback=context.appRemoteIdentity;
+    if(!fallback?.rows.size||!fallback.read)return null;
+    const remaining=Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS-Date.now():Infinity;
+    if(remaining<=0)return null;
+    let timer;
+    const identities=await Promise.race([fallback.read,...(Number.isFinite(remaining)?[new Promise(resolve=>{timer=setTimeout(resolve,remaining,null);})]:[])])
+      .finally(()=>clearTimeout(timer));
+    context.signal?.throwIfAborted();
+    if(!Array.isArray(identities)||!identities.length)return null;
+    // The evidence stays on the search rows, so `measuredRelease` sees every
+    // admitted edition of the winner.
+    const admitted=[...fallback.rows].flatMap(([song,{performers,profiles}])=>{
+      const evidence=buildArtistIdentityEvidence(song,performers,request,profiles,identities);
+      if(evidence)song.artistAliasEvidence=evidence;
+      return evidence?[song]:[];
+    });
+    try { return admitted.length?findRecording(admitted,request):null; }
+    catch(error) { if(error.code!=='recording_mismatch')throw error;return null; }
   }
 
   async bilingualRecording(songs,request,context) {
@@ -503,7 +549,8 @@ export class NeteaseAPI extends BaseMusicAPI {
     // Search already supplied a plausible recording with different credit
     // labels. Resolve its catalog identity while the provider profile loads;
     // neither result can authorize lyrics without the ordinary admission rules.
-    // An incomplete App Remote credit is matched by provider profile names only.
+    // An incomplete App Remote credit is matched by provider profile names
+    // here; its ID can only admit a row afterwards (`appRemoteIdentityRecording`).
     const identity=spotify&&!incomplete&&request.creditedArtistIDs&&typeof context.resolveArtistIdentities==='function'
       &&performers.some(p=>!expectedCredits.includes(normalizeRecordingText(p.name)))
       ?context.resolveArtistIdentities({signal:context.signal}).catch(()=>[]):null;
@@ -528,6 +575,16 @@ export class NeteaseAPI extends BaseMusicAPI {
         song.creditedArtistNames=aliases;
         if(recordingScore(song,request)>=0)context.onVerifiedArtistCredits?.({
           names:matched.map(([index])=>performers[index].name),aliases:[...request.creditedArtistNames]});
+        return;
+      }
+      // No profile name matches the observed one. A sole performer becomes a
+      // last-resort contender for the observed artist ID's identity
+      // (`appRemoteIdentityRecording`); its read starts now, beside the search.
+      const fallback=context.appRemoteIdentity;
+      if(fallback&&performers.length===1&&!matched.some(indices=>indices.length)&&identityEligible(song,request)) {
+        const id=String(performers[0].id);
+        fallback.rows.set(song,{performers,profiles:new Map([[id,profiles.has(id)?await profiles.get(id):[performers[0].name]]])});
+        fallback.read??=context.resolveArtistIdentities({signal:context.signal}).catch(()=>[]);
       }
       return;
     }

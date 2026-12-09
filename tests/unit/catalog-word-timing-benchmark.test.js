@@ -59,6 +59,19 @@ test('catalog sample retains both catalogs and every exact reported Spotify reco
  for(const id of ['46fURCnWErjFdNM2yBJ2c8','56UzFYxgkvxU188BsCKBOc','2wzXhxWPX0aODraKNXoJYY','7BYMjh3vWnHU4IFyfZdIDO','7mubQiRZ1Q94ZN3zCrNbzn','5WD10VSuBAm2YxnaiqQ3eA','7dIi9GxNOaCJ75ZDLIQo70'])assert.ok(corpus.cases.some(c=>c.request.recording?.item_id===id));
 });
 
+test('both live cohorts retain the reported 聽海 App Remote request with its observed artist ID',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ for(const file of ['measured-discovery-corpus.json','source-positive-word-timing-corpus.json']) {
+  const corpus=JSON.parse(await readFile(new URL('../../docs/research/'+file,import.meta.url),'utf8'));
+  const rows=corpus.cases.filter(c=>c.caseID==='spotify-5WD10VSuBAm2YxnaiqQ3eA-native');
+  assert.equal(rows.length,1);
+  const m=rows[0].request.recording.metadata;
+  assert.equal(m.observation,'app_remote');assert.equal(m.artists_complete,false);
+  assert.deepEqual(m.artists,['A-Mei Chang']);assert.deepEqual(m.artist_ids,['6noxsCszBEEK04kCehugOp']);
+  assert.equal(rows[0].availabilityEvidence.source.itemID,'327584');assert.equal(rows[0].request.source_hint,undefined);
+ }
+});
+
 test('larger live sweeps bound case concurrency without dropping or duplicating requests',async()=>{
  let active=0,peak=0,calls=0;
  const service={id:'fixture',createService:()=>async(_,res)=>{calls++;peak=Math.max(peak,++active);await new Promise(r=>setImmediate(r));active--;res.json(response);}};

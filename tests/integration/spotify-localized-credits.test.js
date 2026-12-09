@@ -23,15 +23,16 @@ const recording={version:3,provider:'spotify',item_id:'0123456789ABCDEFGHIJKL',m
 const raw={id:64317,name:'因为爱情',artists:[{id:2116,name:'陈奕迅'},{id:9621,name:'王菲'}],
   album:{name:'Stranger Under My Skin'},duration:218277};
 const profiles={2116:{id:2116,name:'陈奕迅',alias:['Eason Chan']},9621:{id:9621,name:'王菲',alias:['Faye Wong','Shirley Wong']}};
-function fixture({song=raw,songs=[song],performerProfiles=profiles,changeProfile=p=>p,lyricPayload=null,lyricForID=()=> '[00:12]一起听这首歌\n[00:18]慢慢唱给你听'}={}) {
+function fixture({song=raw,songs=[song],songsFor=()=>songs,unavailableProfiles=[],performerProfiles=profiles,changeProfile=p=>p,lyricPayload=null,lyricForID=()=> '[00:12]一起听这首歌\n[00:18]慢慢唱给你听'}={}) {
   const calls=[];
   const fetchFn=async url=>{
     const u=new URL(url);calls.push(u);
+    if(u.pathname==='/artist/detail'&&unavailableProfiles.includes(u.searchParams.get('id')))return new Response('unavailable',{status:503});
     if(u.pathname==='/artist/detail')return new Response(JSON.stringify({code:200,data:{artist:changeProfile(structuredClone(performerProfiles[u.searchParams.get('id')]))}}));
-    if(u.pathname==='/lyric/new'&&lyricPayload)return new Response(JSON.stringify(lyricPayload));
+    if(u.pathname==='/lyric/new'&&lyricPayload)return new Response(JSON.stringify(typeof lyricPayload==='function'?lyricPayload(u.searchParams.get('id')):lyricPayload));
     if(u.pathname==='/song/detail')return new Response(JSON.stringify({code:200,songs:[{id:song.id,name:song.name,ar:song.artists,al:song.album,dt:song.duration}]}));
     if(u.pathname==='/lyric')return new Response(JSON.stringify({code:200,lrc:{lyric:lyricForID(u.searchParams.get('id'))}}));
-    return new Response(JSON.stringify({code:200,result:{songs}}));
+    return new Response(JSON.stringify({code:200,result:{songs:songsFor(u)}}));
   };
   const api=new NeteaseAPI(),search=api.searchSong.bind(api),lyrics=api.getLyrics.bind(api),getRecording=api.getRecording.bind(api);
   api.searchSong=(a,t,c)=>search(a,t,{...c,fetchFn});
@@ -314,16 +315,26 @@ const ameiRecording={version:3,provider:'spotify',item_id:'2123456789ABCDEFGHIJK
  title:'聽海',artists:['A-Mei Chang'],artist_ids:['6noxsCszBEEK04kCehugOp'],album:'BAD BOY',duration_ms:318333}};
 const ameiSong={id:327584,name:'听海',artists:[{id:10559,name:'张惠妹'}],album:{name:'BAD BOY'},duration:318626};
 const ameiProfile={10559:{id:10559,name:'张惠妹',alias:['aMEI','阿妹','阿密特']}};
+// Default-mode App Remote reports the one observed credit and its artist ID.
+const appRemoteRecording=r=>({...r,metadata:{...r.metadata,observation:'app_remote',artists_complete:false}});
 for(const [label,recording,song,profiles] of [
  ['Zhang Yu Sheng',zhangRecording,zhangSong,zhangProfile],
  ['A-Mei Chang',ameiRecording,ameiSong,ameiProfile],
+ ['Zhang Yu Sheng (App Remote)',appRemoteRecording(zhangRecording),zhangSong,zhangProfile],
+ // Spotify 5WD10VSuBAm2YxnaiqQ3eA: NetEase's profile lists aMEI, not the
+ // observed A-Mei Chang, so only the identity admits its measured sheet.
+ ['A-Mei Chang (App Remote)',appRemoteRecording(ameiRecording),ameiSong,ameiProfile],
 ]) {
  const identityFixture=options=>fixture({song,performerProfiles:profiles,lyricPayload:qianLiLyrics,...options});
  test(`${label}: automatic identity admits the exact album through search and fresh source-ID lookup`,async()=>{
   const target=identityTarget(recording,resolverFor(recording,song,profiles)),f=identityFixture();
   const found=await f.api.searchSong(target.artist,target.title,target);
   assert.equal(found.id,song.id);assert.equal(found.artist,song.artists[0].name);assert.deepEqual(recoveredArtistNames(found,target),recording.metadata.artists);
-  const fresh=identityFixture(),result=await fresh.api.getRecording(song.id,{...target,fetchFn:fresh.fetchFn});
+  const fresh=identityFixture(),read=fresh.api.getRecording(song.id,{...target,fetchFn:fresh.fetchFn});
+  // An exact-ID read cannot show that no ordinary row exists, so an App
+  // Remote credit's identity admits a row only after searching.
+  if(!recording.metadata.artists_complete)return await assert.rejects(read,{code:'recording_mismatch'});
+  const result=await read;
   assert.deepEqual(recoveredArtistNames(result.song,target),recording.metadata.artists);assert.ok(result.lyrics.lines.every(l=>l.vocalTiming));
  });
  test(`${label}: changed profile anchors, provider IDs and recording versions remain refused`,async()=>{
@@ -380,21 +391,107 @@ test('an unavailable identity resolver preserves readable fallback and cannot do
  const retained=await call();assert.equal(retained.id,first.id);assert.deepEqual(retained.response.lines,first.response.lines);
 });
 
-test('an App Remote artist ID leaves NetEase on provider profile names alone',async()=>{
-  const solo={...raw,artists:[raw.artists[0]]};
+test('an App Remote artist ID admits a sole NetEase performer only through its verified identity',async()=>{
+  const solo={...raw,artists:[raw.artists[0]]},easonID='2QcZxAgcs2I1q7CtCkl6MI';
   const appRemote=ids=>spotifySearchRequest({...recording,metadata:{...recording.metadata,observation:'app_remote',artists_complete:false,artists:['Eason Chan'],...(ids?{artist_ids:ids}:{})}});
-  const run=async(target,options={})=>{
-    const {api,calls}=fixture({song:solo,...options});let result;
-    try{result=(await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>assert.fail('NetEase reads no identity for an App Remote credit')})).id;}
-    catch(error){result=error.code;}
-    return {result,requests:calls.map(String)};
+  const identityRecording={...recording,metadata:{...recording.metadata,artists:['Eason Chan'],artist_ids:[easonID]}};
+  const resolve=resolverFor(identityRecording,solo,{2116:{...profiles[2116],alias:['Eason Chan','小陈']}});
+  const run=async(target,options={},identities=resolve)=>{
+    const {api}=fixture({song:solo,...options});let reads=0;
+    try {
+      const song=await api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:async({signal}={})=>{reads++;return identities(target.creditedArtistIDs,{signal});}});
+      return {result:song.id,evidence:song.artistAliasEvidence?.policy??null,names:recoveredArtistNames(song,target)??song.creditedArtistNames,reads};
+    }catch(error){return {result:error.code,reads};}
   };
-  for(const options of [{},{changeProfile:p=>({...p,alias:[]})}]) {
-    const withID=await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']),options),withoutID=await run(appRemote(null),options);
-    assert.deepEqual(withID,withoutID);
-  }
-  assert.equal((await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']))).result,raw.id);
-  assert.equal((await run(appRemote(['2QcZxAgcs2I1q7CtCkl6MI']),{changeProfile:p=>({...p,alias:[]})})).result,'recording_mismatch');
+  // A profile alias still decides, without reading the identity.
+  assert.deepEqual(await run(appRemote([easonID])),{result:raw.id,evidence:null,names:['Eason Chan'],reads:0});
+  assert.deepEqual(await run(appRemote(null)),{result:raw.id,evidence:null,names:['Eason Chan'],reads:0});
+  // Without a profile alias, the observed ID's corroborated identity admits it.
+  const unaliased={changeProfile:p=>({...p,alias:['小陈']})};
+  assert.deepEqual(await run(appRemote([easonID]),unaliased),{result:raw.id,evidence:'artist-id-alias-recovery-1',names:['Eason Chan'],reads:1});
+  assert.equal((await run(appRemote(null),unaliased)).result,'recording_mismatch');
+  for(const [options,identities] of [
+    [unaliased,async()=>[]],
+    // A sole homonym (the canonical name alone) does not corroborate.
+    [{changeProfile:p=>({...p,alias:[]})},resolve],
+    // Another album, a live version and a duration outside the bound stay refused.
+    [{...unaliased,song:{...solo,album:{name:'Another Album'}}},resolve],
+    [{...unaliased,song:{...solo,name:solo.name+' (Live)'}},resolve],
+    [{...unaliased,song:{...solo,duration:solo.duration+10000}},resolve],
+  ]) assert.equal((await run(appRemote([easonID]),options,identities)).result,'recording_mismatch');
+  // NetEase identity evidence keeps the equal count: a duet is not assigned.
+  assert.deepEqual(await run(appRemote([easonID]),{song:raw,changeProfile:p=>({...p,alias:p.id===2116?['小陈']:p.alias})}),{result:'recording_mismatch',reads:0});
+  // The identity is a last resort: a row admitted the ordinary way on the
+  // deeper page wins over a first-page identity contender, and an ordinary
+  // row on the same page never waits for a stalled identity read.
+  const credited={...raw,id:99,artists:[{id:3000,name:'Eason Chan'},raw.artists[1]]},direct={...solo,id:98,artists:[{id:3000,name:'Eason Chan'}]};
+  const stalled=()=>new Promise(()=>{}),within=work=>Promise.race([work,new Promise(resolve=>setTimeout(resolve,2000,'stalled'))]);
+  assert.deepEqual(await within(run(appRemote([easonID]),{...unaliased,songsFor:u=>u.searchParams.get('limit')==='30'?[solo]:[solo,credited]},stalled)),
+    {result:99,evidence:null,names:['Eason Chan','王菲'],reads:1});
+  assert.equal((await within(run(appRemote([easonID]),{...unaliased,songs:[solo,direct]},stalled))).result,98);
+  assert.deepEqual(await run(appRemote([easonID]),{...unaliased,songsFor:u=>u.searchParams.get('limit')==='30'?[solo]:[solo,credited]}),
+    {result:99,evidence:null,names:['Eason Chan','王菲'],reads:1});
+  // Ordinary selection's vetoes stand: a tie it withheld, or a plausible row
+  // whose performer profile the three-profile budget left unread.
+  const twin=id=>({...solo,id,artists:[{id:3000,name:'Eason Chan'}]});
+  const conflicting={...unaliased,songs:[solo,twin(97),twin(96)],lyricForID:id=>id==='64317'?'[00:12]一起听':`[00:12]第${id}版\n[00:18]另一句`};
+  const {api:tied}=fixture(conflicting),tieTarget=appRemote([easonID]);
+  const tieError=await tied.searchSong(tieTarget.artist,tieTarget.title,{...tieTarget,resolveArtistIdentities:({signal}={})=>resolve(tieTarget.creditedArtistIDs,{signal})}).catch(error=>error);
+  assert.equal(tieError.reason,'duplicate_candidates');
+  // Rows the ordinary rule admits but cannot tell apart on other albums also
+  // leave the contender unused (withheld as duplicate_candidates; the
+  // admitted-row veto covers the same rows).
+  const elsewhere=id=>({...twin(id),album:{name:'Another Album '+id}});
+  assert.equal((await run(appRemote([easonID]),{...unaliased,songs:[solo,elsewhere(97),elsewhere(98)],lyricForID:id=>id==='64317'?'[00:12]一起听':`[00:12]第${id}版\n[00:18]另一句`})).result,'recording_mismatch');
+  // Tied contenders fail.
+  assert.equal((await run(appRemote([easonID]),{...unaliased,songs:[solo,{...solo,id:64318}]})).result,'recording_mismatch');
+  const others=[4001,4002,4003].map(id=>({...solo,id,artists:[{id,name:'Singer '+id}]}));
+  const otherProfiles=Object.fromEntries(others.map(row=>[row.artists[0].id,{id:row.artists[0].id,name:row.artists[0].name,alias:[]}]));
+  assert.equal((await run(appRemote([easonID]),{...unaliased,songs:[solo,...others],performerProfiles:{...profiles,...otherProfiles}})).result,'recording_mismatch');
+  // A competing performer's failed profile read is no answer: the deeper
+  // page's duet keeps the identity unused while its profile is unavailable.
+  const duet={...raw,id:64318},duetProfiles={...profiles,2116:{...profiles[2116],alias:['小陈']},9621:{...profiles[9621],alias:['Eason Chan']}};
+  const pages=u=>u.searchParams.get('limit')==='30'?[solo]:[solo,duet];
+  assert.equal((await run(appRemote([easonID]),{performerProfiles:duetProfiles,songsFor:pages})).result,64318);
+  const {api:outage}=fixture({song:solo,performerProfiles:duetProfiles,songsFor:pages,unavailableProfiles:['9621']}),outageTarget=appRemote([easonID]);
+  const outageResult=await outage.searchSong(outageTarget.artist,outageTarget.title,{...outageTarget,resolveArtistIdentities:({signal}={})=>resolve(outageTarget.creditedArtistIDs,{signal})}).catch(error=>error);
+  assert.equal(outageResult.code,'recording_mismatch');
+  // A row with more than three performers takes no profile read in ordinary
+  // selection, so it vetoes nothing.
+  const quartet={...solo,id:94,artists:[6001,6002,6003,6004].map(id=>({id,name:'Member '+id}))};
+  assert.deepEqual(await run(appRemote([easonID]),{...unaliased,songs:[solo,quartet]}),{result:raw.id,evidence:'artist-id-alias-recovery-1',names:['Eason Chan'],reads:1});
+  // The veto compares performers with the structured credit, not its split
+  // display name: an unread `Harbor` row still vetoes a `Harbor & Glass` request.
+  const harborRecording={...recording,metadata:{...recording.metadata,observation:'app_remote',artists_complete:false,artists:['Harbor & Glass'],artist_ids:[easonID]}};
+  const harborTarget=spotifySearchRequest(harborRecording);
+  const harborResolve=resolverFor({...harborRecording,metadata:{...harborRecording.metadata}},solo,{2116:{...profiles[2116],alias:['Harbor & Glass','小陈']}});
+  const fillers=[4101,4102].map(id=>({...solo,id,artists:[{id,name:'Singer '+id}]})),harbor={...solo,id:93,artists:[{id:5001,name:'Harbor'}]};
+  const harborProfiles={...profiles,...Object.fromEntries([...fillers.map(row=>row.artists[0]),{id:5001,name:'Harbor'}].map(p=>[p.id,{id:p.id,name:p.name,alias:p.id===5001?['Harbor & Glass']:[]}]))};
+  const {api:harborAPI}=fixture({song:solo,...unaliased,performerProfiles:harborProfiles,songsFor:u=>u.searchParams.get('limit')==='30'?[solo,...fillers]:[solo,...fillers,harbor]});
+  const harborResult=await harborAPI.searchSong(harborTarget.artist,harborTarget.title,{...harborTarget,resolveArtistIdentities:({signal}={})=>harborResolve(harborTarget.creditedArtistIDs,{signal})}).catch(error=>error);
+  assert.equal(harborResult.code,'recording_mismatch');
+  // A row the identity cannot admit (another album, or a request without
+  // one) starts no identity read.
+  assert.deepEqual(await run(appRemote([easonID]),{...unaliased,song:{...solo,album:{name:'Another Album'}}}),{result:'recording_mismatch',reads:0});
+  const {album:_,...unalbumed}=recording.metadata;
+  const noAlbum=spotifySearchRequest({...recording,metadata:{...unalbumed,observation:'app_remote',artists_complete:false,artists:['Eason Chan'],artist_ids:[easonID]}});
+  assert.deepEqual(await run(noAlbum,unaliased),{result:'recording_mismatch',reads:0});
+  // Every admitted edition reaches the measured-edition check: a line-timed
+  // closest row recovers a same-performer duplicate's measured sheet.
+  const closest={...solo,duration:recording.metadata.duration_ms},measured={...closest,id:95,duration:closest.duration+300};
+  const {api:editions}=fixture({song:closest,songs:[closest,measured],...unaliased,
+    lyricPayload:id=>id==='95'?qianLiLyrics:{code:200,lrc:qianLiLyrics.lrc}}),editionTarget=appRemote([easonID]);
+  const edition=await editions.searchSong(editionTarget.artist,editionTarget.title,{...editionTarget,resolveArtistIdentities:({signal}={})=>resolve(editionTarget.creditedArtistIDs,{signal})});
+  assert.equal(edition.id,measured.id);assert.ok(edition.lyricsData.timingSource);assert.ok(edition.artistAliasEvidence);
+  // A stalled identity read ends before the provider deadline as a mismatch.
+  const {api}=fixture({song:solo,...unaliased}),target=appRemote([easonID]),started=Date.now();
+  await assert.rejects(api.searchSong(target.artist,target.title,{...target,providerDeadlineAtMS:Date.now()+600,resolveArtistIdentities:stalled}),{code:'recording_mismatch'});
+  assert.ok(Date.now()-started<600);
+  // Identity admission reports no verified credits, which would otherwise
+  // replace the native-name discovery continuation with a NetEase-less retry.
+  const reported=[],{api:quiet}=fixture({song:solo,...unaliased});
+  const admitted=await quiet.searchSong(target.artist,target.title,{...target,onVerifiedArtistCredits:value=>reported.push(value),resolveArtistIdentities:({signal}={})=>resolve(target.creditedArtistIDs,{signal})});
+  assert.equal(admitted.artistAliasEvidence.policy,'artist-id-alias-recovery-1');assert.deepEqual(reported,[]);
   // An empty first page reaches NetEase's second query; the ID must not drop
   // the artist from it (a non-Han title, so only an ID could widen it).
   const latin=ids=>spotifySearchRequest({...recording,metadata:{...recording.metadata,title:'Invented Love Song',observation:'app_remote',artists_complete:false,artists:['Eason Chan'],...(ids?{artist_ids:ids}:{})}});

@@ -68,3 +68,14 @@ test('QQ source hints persist only exact metadata and require fresh source reval
  api.getRecording=async()=>({song:{...song,title:'Song (Live)'},lyrics:{lines:[{text:'Wrong',timestamp:1}]}});
  assert.equal(await hintedRecording(api,request,restored,{deadline:Date.now()+1000}),null);
 });
+
+test('a NetEase row admitted by an App Remote artist ID\'s identity leaves no source hint',()=>{
+ const cache=createVerifiedContextCache({redis:null,policy:{selection:'s',normalization:'n',response:'r'}});
+ const context={version:1,kind:'spotify',hints:[{provider:'NeteaseAPI',id:'7'}],metadata:{acquisition_started_at:1}};
+ const song={id:42,source:'netease',artist:'张惠妹',title:'听海',album:'BAD BOY',duration:318.6};
+ const target=complete=>({recordingProvider:'spotify',creditedArtistsComplete:complete,artist:'A-Mei Chang',title:'聽海',album:'BAD BOY',duration:318.333});
+ const hint=(evidence,complete)=>cache.hint(context,{api:{name:'NeteaseAPI'},song:{...song,...(evidence?{artistAliasEvidence:{policy:evidence}}:{})},target:target(complete)},2).hints;
+ assert.deepEqual(hint('artist-id-alias-recovery-1',false),[]);
+ assert.equal(hint('artist-id-alias-recovery-1',true)[0].id,'42');
+ assert.equal(hint(null,false)[0].id,'42');
+});

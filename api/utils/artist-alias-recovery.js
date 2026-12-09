@@ -174,7 +174,8 @@ export function recoveredArtistNames(song,request) {
 }
 
 const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&&song?.source==='qq';
-function identityEligible(song,request) {
+// Whether a row could carry identity evidence at all, before any identity is read.
+export function identityEligible(song,request) {
   return request?.recordingProvider==='spotify'&&/^[A-Za-z0-9]{22}$/.test(request.recordingItemID??'')
     &&['netease','qq'].includes(song?.source)&&positiveID(song.id)&&text(song.album)&&text(request.album)
     // QQ alone also accepts the two release-label equivalences.
@@ -251,8 +252,9 @@ function recoveredIdentityNames(song,request) {
 
 // Broadening discovery never authorizes acceptance. Reuse the second NetEase
 // query only when the first page has no plausible metadata anchor, keeping the
-// existing two-query bound and retaining short-title / Apple behavior. NetEase
-// cannot use an incomplete App Remote credit's ID, so that ID does not widen it.
+// existing two-query bound and retaining short-title / Apple behavior. An
+// incomplete App Remote credit's ID can admit a NetEase row search already
+// found (resolveArtistAliases), but it does not widen NetEase's search.
 export function recoverySearchTitle(request) {
   const title=request?.title;
   if(request?.recordingProvider==='spotify'&&request.creditedArtistsComplete!==false&&text(title)&&text(request.album)&&Number.isFinite(request.duration)

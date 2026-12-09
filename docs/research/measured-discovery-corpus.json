@@ -993,6 +993,44 @@
       ]
     },
     {
+      "caseID": "spotify-5WD10VSuBAm2YxnaiqQ3eA-native",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/5WD10VSuBAm2YxnaiqQ3eA",
+      "metadataEvidence": "Exact user-reported Spotify recording, played in Default mode (App Remote) on 2026-12-09; it showed LRCLIB line timing. Spotify embed metadata captured 2026-12-09: album BAD BOY, solo artist A-Mei Chang (6noxsCszBEEK04kCehugOp), duration 318333 ms. App Remote observes only this Latin name and the artist URI; NetEase's profile for 张惠妹 lists aMEI, 阿妹 and 阿密特, so only the artist ID's identity admits the source. Request metadata is a reproduction, not a captured device request.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "5WD10VSuBAm2YxnaiqQ3eA",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "聽海",
+            "artists": [
+              "A-Mei Chang"
+            ],
+            "artist_ids": [
+              "6noxsCszBEEK04kCehugOp"
+            ],
+            "album": "BAD BOY",
+            "duration_ms": 318333
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-5WD10VSuBAm2YxnaiqQ3eA",
+        "observedAt": "2026-12-09",
+        "source": {
+          "provider": "NeteaseAPI",
+          "itemID": "327584",
+          "timing": "netease:327584:yrc"
+        },
+        "rows": 53,
+        "metadataOnly": true
+      }
+    },
+    {
       "caseID": "spotify-0YgvF6fNWydNGzCY3pzK4Y",
       "platform": "spotify",
       "request": {
