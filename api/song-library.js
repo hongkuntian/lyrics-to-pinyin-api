@@ -237,7 +237,12 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
               if(!doc||hasOverrunningTiming(doc)||(doc.id!==selected.id&&invalid(doc)))throw new LibraryError('recording_mismatch');
             } else lyricCache='LIBRARY';
           } catch(error) {
-            if(!doc || explicit || invalid(doc)) throw error;
+            if(explicit)throw error;
+            if(sourceVersion===3&&doc&&invalid(doc)) {
+              const plain=await db.documentForRequest(legacyKey,selectionRevision);
+              if(plain&&!plain.response.metadata.lyric_timing?.corroboration&&!invalid(plain))doc=plain;
+            }
+            if(!doc||invalid(doc))throw error;
             return send(200,{state:'ready',document:publicDocument(doc,recording),refreshError:error.code??'lyrics_unavailable'});
           } finally {await db.releaseLookup(key,selectionRevision,owner);}
         }

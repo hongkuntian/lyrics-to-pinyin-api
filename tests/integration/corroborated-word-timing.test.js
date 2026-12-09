@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {NeteaseAPI} from '../../api/music-apis/netease.js';
+import {createSpotifyLyricsService} from '../../api/utils/spotify-lyrics.js';
+import {harness} from '../helpers/spotify-corroboration.js';
+import {createMockReq,createMockRes} from '../helpers/mock-http.js';
 import {validCorroboratedTiming} from '../../api/utils/corroborated-word-timing.js';
 
 // A repeated synthetic verse at two distinct source times. No real lyric bodies.
@@ -16,7 +19,7 @@ const nativeSheet=(id,custom={})=>{
  return {lines,source:'netease',songId:id,timingSource:{source:'netease:'+id+':yrc',revision:'a'.repeat(64)}};
 };
 const plain=()=>({source:'netease',songId:100,lines:texts.map((text,i)=>({text,timestamp:starts[i]}))});
-async function attempt({donors=[120,110],sources={},metadata={},context={},anchor=plain(),atRequest=request,resolve, mutatePrimary,fail}={}) {
+async function attempt({donors=[120,110],sources={},metadata={},context={},anchor=plain(),atRequest=request,resolve, mutatePrimary,fail,beforeLyrics}={}) {
  const base={...primary,...mutatePrimary},records=new Map(),calls=[];
  for(const id of [100,...donors]) {
   const song=id===100?base:{...base,id,album:'Another album',duration:126,...metadata[id]};
@@ -25,8 +28,11 @@ async function attempt({donors=[120,110],sources={},metadata={},context={},ancho
  const api=new NeteaseAPI();
  api.getLyrics=async(id,opts)=>{calls.push(id);if(fail===id)throw Error('upstream');if(resolve)await resolve(id,opts);
   return id===100?anchor:Object.hasOwn(sources,id)?sources[id]:nativeSheet(id);};
- const result=await api.measuredRelease(base,records,atRequest,{corroboratedWordTiming:true,...context});
- return {result,calls,base};
+ const found=await api.measuredRelease(base,records,atRequest,{corroboratedWordTiming:true,...context});
+ beforeLyrics?.();
+ const raw=found.lyricsData??await api.getLyrics(found.id,{song:found,...context});
+ const checked=await api.corroborateLyrics(found,raw,context);
+ return {result:{...found,lyricsData:checked?.lyrics??raw,...(checked?{corroborationCheck:checked.check}:{})},calls,base};
 }
 test('all independently qualifying equal timelines choose the lowest donor ID under the exact primary',async()=>{
  const raw=plain(),{result,calls}=await attempt({anchor:raw});
@@ -99,4 +105,101 @@ test('preserve the complete original primary for a direct or attributed sheet an
   const {result}=await attempt({donors:[110],sources:{110:invalid}});
   assert.equal(result.corroborationCheck,'decisive');assert.equal(result.lyricsData.timingSource,undefined);
  }
+});
+
+test('a strict catalog match near the search deadline keeps its separate lyric acquisition and donor budget',async()=>{
+ const recording={version:3,provider:'spotify',item_id:request.recordingItemID,metadata:{origin:'spotify',observation:'web_api',
+  artists_complete:true,title:primary.title,artists:[primary.artist],album:primary.album,duration_ms:120000}};
+ const makeRow=(id,album,duration)=>({id,name:primary.title,artists:[{id:5,name:primary.artist}],album:{name:album},duration});
+ for(const version of [2,3]){
+  const api=new NeteaseAPI(),calls=[];
+  const search=api.searchSong.bind(api);
+  api.searchSong=(artist,title,context)=>search(artist,title,{...context,fetchFn:async()=>{
+   // Hold the exact metadata until the search has less time left than the primary read needs.
+   await new Promise(resolve=>setTimeout(resolve,Math.max(0,context.providerDeadlineAtMS-Date.now()-160)));
+   return {ok:true,json:async()=>({code:200,result:{songs:[makeRow(100,primary.album,120000),makeRow(110,'Another album',126000)]}})};
+  }});
+  api.getLyrics=async(id,context)=>{
+   calls.push(id);
+   if(id===100){await new Promise(resolve=>setTimeout(resolve,280));context.signal.throwIfAborted();return plain();}
+   return nativeSheet(id);
+  };
+  const service=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[api],detectLanguageFn:async()=>'en',
+   getDefaultRomanizationSystemFn:()=>'none',providerTimeoutMs:850,logger:{info(){},error(){}}});
+  const res=createMockRes();await service(createMockReq({body:{recording,options:{lyric_sources_version:version}}}),res);
+  assert.equal(res.statusCode,200,JSON.stringify(res.body));assert.equal(res.body.song_details.source_id,'100');
+  assert.deepEqual(res.body.lines.map(l=>l.original),texts);assert.equal(res.body.quality.synced,true);
+  assert.deepEqual(calls,version===3?[100,110]:[100]);
+  assert.equal(res.body.metadata.lyric_timing?.source,version===3?'netease:110:yrc':undefined);
+ }
+});
+
+test('after a failed measured endpoint only independently measured legacy data can settle a donor',async()=>{
+ const api=new NeteaseAPI(),song={...primary,id:110,duration:126};
+ const lrc=texts.map((text,i)=>'['+Math.floor(starts[i]/60)+':'+String(starts[i]%60).padStart(2,'0')+'.20]'+text).join('\n');
+ const yrc=texts.map((text,i)=>{const ms=starts[i]*1000+200;return '['+ms+',1000]('+ms+',1000,0)'+text;}).join('\n');
+ const read=(legacy,corroboratedDonor=true)=>api.getLyrics(110,{song,corroboratedDonor,fetchFn:async url=>{
+  if(url.includes('/lyric/new'))throw new Error('normal measured endpoint unavailable');
+  return {ok:true,json:async()=>({code:200,...legacy})};
+ }});
+ for(const payload of [{lrc:{lyric:lrc}},{nolyric:true},{yrc:{lyric:'malformed'}}])await assert.rejects(read(payload));
+ song.lyricsData=plain(); // A readable search tie-break can be an ordinary legacy fallback.
+ await assert.rejects(read({lrc:{lyric:lrc}}));
+ delete song.lyricsData;
+ assert.equal((await read({lrc:{lyric:lrc}},false)).lines.length,texts.length);
+ assert.equal((await read({lrc:{lyric:lrc},yrc:{lyric:yrc}})).timingSource.source,'netease:110:yrc');
+});
+
+test('a pending held primary keeps its handed read and marks its unchecked donors as inconclusive',async()=>{
+ const base={...primary},records=new Map();
+ for(const song of [base,{...base,id:101},{...base,id:110,duration:126,album:'Another album'}])
+  records.set(song.id,{song,raw:{artists:[{id:5,name:primary.artist}]}});
+ const api=new NeteaseAPI();api.getLyrics=()=>assert.fail('discovery must hand the pending sheet to lyric acquisition');
+ const held=await api.measuredRelease(base,records,request,{corroboratedWordTiming:true},()=>true,async()=>false);
+ assert.equal(held,base);assert.equal(held.corroborationCheck,'inconclusive');
+});
+
+test('an independently verified matching primary hint keeps its unexpired proof when ordinary search fails',async()=>{
+ const h=harness(),initial=(await h.call()).body;
+ h.state.beforeSearch=async()=>{throw new Error('transient catalog failure');};
+ const fresh=(await h.call(3,true)).body;
+ assert.ok(h.state.seenHints.includes('101'));
+ assert.equal(fresh.metadata.lyric_timing?.source,initial.metadata.lyric_timing.source);
+ assert.equal(fresh.metadata.corroboration_verified_at_ms,initial.metadata.corroboration_verified_at_ms);
+});
+
+test('waiting for an optional donor preserves the ordinary hedge winner and the direct measured opportunity',async()=>{
+ const recording={version:3,provider:'spotify',item_id:request.recordingItemID,metadata:{origin:'spotify',observation:'web_api',
+  artists_complete:true,title:primary.title,artists:[primary.artist],album:primary.album,duration_ms:120000}};
+ for(const direct of [false,true])for(const version of [2,3]){
+  const api=new NeteaseAPI(),resolvedPrimary=Promise.withResolvers(),resolvedOther=Promise.withResolvers();
+  const base={...primary};
+  const donor={...primary,id:110,album:'Another album',duration:126};
+  const records=new Map([base,donor].map(song=>[song.id,{song,raw:{artists:[{id:5,name:primary.artist}]}}]));
+  api.searchSong=(_artist,_title,context)=>api.measuredRelease(base,records,request,context);
+  api.getLyrics=async id=>{
+   if(id===100){resolvedPrimary.resolve();return plain();}
+   await resolvedOther.promise;return null;
+  };
+  const other={name:'QQMusicAPI',supportsVocalTiming:true,
+   searchSong:async()=>({...primary,id:303,source:'qq'}),
+   getLyrics:async()=>{await resolvedPrimary.promise;setImmediate(()=>resolvedOther.resolve());
+    if(!direct)return {...plain(),songId:303,source:'qq'};
+    return {...nativeSheet(303),source:'qq',timingSource:{source:'qq:303:qrc',revision:'a'.repeat(64)}};
+   }};
+  const service=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[api,other],detectLanguageFn:async()=>'en',
+   getDefaultRomanizationSystemFn:()=>'none',hedgeDelayMs:1,providerTimeoutMs:1000,logger:{info(){},error(){}}});
+  const res=createMockRes();await service(createMockReq({body:{recording,options:{lyric_sources_version:version}}}),res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.song_details.source_id,direct?'303':'100');
+  assert.equal(res.body.metadata.lyric_timing?.source,direct?'qq:303:qrc':undefined);
+  if(version===3&&!direct)assert.equal(res.body.metadata.corroboration_check,'decisive');
+ }
+});
+
+test('crossing the lyric-stage boundary cannot restart a same-duration companion clock',async testContext=>{
+ let elapsed=100;
+ testContext.mock.method(performance,'now',()=>elapsed);
+ const sibling={...primary,id:101,duration:120.1};
+ const {calls,result}=await attempt({donors:[101,110],metadata:{101:sibling},sources:{101:null},beforeLyrics:()=>{elapsed+=1501;}});
+ assert.deepEqual(calls,[100,101]);assert.equal(result.corroborationCheck,'inconclusive');
 });

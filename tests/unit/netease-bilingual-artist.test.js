@@ -87,7 +87,7 @@ test('normal search and exact warm recheck share a cold ID profile, never export
 test('independent profiles must resolve every eligible distinct performer before ranking',async()=>{
   const target=spotifySearchRequest(recording('web_api'));
   const primary={id:6480,name:'张栋梁',transNames:['Nicholas Teo']};
-  for(const competitor of [{...primary,id:777},undefined,{...primary,id:999},{id:777,name:'张栋梁',aliases:'Nicholas Teo'}]){
+  for(const competitor of [{...primary,id:777},{...primary,id:777,alias:['Nicholas Teo','NICHOLAS TEO']},undefined,{...primary,id:999},{id:777,name:'张栋梁',aliases:'Nicholas Teo'}]){
     await withProvider({rows:[raw(191660),raw(191661,777)],profiles:{6480:primary,777:competitor}},async(api,calls,fetchFn)=>{
       await assert.rejects(api.searchSong(target.artist,target.title,{...target,fetchFn}));
     });

@@ -134,6 +134,7 @@ export function createSpotifyLyricsService(dependencies={}) {
           const key=JSON.stringify(credits.names);
           if(!localizations.some(v=>v.key===key)&&localizations.length<1)localizations.push({...credits,key});
         };
+        const timingContinuations=new WeakMap();
         const lookup=async(api,parentSignal,localization=null)=>{
           const label=api.name.replace(/[^a-zA-Z0-9_]/g,'');
           let hintCandidate=null,stage='discovery';
@@ -209,9 +210,23 @@ export function createSpotifyLyricsService(dependencies={}) {
             // slow search/profile reads. Both stages share the fixed request
             // deadline and the same provider slot/cancellation owner.
             stage='lyrics';
+            const lyricMs=Math.max(1,Math.min(providerTimeoutMs,deadline-Date.now())),lyricDeadlineAtMS=Date.now()+lyricMs;
             const raw=await withDeadline(signal=>measure(`${label}_lyrics`,()=>api.getLyrics(discovered.sourceSong.id,
-              {...searchTarget,signal,song:discovered.sourceSong})),Math.max(1,Math.min(providerTimeoutMs,deadline-Date.now())),parentSignal);
-            const result=qualify(discovered.song,raw);
+              {...searchTarget,signal,song:discovered.sourceSong})),lyricMs,parentSignal);
+            let result=qualify(discovered.song,raw);
+            if(result&&sourceVersion===3&&api.name==='NeteaseAPI'&&api.hasCorroborationPlan?.(discovered.sourceSong)
+              &&timingQuality(result).usable&&!result.lyrics.timingSource&&!result.lyrics.partial&&!result.lyrics.instrumental) {
+              // Enter the ordinary hedge now. A waiting or failed donor must not
+              // let a later competing line sheet displace this qualified primary.
+              const primary={...result,corroborationCheck:'inconclusive'};
+              timingContinuations.set(primary,async signal=>{
+                const checked=await api.corroborateLyrics(discovered.sourceSong,raw,{...searchTarget,signal,providerDeadlineAtMS:lyricDeadlineAtMS});
+                if(!checked)return primary;
+                const selected=checked.lyrics===raw?primary:qualify(discovered.song,checked.lyrics)??primary;
+                return {...selected,corroborationCheck:checked.check};
+              });
+              result=primary;
+            }
             // A fresh assessment of the same primary carries the new donor
             // verdict even when its plain sheet ties the preview from the hint.
             if(sourceVersion===3&&result&&(result.song.corroborationCheck||result.corroborationCheck)
@@ -223,6 +238,8 @@ export function createSpotifyLyricsService(dependencies={}) {
             if(error.code==='recording_mismatch')mismatch=error.reason;
             else if(error.code==='provider_timeout'||error.name==='AbortError')timedOut=true;
             else {unavailable=true;logger.info?.('spotify_lyrics_provider_failure',{provider:independentProvider(api.name)});}
+            if(hintCandidate&&sourceVersion===3&&api.name==='NeteaseAPI'&&error.code!=='recording_mismatch')
+              return {...hintCandidate,corroborationCheck:'inconclusive'};
             return hintCandidate;
           }
         };
@@ -303,7 +320,7 @@ export function createSpotifyLyricsService(dependencies={}) {
           attachSpotifyMatchEvidence(response,{...candidate.song,id:String(candidate.song.id)});
           publishedCandidate=candidate;req.lyricDelivery.publish(response,{requestID,serverTiming:timings.join(', ')});
         };
-        const hedgeOptions=()=>({delayMs:hedgeDelayMs,untimedGraceMs,wordTimingGraceMs:Math.min(wordTimingGraceMs,Math.max(0,deadline-Date.now())),scriptGraceMs:Math.min(providerTimeoutMs,Math.max(0,deadline-Date.now())),chooseCandidate:chooseLyricCandidate,signal:req.lyricDelivery?.signal,onCandidate:publishCandidate});
+        const hedgeOptions=()=>({delayMs:hedgeDelayMs,untimedGraceMs,wordTimingGraceMs:Math.min(wordTimingGraceMs,Math.max(0,deadline-Date.now())),scriptGraceMs:Math.min(providerTimeoutMs,Math.max(0,deadline-Date.now())),chooseCandidate:chooseLyricCandidate,signal:req.lyricDelivery?.signal,onCandidate:publishCandidate,continueCandidate:candidate=>timingContinuations.get(candidate)});
         let selected=await hedgedLookup(apis,lookup,hedgeOptions());
         if(needsTimingDiscovery(selected,{measured:apis.some(api=>api.supportsVocalTiming===true)})&&!localizations.length
           &&(target.creditedArtistIDs||target.isrc)&&Date.now()<deadline) {

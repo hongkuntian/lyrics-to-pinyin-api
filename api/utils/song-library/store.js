@@ -24,12 +24,24 @@ function canonicalRequestKey(row) {
   if(hash && (row.request_key===hash || row.request_key===spotifyLyricPointer(hash,3)))return hash;
   return null; // Preserve the row ID for a lease-owned repair.
 }
+function storedResponse(row) {
+  const response={...row.response};
+  if(row.source_capsule&&row.request_recording) {
+    const metadata={...response.metadata};
+    if(metadata.lyric_timing?.corroboration)metadata.corroboration_verified_at_ms=row.request_evidence?.corroborationVerifiedAtMS;
+    if(row.request_evidence?.bilingualArtistBinding!==undefined)
+      metadata.bilingual_artist_binding=row.request_evidence.bilingualArtistBinding;
+    response.metadata=metadata;
+  }
+  if(row.song_details)response.song_details=row.song_details;
+  if(row.provider_translation)response.provider_translation=row.provider_translation;
+  return response;
+}
 const document=row=>row && (selectedDocumentFromRow(row)??bindAppleTimingRequest({id:row.id,recordingKey:row.recording_key,sourceHash:row.source_hash,
   canonicalRecordingID:row.canonical_recording_id??null,textRevision:row.text_revision??null,timingRevision:row.timing_revision??null,readingRevision:row.reading_revision??null,
   ...(row.source_capsule?{sourceCapsule:row.source_capsule,modelContext:row.model_context,
     ...(row.request_recording?{requestRecording:row.request_recording,requestEvidence:row.request_evidence,requestKey:canonicalRequestKey(row)}:{})}:{}),
-  selectionRevision:row.selection_revision,checkedAt:row.checked_at??null,response:{...row.response,...(row.response?.metadata?.lyric_timing?.corroboration && row.request_recording
-    ?{metadata:{...row.response.metadata,corroboration_verified_at_ms:row.request_evidence?.corroborationVerifiedAtMS}}:{}),...(row.song_details?{song_details:row.song_details}:{}),...(row.provider_translation?{provider_translation:row.provider_translation}:{})},structure:row.structure},row.request_key));
+  selectionRevision:row.selection_revision,checkedAt:row.checked_at??null,response:storedResponse(row),structure:row.structure},row.request_key));
 const publicJob=row=>({id:row.id,state:row.state,documentID:row.document_id,target:row.target,errorCode:row.error_code});
 
 
@@ -171,6 +183,13 @@ export class SongLibraryStore {
         if(!lease) throw new LibraryError('lookup_superseded');
       }
       const {song_details,provider_translation,...lyricResponse}=value.response;
+      // The same immutable sheet can qualify under different sets of examined
+      // artist profiles. That admission belongs only to its request pointer.
+      if(lyricResponse.metadata?.bilingual_artist_binding!==undefined||lyricResponse.metadata?.corroboration_check!==undefined) {
+        lyricResponse.metadata={...lyricResponse.metadata};
+        delete lyricResponse.metadata.bilingual_artist_binding;
+        delete lyricResponse.metadata.corroboration_check;
+      }
       await db.query(`INSERT INTO lyric_documents(id,recording_key,source_hash,selection_revision,response,structure,translation_identity)
         VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING`,[value.id,value.recordingKey,value.sourceHash,value.selectionRevision,JSON.stringify(lyricResponse),JSON.stringify(value.structure),translationIdentity(value)]);
       // The recomputed content ID and revisions were verified above. A fresh

@@ -3,11 +3,11 @@ import {isLatinScriptFallback} from './lyric-script.js';
 import {needsCompletenessDiscovery} from './lyric-completeness.js';
 // At most two lookups run at once. Only the caller's validated results compete.
 // Timed lyrics win immediately; untimed lyrics leave a short window for timing.
-export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,wordTimingGraceMs=0,scriptGraceMs=Math.max(untimedGraceMs,wordTimingGraceMs),completenessGraceMs=scriptGraceMs,chooseCandidate=chooseLyricCandidate,signal,onCandidate}={}) {
+export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,wordTimingGraceMs=0,scriptGraceMs=Math.max(untimedGraceMs,wordTimingGraceMs),completenessGraceMs=scriptGraceMs,chooseCandidate=chooseLyricCandidate,signal,onCandidate,continueCandidate}={}) {
   return new Promise(resolve=> {
     let next=0, active=0, finished=false, untimed=null, hedgeTimer, graceTimer,wordTimer,scriptTimer,completenessTimer,wordDeadline=null,scriptDeadline=null,completenessDeadline=null,lineWordStarted=false;
-    const controllers=new Map();
-    const capableRemaining=()=>[...controllers.values(),...apis.slice(next)].some(api=>api.supportsVocalTiming===true);
+    const controllers=new Map(),queue=apis.map(api=>({api,run:lookup}));
+    const capableRemaining=()=>[...controllers.values(),...queue.slice(next).map(slot=>slot.api)].some(api=>api.supportsVocalTiming===true);
     const finish=value=> {
       if(finished) return;
       finished=true; clearTimeout(hedgeTimer); clearTimeout(graceTimer);clearTimeout(wordTimer);clearTimeout(scriptTimer);clearTimeout(completenessTimer);signal?.removeEventListener('abort',abort);
@@ -26,30 +26,35 @@ export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,word
       lineWordStarted ||= lineTimed;
     };
     const launch=()=> {
-      if(finished || next>=apis.length || active>=2) return;
-      const api=apis[next++],controller=new AbortController();
+      if(finished || next>=queue.length || active>=2) return;
+      const {api,run,primary}=queue[next++],controller=new AbortController();
       controllers.set(controller,api); active++;
-      Promise.resolve().then(()=>lookup(api,controller.signal)).catch(()=>null).then(async result=> {
+      Promise.resolve().then(()=>primary?run(controller.signal):run(api,controller.signal)).catch(()=>null).then(async result=> {
         controllers.delete(controller); active--;
         if(finished) return;
         // A delayed event-loop turn cannot extend the fixed upgrade window.
         if(wordDeadline!==null&&Date.now()>=wordDeadline||scriptDeadline!==null&&Date.now()>=scriptDeadline||completenessDeadline!==null&&Date.now()>=completenessDeadline){finish(untimed);return;}
+        // A provider can offer an independently qualified primary before an optional
+        // upgrade. Ordinary lookups keep their place and both share the same two slots.
+        const continuation=!primary&&result&&continueCandidate?.(result);
+        if(continuation)queue.push({api,run:continuation,primary:result});
+        if(primary&&untimed===primary&&result)untimed=chooseCandidate(result,primary);
         if(result&&(isLatinScriptFallback(result)||isLatinScriptFallback(chooseCandidate(untimed,result)))) {
           untimed=chooseCandidate(untimed,result);
           if(isLatinScriptFallback(untimed)) {
             clearTimeout(graceTimer);clearTimeout(wordTimer);wordDeadline=null;lineWordStarted=false;
             if(scriptDeadline===null){scriptDeadline=Date.now()+scriptGraceMs;scriptTimer=setTimeout(()=>finish(untimed),scriptGraceMs);}
           }
-          while(active<2&&next<apis.length)launch();
-          if(active===0&&next>=apis.length)finish(untimed);
+          while(active<2&&next<queue.length)launch();
+          if(active===0&&next>=queue.length)finish(untimed);
           return;
         }
         if(result&&scriptDeadline!==null){clearTimeout(scriptTimer);scriptDeadline=null;}
         if(result&&needsCompletenessDiscovery(chooseCandidate(untimed,result))) {
           untimed=chooseCandidate(untimed,result);clearTimeout(graceTimer);clearTimeout(wordTimer);wordDeadline=null;lineWordStarted=false;
           if(completenessDeadline===null){completenessDeadline=Date.now()+completenessGraceMs;completenessTimer=setTimeout(()=>finish(untimed),completenessGraceMs);}
-          while(active<2&&next<apis.length)launch();
-          if(active===0&&next>=apis.length)finish(untimed);
+          while(active<2&&next<queue.length)launch();
+          if(active===0&&next>=queue.length)finish(untimed);
           return;
         }
         if(result&&completenessDeadline!==null){clearTimeout(completenessTimer);completenessDeadline=null;}
@@ -61,7 +66,7 @@ export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,word
             keepWordOpportunity(true);
             // Readable formatting never holds a lookup slot. At most two
             // existing providers run, with one non-resetting upgrade deadline.
-            while(active<2&&next<apis.length&&capableRemaining())launch();
+            while(active<2&&next<queue.length&&capableRemaining())launch();
           }
           if(onCandidate)try{await onCandidate(untimed);}catch{}
           return;
@@ -83,7 +88,7 @@ export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,word
           if(onCandidate) {try{await onCandidate(untimed);}catch{finish(untimed);return;}if(finished)return;}
         }
         if(!continued)launch();
-        if((active===0 && next>=apis.length)||(wordDeadline!==null&&!capableRemaining())) finish(untimed);
+        if((active===0 && next>=queue.length)||(wordDeadline!==null&&!capableRemaining())) finish(untimed);
       });
     };
     const abort=()=>finish(untimed);signal?.addEventListener('abort',abort,{once:true});

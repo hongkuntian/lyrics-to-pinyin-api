@@ -33,7 +33,7 @@ const rows=Array.from({length:41},(_,i)=>{
 const primary={id:sourceID,name:title,duration,artists:[{id:artistID,name:native}],album:{id:17001,name:providerAlbum}};
 const exact={id:primary.id,name:primary.name,dt:primary.duration,ar:primary.artists,al:primary.album,alia:[]};
 
-function fixture({persisted=new Map(),withWords=true,otherProviders=false}={}) {
+function fixture({persisted=new Map(),withWords=true,otherProviders=false,otherPerformer=false}={}) {
  const api=new NeteaseAPI(),state={alias:'Nicholas Teo',withWords,unavailable:false,requests:[],other:[]},pending=[];
  const fetchFn=async address=>{
   const url=new URL(address),path=url.pathname;
@@ -41,9 +41,13 @@ function fixture({persisted=new Map(),withWords=true,otherProviders=false}={}) {
   if(state.unavailable)throw Error('fixture provider offline');
   let data;
   switch(path){
-   case '/search': data={code:200,result:{songs:[primary]}};break;
+   case '/search': data={code:200,result:{songs:[primary,...(otherPerformer?[{...primary,id:191661,artists:[{id:777,name:native}]}]:[])]}};break;
    case '/song/detail': assert.equal(url.searchParams.get('ids'),String(sourceID));data={code:200,songs:[exact]};break;
-   case '/artist/detail': assert.equal(url.searchParams.get('id'),String(artistID));
+   case '/artist/detail':
+    if(otherPerformer&&url.searchParams.get('id')==='777'){
+     data={code:200,data:{artist:{id:777,name:native,alias:['Another Artist']}}};break;
+    }
+    assert.equal(url.searchParams.get('id'),String(artistID));
     data={code:200,data:{artist:{id:artistID,name:native,alias:[state.alias],transNames:[]}}};break;
    case '/lyric/new': assert.equal(url.searchParams.get('id'),String(sourceID));
     data=state.withWords?{code:200,yrc:{lyric:rows.map(r=>r.yrc).join('\n')}}:
@@ -175,4 +179,25 @@ test('durable save and reopen validate the recovered artist before publishing or
   assert.equal(repaired.statusCode,200,JSON.stringify(repaired.body));assert.equal(repaired.body.document.id,savedID);assert.equal(loads,before+1);
   assert.equal((await store.documentForRequest(key,revision)).requestEvidence.bilingualArtistBinding,marker);
  }
+});
+
+
+test('capability pointers keep independent refreshed artist proofs on identical document content',async t=>{
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const r=recording('web_api');
+ const values=[];
+ for(const [version,otherPerformer] of [[2,false],[3,true],[2,true]]) {
+  const raw=await fixture({otherPerformer}).call(r,{version});
+  assert.equal(raw.statusCode,200);
+  const value=makeDocument(r,raw.body,revision),key=lyricRequestKey(r,version);
+  const old=await store.documentForRequest(key,revision),owner=await store.claimLookup(key,revision);
+  try {await store.saveDocument(value,{lookupOwner:owner,spotifySourceVersion:version,replaceID:old?.id});}
+  finally {await store.releaseLookup(key,revision,owner);}
+  values.push(value);
+  const reopened=await store.documentForRequest(key,revision);
+  assert.equal(publicDocument(reopened,r).id,value.id);
+  assert.equal(reopened.response.metadata.bilingual_artist_binding,value.requestEvidence.bilingualArtistBinding);
+ }
+ assert.equal(values[0].id,values[1].id);
+ assert.notEqual(values[0].requestEvidence.bilingualArtistBinding,values[1].requestEvidence.bilingualArtistBinding);
 });

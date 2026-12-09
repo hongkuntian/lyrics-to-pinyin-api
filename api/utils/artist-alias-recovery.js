@@ -91,6 +91,21 @@ export function bilingualArtistCandidate(song,request) {
     &&song.artist===song.creditedArtistNames[0]&&song.creditedArtistNames[0]!==request.creditedArtistNames[0];
 }
 
+function bilingualProfileNames(profile,request) {
+  const parts=bilingualParts(request.creditedArtistNames[0]),names=[...new Set(profile.names)];
+  const latin=names.filter(name=>name.normalize('NFC').toLowerCase()===parts.latin);
+  const han=names.filter(name=>new RegExp('^'+hanName+'$','u').test(name)&&simplifyRecordingScript(name)===parts.han);
+  return {latin,han};
+}
+
+// Multiple distinct raw spellings may attest the same normalized pair. An
+// unresolved performer still competes with every other ID on the search page.
+export function ambiguousBilingualProfile(profile,request) {
+  const {latin,han}=bilingualProfileNames(profile,request);
+  return latin.length>0&&han.length>0&&(latin.length>1||han.length>1)
+    &&(latin.includes(profile.name)||han.includes(profile.name));
+}
+
 export function buildBilingualArtistEvidence(song,request,profile,verifiedPerformerIDs) {
   if(!bilingualArtistCandidate(song,request)||song.creditedArtistIDs?.length!==1||!positiveID(song.creditedArtistIDs[0])
     ||profile?.id!==song.creditedArtistIDs[0]||profile?.name!==song.creditedArtistNames[0]
@@ -99,9 +114,7 @@ export function buildBilingualArtistEvidence(song,request,profile,verifiedPerfor
     ||verifiedPerformerIDs.some(id=>typeof id!=='string'||!positiveID(id))
     ||!same(verifiedPerformerIDs,[...new Set(verifiedPerformerIDs)].sort())
     ||!verifiedPerformerIDs.includes(profile.id))return null;
-  const parts=bilingualParts(request.creditedArtistNames[0]),names=[...new Set(profile.names)];
-  const latin=names.filter(name=>name.normalize('NFC').toLowerCase()===parts.latin);
-  const han=names.filter(name=>new RegExp('^'+hanName+'$','u').test(name)&&simplifyRecordingScript(name)===parts.han);
+  const {latin,han}=bilingualProfileNames(profile,request);
   if(latin.length!==1||han.length!==1||![latin[0],han[0]].includes(profile.name))return null;
   return {version:1,policy:BILINGUAL_ARTIST_POLICY,spotifyRequestHash:request.spotifyRequestHash,
     source:sourceSignature(song),request:requestSignature(request),profile:{id:profile.id,name:profile.name,latin:latin[0],han:han[0]},verifiedPerformerIDs};

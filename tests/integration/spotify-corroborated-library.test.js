@@ -166,3 +166,17 @@ test('a fresh exact source can restore a damaged immutable payload at the same c
  assert.deepEqual(repaired.response.metadata.lyric_timing,before.response.metadata.lyric_timing);
  assert.equal(publicDocument(await lookup(store,capable),recording).id,before.id);
 });
+
+test('an expired supplement can fall back to the independently admitted plain head during an outage',async t=>{
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const {control,call}=library(store);
+ const plain=ready(await call(2));
+ const supplement=ready(await call(3,{refresh:true}));compareEditions(plain,supplement);
+ await db.query("UPDATE lyric_requests SET request_evidence=jsonb_set(request_evidence,'{corroborationVerifiedAtMS}',to_jsonb($2::bigint)) WHERE request_key=$1",[capable,Date.now()-86_401_000]);
+ control.unavailable=true;
+ const response=await call(3);
+ assert.equal(ready(response).id,plain.id);
+ assert.equal(response.body.refreshError,'provider_unavailable');
+ assert.deepEqual(times(response.body.document.response),starts);
+ assert.equal(response.body.document.response.metadata.corroboration_check,undefined);
+});

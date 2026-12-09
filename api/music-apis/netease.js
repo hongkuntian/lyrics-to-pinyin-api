@@ -12,7 +12,7 @@ import {BoundedCache} from '../utils/bounded-cache.js';
 import {neteaseTitleEvidence,neteaseDescriptiveTitleMatches} from '../utils/netease-title-evidence.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {isNeteaseMetadataRow} from '../utils/netease-metadata.js';
-import {bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
+import {ambiguousBilingualProfile,bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,SPOTIFY_REVIEWED_SOURCE_CAPABILITY} from '../utils/spotify-reviewed-source.js';
 const performerIDs=raw=>Array.isArray(raw?.artists)&&raw.artists.length>0&&raw.artists.length<=3
  &&raw.artists.every(p=>/^[1-9]\d{0,19}$/.test(String(p.id)))
@@ -66,6 +66,8 @@ const HELD_SEARCH_MS=2500,HELD_SEARCH_MARGIN_MS=250;
 // Sheets read for a held row beside its deeper search and handed to the
 // caller with the row (`searchSong`), keyed by the returned song.
 const handedSheets=new WeakMap();
+// Only the exact catalog object returned by this search can spend its unused donor budget.
+const corroborationPlans=new WeakMap();
 export class NeteaseAPI extends BaseMusicAPI {
   constructor() { super('NeteaseAPI',['zh','yue','en','ja','ko','ru']); this.supportsVocalTiming=true; this.languageAgnosticDiscovery=true; this.baseURL='https://netease-cloud-music-api-gules-mu.vercel.app'; this.artistAliases=new BoundedCache({limit:128,ttlMs:86400000}); }
   supportsLanguage(language) { return typeof language==='string'&&/^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(language); }
@@ -267,8 +269,10 @@ export class NeteaseAPI extends BaseMusicAPI {
     // The held row comes back at once: with its sheet when that read has
     // finished with one, otherwise with the read handed over to the caller, so
     // a slow sheet is neither waited for here nor read twice.
-    const keep=()=>{
+    const keep=(discoveryInterrupted=false)=>{
       context.signal?.throwIfAborted();
+      if(discoveryInterrupted&&context.corroboratedWordTiming===true&&request.recordingProvider==='spotify')
+        held.corroborationCheck='inconclusive';
       if(heldSheet.data)held.lyricsData??=heldSheet.data;
       else{handed=true;heldSheet.handOver();}
       return held;
@@ -308,7 +312,7 @@ export class NeteaseAPI extends BaseMusicAPI {
           const until=Math.min(Date.now()+HELD_SEARCH_MS,Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS:Infinity);
           // No time is left for the search: it does not start, and the held row
           // is returned as it stands.
-          if(until<=Date.now())return keep();
+          if(until<=Date.now())return keep(true);
           const cutoff=new AbortController(),relay=()=>cutoff.abort(context.signal.reason);
           context.signal?.addEventListener('abort',relay,{once:true});
           let timer,lapsed=false;
@@ -324,7 +328,7 @@ export class NeteaseAPI extends BaseMusicAPI {
           // A search the budget cut off leaves no time for `measuredRelease`'s
           // optional sheet reads: the held row is returned as it stands. After
           // a failed search they keep their own bound (the provider deadline).
-          if(!data) return lapsed?keep():await finish(keep());
+          if(!data) return lapsed?keep(true):await finish(keep(true));
         }
         for(const raw of data.result?.songs || []) if(!records.has(raw.id)) {
           const song={id:raw.id,title:raw.name,artist:raw.artists?.map(x=>x.name).join(' & ') || '',album:raw.album?.name,duration:raw.duration ? raw.duration/1000:null,source:'netease',...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),...(context.recordingProvider==='spotify'?{creditedArtistNames:raw.artists?.map(x=>x.name),creditedArtistIDs:raw.artists?.map(x=>String(x.id)),...(raw.isrc?{isrc:raw.isrc}:{})}:{})};
@@ -364,7 +368,7 @@ export class NeteaseAPI extends BaseMusicAPI {
     const candidates=[];
     for(const song of eligible) {
       const profile=profiles[ids.indexOf(song.creditedArtistIDs[0])];
-      if(profile.name!==song.creditedArtistNames[0])return null;
+      if(profile.name!==song.creditedArtistNames[0]||ambiguousBilingualProfile(profile,request))return null;
       const proof=buildBilingualArtistEvidence(song,request,profile,ids);
       if(proof)candidates.push({...song,artistAliasEvidence:proof});
     }
@@ -394,12 +398,21 @@ export class NeteaseAPI extends BaseMusicAPI {
     const corridor=corroborationEnabled
       ?corroborationCandidates(best,records,request,origin,ids,established):[];
     const ordinaryFamily=family.length>=2&&family.length<=16?family:[];
-    if(!ordinaryFamily.length&&!corridor.length)return best;
+    const deferCorridor=(companions=0,cutoff=null)=>{
+      if(corridor.length)corroborationPlans.set(best,{corridor,request,remainingReads:3-companions,cutoff});
+      return best;
+    };
+    // Cross-release metadata alone must never make discovery acquire the
+    // primary. The caller owns that read in its independent lyric stage.
+    if(!ordinaryFamily.length)return deferCorridor();
     // A held row's sheet comes from its own read (`sheet`, bounded by the
     // provider deadline); when that read has not ended with a sheet or an
     // explicit absence, the row is returned as it stands.
-    if(sheet){if(!await sheet())return best;}
-    else best.lyricsData??=await this.getLyrics(best.id,{...context,song:best});
+    if(sheet&&!await sheet()) {
+      if(corridor.length)best.corroborationCheck='inconclusive';
+      return best;
+    }
+    if(!sheet)best.lyricsData??=await this.getLyrics(best.id,{...context,song:best});
     const cleaned=song=>cleanLyrics(song.lyricsData,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
     const baseline=cleaned(best);
     if(baseline?.partial||baseline?.instrumental||hasCompleteMeasuredVocalTiming({song:best,lyrics:baseline}))return best;
@@ -410,64 +423,76 @@ export class NeteaseAPI extends BaseMusicAPI {
     // must still independently pass every recording and measured-cue check.
     const eligible=ordinaryFamily.filter(({song})=>song!==best&&(expected
       ||normalizedAlbum(song.album)===normalizedAlbum(best.album)&&normalizedAlbum(song.album)===normalizedAlbum(request.album)));
-    if(!eligible.length&&!corridor.length)return best;
+    if(!eligible.length)return deferCorridor();
     // Optional acquisition owns a fixed sub-budget inside the caller's
     // provider deadline: at most 1.5 s, ending `HELD_SEARCH_MARGIN_MS` before
     // it when the request sets one. Failure keeps the readable primary.
     const optionalMs=Math.min(1500,Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS-Date.now():Infinity);
     const inconclusive=()=>corridor.length?{...best,corroborationCheck:'inconclusive'}:best;
     if(optionalMs<=0)return inconclusive();
-    const cutoff=performance.now()+optionalMs;
+    const started=performance.now();
     const companions=eligible.sort((a,b)=>recordingScore(b.song,request)-recordingScore(a.song,request)
       ||String(a.song.id).localeCompare(String(b.song.id),'en',{numeric:true})).slice(0,3);
-    if(companions.length) {
-      try {
-        const selected=await withDeadline(async signal=>{
-          const controller=new AbortController(),relay=()=>controller.abort();
-          signal.addEventListener('abort',relay,{once:true});if(signal.aborted)relay();
-          try {
-            // Every companion independently matches the established anchor.
-            // A slow or absent peer cannot erase a complete measured edition.
-            return await Promise.any(companions.map(async({song})=>{
-              controller.signal.throwIfAborted();
-              const raw=song.lyricsData??await this.getLyrics(song.id,{...context,signal:controller.signal,song});
-              controller.signal.throwIfAborted();song.lyricsData=raw;
-              const lyrics=cleaned(song);
-              if(!lyrics||lyrics.partial||lyrics.instrumental||expected&&text(lyrics)!==expected
-                ||!hasCompleteMeasuredVocalTiming({song,lyrics}))throw Object.assign(new Error('No complete measured edition'),{code:'ineligible_edition'});
-              return song;
-            }));
-          }finally{signal.removeEventListener('abort',relay);controller.abort();}
-        },optionalMs,context.signal);
-        // Two sheets for this established recording can contain different
-        // measured annotations, just as its LRC and YRC can. Adopt the first
-        // complete verified edition; never combine or shift their cues.
-        return selected;
-      }catch(error) {
-        context.signal?.throwIfAborted();
-        if(!corridor.length)return best;
-        if(!Array.isArray(error.errors)||error.errors.some(e=>e?.code!=='ineligible_edition'))return inconclusive();
-      }
-    }
-    if(!corridor.length)return best;
-    const decisive={...best,corroborationCheck:'decisive'};
-    if(corridor.length>3||!canCorroboratePrimary(baseline,best,request))return decisive;
-    if(corridor.length+companions.length>3||cutoff<=performance.now())return inconclusive();
     try {
-      const checked=await withDeadline(signal=>Promise.allSettled(corridor.map(async({song})=>{
-        const raw=song.lyricsData??await this.getLyrics(song.id,{...context,signal,song,corroboratedDonor:true});
-        signal.throwIfAborted();
-        const lyrics=cleanLyrics(raw,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
-        const supplement=corroboratedSheet({best,baseline,donor:song,lyrics,request});
-        return supplement?{id:song.id,supplement}:null;
-      })),cutoff-performance.now(),context.signal);
-      if(cutoff<=performance.now()||checked.some(result=>result.status==='rejected'))return inconclusive();
-      const passing=checked.map(result=>result.value).filter(Boolean).sort((a,b)=>String(a.id).localeCompare(String(b.id),'en',{numeric:true}));
-      if(!passing.length||passing.some(p=>p.supplement.timingSource.corroboration.timelineRevision!==passing[0].supplement.timingSource.corroboration.timelineRevision))return decisive;
-      return {...decisive,lyricsData:passing[0].supplement};
+      const selected=await withDeadline(async signal=>{
+        const controller=new AbortController(),relay=()=>controller.abort();
+        signal.addEventListener('abort',relay,{once:true});if(signal.aborted)relay();
+        try {
+          // Every companion independently matches the established anchor.
+          // A slow or absent peer cannot erase a complete measured edition.
+          return await Promise.any(companions.map(async({song})=>{
+            controller.signal.throwIfAborted();
+            const raw=song.lyricsData??await this.getLyrics(song.id,{...context,signal:controller.signal,song});
+            controller.signal.throwIfAborted();song.lyricsData=raw;
+            const lyrics=cleaned(song);
+            if(!lyrics||lyrics.partial||lyrics.instrumental||expected&&text(lyrics)!==expected
+              ||!hasCompleteMeasuredVocalTiming({song,lyrics}))throw Object.assign(new Error('No complete measured edition'),{code:'ineligible_edition'});
+            return song;
+          }));
+        }finally{signal.removeEventListener('abort',relay);controller.abort();}
+      },optionalMs,context.signal);
+      // Two sheets for this established recording can contain different
+      // measured annotations, just as its LRC and YRC can. Adopt the first
+      // complete verified edition; never combine or shift their cues.
+      return selected;
     }catch(error) {
       context.signal?.throwIfAborted();
-      return inconclusive();
+      if(!corridor.length)return best;
+      if(!Array.isArray(error.errors)||error.errors.some(e=>e?.code!=='ineligible_edition'))return inconclusive();
+    }
+    return deferCorridor(companions.length,started+1500);
+  }
+
+  hasCorroborationPlan(song) { return corroborationPlans.has(song); }
+
+  async corroborateLyrics(best,raw,context={}) {
+    const plan=corroborationPlans.get(best);
+    if(!plan)return null;
+    corroborationPlans.delete(best);
+    const {corridor,request,remainingReads}=plan;
+    const baseline=cleanLyrics(raw,{duration:best.duration,title:best.title,artist:best.artist,artists:best.creditedArtistNames});
+    if(baseline?.partial||baseline?.instrumental||hasCompleteMeasuredVocalTiming({song:best,lyrics:baseline}))return null;
+    const decisive={lyrics:raw,check:'decisive'},inconclusive={lyrics:raw,check:'inconclusive'};
+    if(corridor.length>3||!canCorroboratePrimary(baseline,best,request))return decisive;
+    const optionalMS=Math.min(plan.cutoff===null?1500:plan.cutoff-performance.now(),Number.isFinite(context.providerDeadlineAtMS)
+      ?context.providerDeadlineAtMS-Date.now()-HELD_SEARCH_MARGIN_MS:Infinity);
+    if(corridor.length>remainingReads||optionalMS<=0)return inconclusive;
+    const cutoff=performance.now()+optionalMS;
+    try {
+      const checked=await withDeadline(signal=>Promise.allSettled(corridor.map(async({song})=>{
+        const sheet=await this.getLyrics(song.id,{...context,signal,song,corroboratedDonor:true});
+        signal.throwIfAborted();
+        const lyrics=cleanLyrics(sheet,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
+        const supplement=corroboratedSheet({best:{...best,lyricsData:raw},baseline,donor:song,lyrics,request});
+        return supplement?{id:song.id,supplement}:null;
+      })),optionalMS,context.signal);
+      if(cutoff<=performance.now()||checked.some(result=>result.status==='rejected'))return inconclusive;
+      const passing=checked.map(result=>result.value).filter(Boolean).sort((a,b)=>String(a.id).localeCompare(String(b.id),'en',{numeric:true}));
+      if(!passing.length||passing.some(p=>p.supplement.timingSource.corroboration.timelineRevision!==passing[0].supplement.timingSource.corroboration.timelineRevision))return decisive;
+      return {lyrics:passing[0].supplement,check:'decisive'};
+    }catch(error) {
+      context.signal?.throwIfAborted();
+      return inconclusive;
     }
   }
   async resolveArtistAliases(song,performers,request,context,profiles=new Map()) {
@@ -596,12 +621,14 @@ export class NeteaseAPI extends BaseMusicAPI {
     return names;
   }
   async getLyrics(id,context={}) {
-    if(context.song?.lyricsData) return context.song.lyricsData;
+    // An ordinary prefetch may have settled on a legacy LRC after a failed
+    // modern endpoint. A donor verdict needs a read with known acquisition outcome.
+    if(context.song?.lyricsData&&!context.corroboratedDonor) return context.song.lyricsData;
     // A held row's sheet, read beside the deeper search, is adopted under the
     // caller's own signal instead of being read again: its sheet, its absence
     // or its failure is this read's. A read ended before adoption is read
     // again.
-    const handed=context.song&&handedSheets.get(context.song);
+    const handed=!context.corroboratedDonor&&context.song&&handedSheets.get(context.song);
     if(handed&&String(handed.id)===String(id)) {
       handedSheets.delete(context.song);
       const adopted=await handed.adopt(context.signal);
@@ -639,6 +666,12 @@ export class NeteaseAPI extends BaseMusicAPI {
       if(context.signal?.aborted||error.name==='AbortError'||error.code==='provider_timeout'||error.code==='recording_mismatch')throw error;
       data=await fetchJSON(`${this.baseURL}/lyric?id=${encodeURIComponent(id)}`,context);
       result=decode(data);
+      if(context.corroboratedDonor) {
+        // A readable legacy LRC cannot settle what the failed measured
+        // endpoint would have supplied. Only its own complete YRC can.
+        const song=context.song,lyrics=cleanLyrics(result.lyrics,{duration:song?.duration,title:song?.title,artist:song?.artist,artists:song?.creditedArtistNames});
+        if(!lyrics||lyrics.partial||lyrics.instrumental||!hasCompleteMeasuredVocalTiming({song,lyrics}))throw new Error('NetEase donor timing unavailable');
+      }
     }
     if(data?.code!==200||context.corroboratedDonor&&!result.valid) throw new Error('NetEase lyrics unavailable');
     return result.lyrics;
