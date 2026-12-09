@@ -563,3 +563,9 @@ timeline ahead of NetEase 2112702295. NetEase supplies 33 timed lines for the
 5:33 recording, with no measured word cues. The maintained Spotify line
 timing cohort checks that this recording returns a synchronization-eligible
 binding.
+
+### Spotify source capability 3
+
+An ordinary strict NetEase recording receives a second word-timing opportunity when its own lyrics have line cues. Capability 3 is explicit on both the raw options and the Spotify library lyrics action. The optional search shares the existing sibling read budget. A candidate 3–8 seconds away must have matching performer IDs, compatible release metadata, identical ordered texts, complete measured word coverage and starts within 400 ms on every row. The actual donor timeline must fit the target clock. All eligible reads must finish and all qualifying timelines must agree. The selected provider song and original donor provenance are retained independently. The client and backend verify the primary anchors and emitted timeline. Verification lasts at most 24 hours. Earlier capability levels keep the ordinary recording policy.
+
+A Spotify artist label may place two scripts directly next to each other. The bilingual profile rule checks the sole NetEase performer's raw, ID-verified canonical name and aliases against both spans of the observed Spotify credit. It requires an exact title and album, compatible versions, duration within 500 ms and one unambiguous performer. The evidence belongs to that recording, exact Spotify request and source. Cross-provider search continues to require its own artist evidence.

@@ -96,3 +96,29 @@ test('library DI returns explicit 202 contention, v1 bound ready document and sa
   assert.equal(ready.code,200);assert.equal(ready.body.version,1);assert.equal(ready.body.document.recordingBinding.requestHash,requestKey(A));
   const value=ready.body.document;assert.equal(value.response.recordingBinding,undefined);assert.equal(value.sourceCapsule,undefined);assert.equal(value.requestRecording,undefined);
 });
+
+test('capability-scoped Spotify pointers keep the canonical request and isolate older clients',async t=>{
+  const {lyricRequestKey}=await import('../../api/utils/song-library/document.js');
+  const {db,store}=await libraryDB();t.after(()=>db.close());
+  const original=await save(store,A,'original');
+  const scoped=lyricRequestKey(A,3),ordinary=requestKey(A);
+  assert.notEqual(scoped,ordinary);
+  const value=doc(A,'measured');
+  const lookupOwner=await store.claimLookup(scoped,policy);
+  const otherOwner=await store.claimLookup(ordinary,policy);
+  try {
+    await assert.rejects(store.saveDocument(value,{lookupOwner:otherOwner,spotifySourceVersion:3}),{code:'lookup_superseded'});
+    const saved=await store.saveDocument(value,{lookupOwner,spotifySourceVersion:3});
+    assert.equal(saved.requestKey,ordinary);
+    assert.equal(publicDocument(saved,A).recordingBinding.requestHash,ordinary);
+    assert.equal((await store.documentForRequest(ordinary,policy)).id,original.id);
+    assert.equal((await store.documentForRequest(scoped,policy)).id,saved.id);
+    // Both pointers may refer to the very same ordinary immutable document.
+    const same=await store.saveDocument(doc(A,'original'),{replaceID:saved.id,lookupOwner,spotifySourceVersion:3});
+    assert.equal(same.id,original.id);
+    assert.equal((await store.documentForRequest(ordinary,policy)).id,original.id);
+  } finally {
+    await store.releaseLookup(scoped,policy,lookupOwner);
+    await store.releaseLookup(ordinary,policy,otherOwner);
+  }
+});

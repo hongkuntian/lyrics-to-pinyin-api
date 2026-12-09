@@ -1,16 +1,18 @@
+import {isDeepStrictEqual} from 'node:util';
 import {BaseMusicAPI} from './base.js';
 import {fetchJSON,withDeadline} from '../utils/fetch-json.js';
 import {parseLRC} from '../utils/lrc.js';
 import {parseYRC} from '../utils/netease-yrc.js';
 import {findRecording,searchTitle,sameSpotifyTitle,recordingNames,recordingScore,routingRecordingScore,normalizeRecordingText,normalizedAlbum,sameRecordingVersions,artistPrefixTitle,RecordingMismatchError} from '../utils/recording-match.js';
-import {parseRecordingTitle,newlyMatchedTitles} from '../utils/recording-title.js';
+import {parseRecordingTitle,newlyMatchedTitles,namesLatinEdition} from '../utils/recording-title.js';
+import {canCorroboratePrimary,corroboratedSheet} from '../utils/corroborated-word-timing.js';
 import {cleanLyrics} from '../utils/lyric-quality.js';
 import {hasCompleteMeasuredVocalTiming} from '../utils/lyric-selection.js';
 import {BoundedCache} from '../utils/bounded-cache.js';
 import {neteaseTitleEvidence,neteaseDescriptiveTitleMatches} from '../utils/netease-title-evidence.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {isNeteaseMetadataRow} from '../utils/netease-metadata.js';
-import {buildArtistAliasEvidence,buildArtistIdentityEvidence,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
+import {bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,SPOTIFY_REVIEWED_SOURCE_CAPABILITY} from '../utils/spotify-reviewed-source.js';
 const performerIDs=raw=>Array.isArray(raw?.artists)&&raw.artists.length>0&&raw.artists.length<=3
  &&raw.artists.every(p=>/^[1-9]\d{0,19}$/.test(String(p.id)))
@@ -20,6 +22,29 @@ const performerIDs=raw=>Array.isArray(raw?.artists)&&raw.artists.length>0&&raw.a
 const qualifiedRelease=/[()[\]{}【】「」『』]|\b(?:live|remaster(?:ed)?|re[\s-]?record(?:ed|ing)?|recording|remix|mix|version|edition|edit|mono|stereo|instrumental|karaoke|acoustic|unplugged|a[\s-]?cap(?:p)?ella|demo|cover|reprise|clean|explicit|sped|speed|slowed|nightcore|daycore|pitch|dub|reverb|surround|spatial|dolby)\b|版本?|混音|现场|現場|演唱会|演唱會|重制|重製|重录|重錄|再录|再錄|伴奏|纯音乐|純音樂|不插电|不插電|清唱|翻唱|剪辑|剪輯|单声道|單聲道|立体声|立體聲|加速|减速|減速|ライブ|ライヴ|リミックス|バージョン|ヴァージョン|リマスター|モノラル|ステレオ|再録|라이브|리믹스|버전|리마스터|스테레오|모노|재녹음/iu;
 const compatibleReleases=(a,b)=>typeof a.album==='string'&&!!a.album.trim()&&typeof b.album==='string'&&!!b.album.trim()
  &&(normalizedAlbum(a.album)===normalizedAlbum(b.album)||![a.album,b.album].some(value=>qualifiedRelease.test(value.normalize('NFKC'))));
+// A catalog's numbered packaging suffix is the sole qualifier set aside.
+// Unresolved annotations, rendition labels and language editions abstain.
+const ordinalEdition=/\s+\((?:1st|2nd|3rd|[4-9]th|1[0-9]th) Edition\)$/iu;
+function plainReleaseLabel(value,album) {
+ if(typeof value!=='string')return false;
+ const label=value.normalize('NFKC').trim(),base=album?label.replace(ordinalEdition,''):label;
+ return Boolean(base)&&!qualifiedRelease.test(base)&&!namesLatinEdition(base)
+  &&!/(?:\s[-–—:]\s|[（）［］《》〈〉]|国语|國語|粤语|粵語|英语|英語|普通话|普通話|台语|台語|日语|日語|韩语|韓語|翻唱|演奏|对唱|對唱|合唱|独唱|獨唱|变调|變調|重录|重錄)/u.test(base);
+}
+function corroborationCandidates(best,records,request,origin,ids,established) {
+ if(![best,request].every(s=>plainReleaseLabel(s.title,false)&&plainReleaseLabel(s.album,true))
+  ||normalizeRecordingText(best.title)!==normalizeRecordingText(request.title)
+  ||new Set(origin.artists.map(a=>String(a.id))).size!==origin.artists.length
+  ||best.artistAliasEvidence?.policy===SPOTIFY_REVIEWED_SOURCE_CAPABILITY)return [];
+ return [...records.values()].filter(({song,raw})=>{
+  const delta=Math.abs(Math.round(song.duration*1000)-Math.round(request.duration*1000));
+  const conflicting=key=>new Set([raw[key],origin[key],request[key]].filter(v=>v!=null)).size>1;
+  return delta>3000&&delta<=8000&&performerIDs(raw)===ids&&raw.originCoverType!==2
+   &&(!established(best)||established(song))&&plainReleaseLabel(song.title,false)&&plainReleaseLabel(song.album,true)
+   &&normalizeRecordingText(song.title)===normalizeRecordingText(best.title)&&sameRecordingVersions(song,request)&&sameRecordingVersions(song,best)
+   &&!conflicting('isrc')&&!conflicting('explicit');
+ });
+}
 const withTitleEvidence=(song,raw,field,request)=>{
   if(request.recordingProvider!=='spotify')return song;
   const evidence=neteaseTitleEvidence(raw,field),candidate={...song,neteaseTitleEvidence:evidence};
@@ -47,6 +72,7 @@ export class NeteaseAPI extends BaseMusicAPI {
   async searchSong(artist,title,context={}) {
     context.signal?.throwIfAborted();
     const request={artist,title,...context},records=new Map(),profiles=new Map(),hydrated=new Set();
+    if(hasBilingualArtistRequest(request))context={...context,bilingualProfiles:new Map()};
     const reviewedID=reviewedSpotifySourceID(request,'netease');
     if(reviewedID)return (await this.getRecording(reviewedID,request)).song;
     // A title that matches only once Spotify's soundtrack descriptions are
@@ -316,15 +342,45 @@ export class NeteaseAPI extends BaseMusicAPI {
       if(!handed)heldSheet?.cancel();
       else heldSheet.arm();
     }
+    if(context.bilingualProfiles) {
+      const candidate=await this.bilingualRecording([...records.values()].map(row=>row.song),request,context);
+      if(candidate)return this.measuredRelease(candidate,records,request,context,established);
+    }
     if(lastMismatch) throw lastMismatch;
     return null;
   }
+
+  async bilingualRecording(songs,request,context) {
+    if(songs.some(song=>recordingScore(song,request)>=0))return null;
+    const eligible=songs.filter(song=>bilingualArtistCandidate(song,request));
+    if(!eligible.length||eligible.some(song=>song.creditedArtistIDs?.length!==1||!/^[1-9]\d{0,19}$/.test(song.creditedArtistIDs[0])))return null;
+    const ids=[...new Set(eligible.map(song=>song.creditedArtistIDs[0]))].sort();
+    // Every otherwise eligible performer competes before ranking any release.
+    // Existing reads outside this candidate set count against the same budget.
+    if(new Set([...ids,...context.bilingualProfiles.keys()]).size>3)return null;
+    const profiles=await Promise.all(ids.map(id=>this.readArtistProfile(id,context)));
+    context.signal?.throwIfAborted();
+    if(profiles.some(profile=>!profile?.bilingualComplete))return null;
+    const candidates=[];
+    for(const song of eligible) {
+      const profile=profiles[ids.indexOf(song.creditedArtistIDs[0])];
+      if(profile.name!==song.creditedArtistNames[0])return null;
+      const proof=buildBilingualArtistEvidence(song,request,profile,ids);
+      if(proof)candidates.push({...song,artistAliasEvidence:proof});
+    }
+    if(!candidates.length||new Set(candidates.map(song=>song.creditedArtistIDs[0])).size!==1)return null;
+    return findRecording(candidates,request);
+  }
+
   async measuredRelease(best,records,request,context,established=()=>true,sheet) {
     const origin=records.get(best.id)?.raw,ids=performerIDs(origin);
-    if(!ids||origin.originCoverType===2||!compatibleReleases(best,request)||!Number.isFinite(request.duration)||Math.abs(best.duration-request.duration)>0.5)return best;
+    const ordinaryCompatible=compatibleReleases(best,request);
+    const corroborationEnabled=context.corroboratedWordTiming===true&&request.recordingProvider==='spotify';
+    if(!ids||origin.originCoverType===2||(!ordinaryCompatible&&!corroborationEnabled)
+      ||!Number.isFinite(request.duration)||Math.abs(best.duration-request.duration)>0.5)return best;
     // A row `72b57db` matched keeps `72b57db`'s family: rows matched only
     // through a description this change reads are not its editions.
-    const family=[...records.values()].filter(({song,raw})=>performerIDs(raw)===ids
+    const family=!ordinaryCompatible?[]:[...records.values()].filter(({song,raw})=>performerIDs(raw)===ids
       &&(!established(best)||established(song))
       &&raw.originCoverType!==2
       &&Number.isFinite(song.duration)&&Math.abs(song.duration-best.duration)<=0.5&&Math.abs(song.duration-request.duration)<=0.5
@@ -335,7 +391,10 @@ export class NeteaseAPI extends BaseMusicAPI {
     // Recording selection above must already be unambiguous. These are
     // optional source editions for that anchor, not a new uniqueness test.
     // Keep discovery and lyric acquisition bounded independently.
-    if(family.length<2||family.length>16)return best;
+    const corridor=corroborationEnabled
+      ?corroborationCandidates(best,records,request,origin,ids,established):[];
+    const ordinaryFamily=family.length>=2&&family.length<=16?family:[];
+    if(!ordinaryFamily.length&&!corridor.length)return best;
     // A held row's sheet comes from its own read (`sheet`, bounded by the
     // provider deadline); when that read has not ended with a sheet or an
     // explicit absence, the row is returned as it stands.
@@ -349,41 +408,66 @@ export class NeteaseAPI extends BaseMusicAPI {
     // An empty duplicate cannot supply a transcription fingerprint. Recover
     // only within the exact normalized catalog album in that case; the source
     // must still independently pass every recording and measured-cue check.
-    const eligible=family.filter(({song})=>song!==best&&(expected
+    const eligible=ordinaryFamily.filter(({song})=>song!==best&&(expected
       ||normalizedAlbum(song.album)===normalizedAlbum(best.album)&&normalizedAlbum(song.album)===normalizedAlbum(request.album)));
-    if(!eligible.length)return best;
+    if(!eligible.length&&!corridor.length)return best;
     // Optional acquisition owns a fixed sub-budget inside the caller's
     // provider deadline: at most 1.5 s, ending `HELD_SEARCH_MARGIN_MS` before
     // it when the request sets one. Failure keeps the readable primary.
     const optionalMs=Math.min(1500,Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-HELD_SEARCH_MARGIN_MS-Date.now():Infinity);
-    if(optionalMs<=0)return best;
+    const inconclusive=()=>corridor.length?{...best,corroborationCheck:'inconclusive'}:best;
+    if(optionalMs<=0)return inconclusive();
+    const cutoff=performance.now()+optionalMs;
+    const companions=eligible.sort((a,b)=>recordingScore(b.song,request)-recordingScore(a.song,request)
+      ||String(a.song.id).localeCompare(String(b.song.id),'en',{numeric:true})).slice(0,3);
+    if(companions.length) {
+      try {
+        const selected=await withDeadline(async signal=>{
+          const controller=new AbortController(),relay=()=>controller.abort();
+          signal.addEventListener('abort',relay,{once:true});if(signal.aborted)relay();
+          try {
+            // Every companion independently matches the established anchor.
+            // A slow or absent peer cannot erase a complete measured edition.
+            return await Promise.any(companions.map(async({song})=>{
+              controller.signal.throwIfAborted();
+              const raw=song.lyricsData??await this.getLyrics(song.id,{...context,signal:controller.signal,song});
+              controller.signal.throwIfAborted();song.lyricsData=raw;
+              const lyrics=cleaned(song);
+              if(!lyrics||lyrics.partial||lyrics.instrumental||expected&&text(lyrics)!==expected
+                ||!hasCompleteMeasuredVocalTiming({song,lyrics}))throw Object.assign(new Error('No complete measured edition'),{code:'ineligible_edition'});
+              return song;
+            }));
+          }finally{signal.removeEventListener('abort',relay);controller.abort();}
+        },optionalMs,context.signal);
+        // Two sheets for this established recording can contain different
+        // measured annotations, just as its LRC and YRC can. Adopt the first
+        // complete verified edition; never combine or shift their cues.
+        return selected;
+      }catch(error) {
+        context.signal?.throwIfAborted();
+        if(!corridor.length)return best;
+        if(!Array.isArray(error.errors)||error.errors.some(e=>e?.code!=='ineligible_edition'))return inconclusive();
+      }
+    }
+    if(!corridor.length)return best;
+    const decisive={...best,corroborationCheck:'decisive'};
+    if(corridor.length>3||!canCorroboratePrimary(baseline,best,request))return decisive;
+    if(corridor.length+companions.length>3||cutoff<=performance.now())return inconclusive();
     try {
-      const companions=eligible.sort((a,b)=>recordingScore(b.song,request)-recordingScore(a.song,request)
-        ||String(a.song.id).localeCompare(String(b.song.id),'en',{numeric:true})).slice(0,3);
-      const selected=await withDeadline(async signal=>{
-        const controller=new AbortController(),relay=()=>controller.abort();
-        signal.addEventListener('abort',relay,{once:true});if(signal.aborted)relay();
-        try {
-          // Every companion independently matches the established anchor.
-          // A slow or absent peer cannot erase a complete measured edition.
-          return await Promise.any(companions.map(async({song})=>{
-            controller.signal.throwIfAborted();
-            const raw=song.lyricsData??await this.getLyrics(song.id,{...context,signal:controller.signal,song});
-            controller.signal.throwIfAborted();song.lyricsData=raw;
-            const lyrics=cleaned(song);
-            if(!lyrics||lyrics.partial||lyrics.instrumental||expected&&text(lyrics)!==expected
-              ||!hasCompleteMeasuredVocalTiming({song,lyrics}))throw new Error('No complete measured edition');
-            return song;
-          }));
-        }finally{signal.removeEventListener('abort',relay);controller.abort();}
-      },optionalMs,context.signal);
-      // Two sheets for this established recording can contain different
-      // measured annotations, just as its LRC and YRC can. Adopt the first
-      // complete verified edition; never combine or shift their cues.
-      return selected;
+      const checked=await withDeadline(signal=>Promise.allSettled(corridor.map(async({song})=>{
+        const raw=song.lyricsData??await this.getLyrics(song.id,{...context,signal,song,corroboratedDonor:true});
+        signal.throwIfAborted();
+        const lyrics=cleanLyrics(raw,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
+        const supplement=corroboratedSheet({best,baseline,donor:song,lyrics,request});
+        return supplement?{id:song.id,supplement}:null;
+      })),cutoff-performance.now(),context.signal);
+      if(cutoff<=performance.now()||checked.some(result=>result.status==='rejected'))return inconclusive();
+      const passing=checked.map(result=>result.value).filter(Boolean).sort((a,b)=>String(a.id).localeCompare(String(b.id),'en',{numeric:true}));
+      if(!passing.length||passing.some(p=>p.supplement.timingSource.corroboration.timelineRevision!==passing[0].supplement.timingSource.corroboration.timelineRevision))return decisive;
+      return {...decisive,lyricsData:passing[0].supplement};
     }catch(error) {
       context.signal?.throwIfAborted();
-      return best;
+      return inconclusive();
     }
   }
   async resolveArtistAliases(song,performers,request,context,profiles=new Map()) {
@@ -460,27 +544,56 @@ export class NeteaseAPI extends BaseMusicAPI {
     let song=withTitleEvidence({id:raw.id,title:raw.name,artist:performers.map(p=>p.name).join(' & '),album:raw.al?.name,duration:raw.dt/1000,source:'netease',...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),
       ...(context.recordingProvider==='spotify'?{creditedArtistNames:performers.map(p=>p.name),creditedArtistIDs:performers.map(p=>String(p.id)),...(raw.isrc?{isrc:raw.isrc}:{})}:{})},raw,'alia',context);
     song=bindReviewedSpotifySource(song,{albumID:raw.al?.id},context);
-    if(recordingScore(song,context)<0)await this.resolveArtistAliases(song,performers,context,context);
+    if(context.bilingualArtistProof) {
+      const expected=context.bilingualArtistProof;
+      // A single exact-ID read cannot re-establish the exclusion of another
+      // eligible performer. Let ordinary discovery examine that page again.
+      if(expected.verifiedPerformerIDs?.length!==1)throw new RecordingMismatchError('contributor_conflict');
+      context={...context,bilingualProfiles:new Map()};
+      const profile=performers.length===1?await this.readArtistProfile(String(performers[0].id),context):null;
+      context.signal?.throwIfAborted();
+      const proof=buildBilingualArtistEvidence(song,context,profile,expected.verifiedPerformerIDs);
+      if(!profile?.bilingualComplete||!proof||!isDeepStrictEqual(proof,expected))throw new RecordingMismatchError('contributor_conflict');
+      song.artistAliasEvidence=proof;
+    } else if(recordingScore(song,context)<0)await this.resolveArtistAliases(song,performers,context,context);
     findRecording([song],context);
     context.signal?.throwIfAborted();
     const lyrics=await this.getLyrics(id,{...context,song});
     song.lyricsData=lyrics;
     return {song,lyrics};
   }
+  async readArtistProfile(id,context) {
+    const memo=context.bilingualProfiles;
+    if(memo?.has(id))return memo.get(id);
+    if(memo?.size>=3)return null;
+    const read=(async()=>{
+      try {
+        const data=await fetchJSON(`${this.baseURL}/artist/detail?id=${id}`,context),artist=data.data?.artist;
+        if(data.code!==200||String(artist?.id)!==id)return null;
+        const labels=key=>Array.isArray(artist[key])?artist[key]:[];
+        const ordinary=[artist.name,...labels('alias'),...labels('transNames')].filter(name=>typeof name==='string'&&name.trim());
+        const names=[...new Set([...ordinary,...labels('aliases').filter(name=>typeof name==='string'&&name.trim())])];
+        const bilingualComplete=typeof artist.name==='string'&&artist.name.trim().length>0&&names.length<=32
+          &&['alias','aliases','transNames'].every(key=>artist[key]==null||Array.isArray(artist[key])
+            &&artist[key].every(name=>typeof name==='string'&&name.trim().length>0&&name.length<=512&&!/\p{C}/u.test(name)));
+        return {id,name:artist.name,names,ordinary,bilingualComplete};
+      } catch { context.signal?.throwIfAborted();return null; }
+    })();
+    memo?.set(id,read);
+    return read;
+  }
+
   async namesForArtist(id,context) {
-    const cached=this.artistAliases.get(id);if(cached) return cached;
-    try {
-      const data=await fetchJSON(`${this.baseURL}/artist/detail?id=${id}`,context),artist=data.data?.artist;
-      if(data.code!==200 || String(artist?.id)!==id) return [];
-      const names=[artist.name,...(artist.alias || []),...(artist.transNames || [])].filter(name=>typeof name==='string' && name.trim());
-      // Catalogs sometimes omit Latin accents (Rene / René). Derive only this
-      // spelling from this freshly verified artist ID, never from song titles
-      // or arbitrary search labels. Other scripts keep their combining marks.
-      const latin=names.filter(name=>/\p{Script=Latin}/u.test(name)&&!name.replace(/[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Z}\s]/gu,'')
-        ).map(name=>name.normalize('NFD').replace(/\p{M}/gu,'').normalize('NFC'));
-      names.push(...latin.filter(name=>!names.includes(name)));
-      this.artistAliases.set(id,names);return names;
-    } catch { return []; }
+    const cached=this.artistAliases.get(id);if(cached)return cached;
+    const profile=await this.readArtistProfile(id,context);
+    if(!profile?.ordinary.length)return [];
+    const names=[...profile.ordinary];
+    // Generated accent variants remain exclusive to the ordinary matcher.
+    const latin=names.filter(name=>/\p{Script=Latin}/u.test(name)&&!name.replace(/[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Z}\s]/gu,''))
+      .map(name=>name.normalize('NFD').replace(/\p{M}/gu,'').normalize('NFC'));
+    names.push(...latin.filter(name=>!names.includes(name)));
+    this.artistAliases.set(id,names);
+    return names;
   }
   async getLyrics(id,context={}) {
     if(context.song?.lyricsData) return context.song.lyricsData;
@@ -527,7 +640,7 @@ export class NeteaseAPI extends BaseMusicAPI {
       data=await fetchJSON(`${this.baseURL}/lyric?id=${encodeURIComponent(id)}`,context);
       result=decode(data);
     }
-    if(data?.code!==200) throw new Error('NetEase lyrics unavailable');
+    if(data?.code!==200||context.corroboratedDonor&&!result.valid) throw new Error('NetEase lyrics unavailable');
     return result.lyrics;
   }
   parseLyrics(raw) { return parseLRC(withoutLRCMetadata(raw)); }

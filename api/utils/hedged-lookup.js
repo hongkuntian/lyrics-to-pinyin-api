@@ -56,7 +56,7 @@ export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,word
         const complete=result&&!result.lyrics.partial&&timingQuality(result).usable;
         if(complete) {
           untimed=chooseCandidate(untimed,result);
-          if(wordTimingGraceMs<=0||hasCompleteMeasuredVocalTiming(untimed)||measuredSelectionProtected(untimed)||!capableRemaining())finish(untimed);
+          if(wordTimingGraceMs<=0||!untimed.lyrics.timingSource?.corroboration&&hasCompleteMeasuredVocalTiming(untimed)||measuredSelectionProtected(untimed)||!capableRemaining())finish(untimed);
           else {
             keepWordOpportunity(true);
             // Readable formatting never holds a lookup slot. At most two

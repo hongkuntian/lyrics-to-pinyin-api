@@ -1,3 +1,5 @@
+import {validCorroboratedTiming} from './corroborated-word-timing.js';
+import {validCorroboratedResponse} from './spotify-corroboration-cache.js';
 import {lyricScriptFit,isLatinScriptFallback} from './lyric-script.js';
 import {timingRejectionReason,responseTimingNeedsRefresh} from './timing-plausibility.js';
 import {needsCompletenessDiscovery,qualifyLyricCompleteness} from './lyric-completeness.js';
@@ -8,7 +10,8 @@ export function timingQuality(candidate) {
  const ordered=valid.every((t,i)=>!i||t>=valid[i-1]);
  const malformed=times.some(t=>t!=null&&!validTimingTimestamp(t,bounds));
  const coverage=lines.length?valid.length/lines.length:0;
- const usable=!timingRejectionReason(candidate)&&!malformed&&ordered&&coverage>=0.8&&new Set(valid).size>=Math.min(2,lines.length);
+ const admitted=!candidate?.lyrics?.timingSource?.corroboration||measuredSource(candidate);
+ const usable=admitted&&!timingRejectionReason(candidate)&&!malformed&&ordered&&coverage>=0.8&&new Set(valid).size>=Math.min(2,lines.length);
  return {usable,coverage,alignment:candidate?.timingCorrection?.basis==='recording_listening_review'?'listening_reviewed':'provider'};
 }
 export function chooseLyricCandidate(current,candidate) {
@@ -30,15 +33,24 @@ export const VOCAL_SELECTION_CAPABILITY='measured-vocal-selection-7:outer-whites
 
 // A provider capability grants a lookup opportunity, never timing authority.
 // Only validated cues from the selected source's own recording may outrank LRC.
+function measuredSource(candidate) {
+ const {lyrics,song,target}=candidate??{};
+ const timing=lyrics?.timingSource;
+ if(!timing?.corroboration)return validSourceTiming(lyrics,song?.id);
+ return target?.recordingProvider==='spotify'&&lyrics.source==='netease'&&String(lyrics.songId)===String(song?.id)
+   &&validCorroboratedTiming({lines:lyrics.lines,timing,primaryID:song.id,
+     primaryDurationMS:Math.round(song.duration*1000),targetDurationMS:Math.round(target.duration*1000)});
+}
+
 export function hasMeasuredVocalTiming(candidate) {
  const {song,lyrics}=candidate??{};
- return !timingRejectionReason(candidate)&&validSourceTiming(lyrics,song?.id)
+ return !timingRejectionReason(candidate)&&measuredSource(candidate)
   && lyrics.lines.some(line=>validVocalTiming(line,{duration:song.duration??MAX_LYRIC_SECONDS,durationResolution:sourceDurationResolution(lyrics,song.id)}));
 }
 export function measuredVocalCoverage(candidate) {
  return vocalCoverage(candidate?.lyrics?.lines,{duration:candidate?.song?.duration??MAX_LYRIC_SECONDS,
   durationResolution:sourceDurationResolution(candidate?.lyrics,candidate?.song?.id),
-   provenance:!timingRejectionReason(candidate)&&validSourceTiming(candidate?.lyrics,candidate?.song?.id)});
+   provenance:!timingRejectionReason(candidate)&&measuredSource(candidate)});
 }
 export const hasCompleteMeasuredVocalTiming=candidate=>measuredVocalCoverage(candidate).complete;
 export const measuredSelectionProtected=candidate=>timingQuality(candidate).alignment==='listening_reviewed'
@@ -67,7 +79,7 @@ export function lyricResponseLifetimeMs(response) {
   const timing=response.metadata.lyric_timing;
   const complete=vocalCoverage((response.lines??[]).map(line=>({...line,text:line.original})),{
    duration:response.song?.duration??MAX_LYRIC_SECONDS,durationResolution:timing?.durationResolution??0,
-   provenance:validTimingProvenance(timing)&&timing.source.split(':')[1]===String(response.song?.id)}).complete;
+   provenance:timing?.corroboration?validCorroboratedResponse(response):validTimingProvenance(timing)&&timing.source.split(':')[1]===String(response.song?.id)}).complete;
   if(!complete)return 300000;
  }
  return 86400000;
@@ -82,7 +94,8 @@ export function chooseMeasuredLyricCandidate(current,candidate) {
  const a=timingQuality(current),b=timingQuality(candidate);
  if(a.usable&&b.usable&&!measuredSelectionProtected(current)) {
   const left=measuredVocalCoverage(current),right=measuredVocalCoverage(candidate);
-  if(right.covered*Math.max(1,left.total)>left.covered*Math.max(1,right.total))return candidate;
+  const gain=right.covered*Math.max(1,left.total)-left.covered*Math.max(1,right.total);
+  if(gain>0||gain===0&&right.covered>0&&current.lyrics.timingSource?.corroboration&&!candidate.lyrics.timingSource?.corroboration)return candidate;
  }
  return current;
 }

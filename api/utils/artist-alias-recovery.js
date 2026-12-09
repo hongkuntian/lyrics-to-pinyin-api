@@ -1,4 +1,6 @@
 import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,sameRecordingVersions,recordingScore} from './recording-match.js';
+import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
+import {simplifyRecordingScript} from './recording-script.js';
 import {validArtistIdentity} from './artist-identities.js';
 import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY,recoveredReviewedSpotifyNames} from './spotify-reviewed-source.js';
 import {ARTIST_DISCOVERY_CAPABILITY,recoveredDiscoveryNames,validDiscoveryIdentity} from './artist-discovery.js';
@@ -59,6 +61,59 @@ function eligible(song,request) {
     &&request.creditedArtistNames.length===song.creditedArtistNames.length&&request.creditedArtistNames.every(text)
     &&new Set(request.creditedArtistNames.map(normalizeRecordingText)).size===request.creditedArtistNames.length;
 }
+const latinToken=String.raw`[\p{Script=Latin}\p{M}]+`;
+const latinName=String.raw`${latinToken}(?:[ '.’\-]${latinToken})*`;
+const hanName=String.raw`[\p{Script=Han}]{2,32}`;
+const latinFirst=new RegExp(`^(${latinName})(${hanName})$`,'u');
+const hanFirst=new RegExp(`^(${hanName})(${latinName})$`,'u');
+
+function bilingualParts(value) {
+  if(!text(value))return null;
+  const normalized=value.normalize('NFC'),first=latinFirst.exec(normalized),last=first?null:hanFirst.exec(normalized);
+  if(!first&&!last)return null;
+  const latin=first?first[1]:last[2],han=first?first[2]:last[1];
+  if(sensitive.test(latin)||/\b(?:and|group|duo|trio|feat|featuring|present[sz]?)\b/iu.test(latin)
+    ||latin.split(/[ '.’\-]/u).some(token=>[...token].filter(c=>/\p{Script=Latin}/u.test(c)).length<2))return null;
+  return {latin:latin.toLowerCase(),han:simplifyRecordingScript(han)};
+}
+
+export function hasBilingualArtistRequest(request) {
+  return request?.recordingProvider==='spotify'&&typeof request.creditedArtistsComplete==='boolean'
+    &&/^[a-f0-9]{64}$/.test(request.spotifyRequestHash??'')
+    &&request.creditedArtistNames?.length===1&&request.creditedArtistIDs?.length===1
+    &&/^[A-Za-z0-9]{22}$/.test(request.creditedArtistIDs[0])&&!!bilingualParts(request.creditedArtistNames[0]);
+}
+
+export function bilingualArtistCandidate(song,request) {
+  return hasBilingualArtistRequest(request)&&eligible(song,request)
+    &&song.creditedArtistNames.length===1
+    &&normalizeRecordingText(song.album)===normalizeRecordingText(request.album)
+    &&song.artist===song.creditedArtistNames[0]&&song.creditedArtistNames[0]!==request.creditedArtistNames[0];
+}
+
+export function buildBilingualArtistEvidence(song,request,profile,verifiedPerformerIDs) {
+  if(!bilingualArtistCandidate(song,request)||song.creditedArtistIDs?.length!==1||!positiveID(song.creditedArtistIDs[0])
+    ||profile?.id!==song.creditedArtistIDs[0]||profile?.name!==song.creditedArtistNames[0]
+    ||!Array.isArray(profile.names)||!profile.names.every(text)||profile.names.length>32
+    ||!Array.isArray(verifiedPerformerIDs)||verifiedPerformerIDs.length<1||verifiedPerformerIDs.length>3
+    ||verifiedPerformerIDs.some(id=>typeof id!=='string'||!positiveID(id))
+    ||!same(verifiedPerformerIDs,[...new Set(verifiedPerformerIDs)].sort())
+    ||!verifiedPerformerIDs.includes(profile.id))return null;
+  const parts=bilingualParts(request.creditedArtistNames[0]),names=[...new Set(profile.names)];
+  const latin=names.filter(name=>name.normalize('NFC').toLowerCase()===parts.latin);
+  const han=names.filter(name=>new RegExp('^'+hanName+'$','u').test(name)&&simplifyRecordingScript(name)===parts.han);
+  if(latin.length!==1||han.length!==1||![latin[0],han[0]].includes(profile.name))return null;
+  return {version:1,policy:BILINGUAL_ARTIST_POLICY,spotifyRequestHash:request.spotifyRequestHash,
+    source:sourceSignature(song),request:requestSignature(request),profile:{id:profile.id,name:profile.name,latin:latin[0],han:han[0]},verifiedPerformerIDs};
+}
+
+function recoveredBilingualNames(song,request,evidence) {
+  const p=evidence.profile;
+  if(!p)return null;
+  const reconstructed=buildBilingualArtistEvidence(song,request,{id:p.id,name:p.name,names:[p.latin,p.han]},evidence.verifiedPerformerIDs);
+  return reconstructed&&same(reconstructed,evidence)?[...request.creditedArtistNames]:null;
+}
+
 function assignments(performers,requested) {
   const found=[];
   const visit=(index,used,chosen)=>{
@@ -93,6 +148,7 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
 export function recoveredArtistNames(song,request) {
   try {
     const e=song.artistAliasEvidence;
+    if(e?.policy===BILINGUAL_ARTIST_POLICY)return recoveredBilingualNames(song,request,e);
     if(e?.policy===ARTIST_DISCOVERY_CAPABILITY)return recoveredDiscoveryNames(song,request);
     if(e?.policy===SPOTIFY_REVIEWED_SOURCE_CAPABILITY)return recoveredReviewedSpotifyNames(song,request);
     if(e?.policy===ARTIST_ID_ALIAS_POLICY&&song.source==='netease'||e?.policy===QQ_ARTIST_ID_ALIAS_POLICY&&song.source==='qq')return recoveredIdentityNames(song,request);

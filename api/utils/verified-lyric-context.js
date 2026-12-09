@@ -1,3 +1,4 @@
+import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
 import {createHash} from 'node:crypto';
 import {BoundedCache} from './bounded-cache.js';
 import {getCached,setLyricsCached,cacheUnavailable,suspendCache} from './cache.js';
@@ -31,7 +32,8 @@ export function createVerifiedContextCache({redis,getFn=getCached,setFn=setLyric
   &&Number.isFinite(value.metadata?.acquisition_started_at)&&Number.isFinite(value.verifiedAtMS)&&value.verifiedAtMS<=now()+5000&&Number.isFinite(value.expiresAtMS)&&value.expiresAtMS>now()
   &&value.expiresAtMS-value.verifiedAtMS<=ttlMs&&Array.isArray(value.hints)&&value.hints.length<=1
   &&value.hints.every(h=>h&&['LRCAPI','NeteaseAPI','QQMusicAPI'].includes(h.provider)&&/^\d{1,20}$/.test(h.id??'')&&h.signature&&String(h.signature.id)===h.id&&h.signature.lyricsData===undefined
-    &&typeof h.signature.artist==='string'&&typeof h.signature.title==='string'&&Number.isFinite(h.signature.duration)&&h.target&&typeof h.target.artist==='string'&&typeof h.target.title==='string'&&Number.isFinite(h.target.duration)&&h.target.lyricsData===undefined)
+    &&typeof h.signature.artist==='string'&&typeof h.signature.title==='string'&&Number.isFinite(h.signature.duration)&&h.target&&typeof h.target.artist==='string'&&typeof h.target.title==='string'&&Number.isFinite(h.target.duration)&&h.target.lyricsData===undefined
+    &&(h.bilingualArtistProof===undefined||kind==='spotify'&&h.provider==='NeteaseAPI'&&h.bilingualArtistProof?.policy===BILINGUAL_ARTIST_POLICY))
   &&(kind==='catalog'?Array.isArray(value.aliases)&&value.aliases.length<=8&&value.aliases.every(a=>a&&typeof a.artist==='string'&&typeof a.title==='string'&&Number.isFinite(a.duration))&&verifiedCatalogProof(value.resolution,request):value.proof?.version==='verified-spotify-source-1'&&/^[a-f0-9]{64}$/.test(value.proof.sourceHash??''));}catch{return false;}};
  return {
   async read(request,kind='catalog'){
@@ -63,7 +65,9 @@ export function createVerifiedContextCache({redis,getFn=getCached,setFn=setLyric
    // its search reads the reviewed ID directly. Either replaces any older hint
    // with none.
    if(candidate.api.name==='QQMusicAPI'&&candidate.song.artistAliasEvidence&&candidate.target?.creditedArtistsComplete===false)return {...context,metadata,hints:[]};
-   return {...context,metadata,hints:[{provider:candidate.api.name,id:String(candidate.song.id),signature:sourceSignature(candidate.song),target:sourceTarget(candidate.target)}]};
+   return {...context,metadata,hints:[{provider:candidate.api.name,id:String(candidate.song.id),signature:sourceSignature(candidate.song),target:sourceTarget(candidate.target),
+     ...(context.kind==='spotify'&&candidate.api.name==='NeteaseAPI'&&candidate.song.artistAliasEvidence?.policy===BILINGUAL_ARTIST_POLICY
+       ?{bilingualArtistProof:structuredClone(candidate.song.artistAliasEvidence)}:{})}]};
   },
   requireCatalogRefresh(context,acquisitionStartedAt){
    // Use the same acquisition ordering as a positive update, so a late

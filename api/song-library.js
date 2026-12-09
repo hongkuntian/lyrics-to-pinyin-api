@@ -29,6 +29,7 @@ import {selectionV2,explanationRecipe,selectionFor,explanationBody,explanationKe
 import {reserveExplanation,claimExplanation,finishExplanation,publicExplanation,existingExplanation} from './utils/song-library/study-store.js';
 
 import {createLyricSourceLoader} from './utils/lyric-search.js';
+import {permitsSpotifyTiming,corroborationPrimaryResponse} from './utils/spotify-corroboration-cache.js';
 import {withDeadline} from './utils/fetch-json.js';
 import {selectedSourceRequest,makeSelectedDocument} from './utils/song-library/selected-source.js';
 import {annotationFor,pronunciationKey,enabledProfiles} from './utils/pronunciation-aids.js';
@@ -38,12 +39,17 @@ import {lyricResponseLifetimeMs} from './utils/lyric-selection.js';
 import {responseTimingRejectionReason,SOURCE_DURATION_OVERRUN} from './utils/timing-plausibility.js';
 
 export const config={maxDuration:300,supportsResponseStreaming:true};
-const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh'],annotations:['documentID','sourceHash','language','revisionID'],report_annotation:['documentID','sourceHash','language','revisionID','noteID','detail'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
+const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh','lyric_sources_version'],annotations:['documentID','sourceHash','language','revisionID'],report_annotation:['documentID','sourceHash','language','revisionID','noteID','detail'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
   starters:['languages'],starter_event:['shown','picked'],...preparedActions};
+// A corrupt request pointer can be replaced under its own lookup lease. Never
+// publish that head while a fresh source is being acquired.
+function validStoredSpotifyDocument(value,recording) {
+  try {publicDocument(value,recording);return true;}catch{return false;}
+}
 export function lyricLoader(handler=createMusicRomanizeService()) {
-  return async (recording,{refresh=false,delivery}={})=> {
+  return async (recording,{refresh=false,delivery,sourceVersion=2}={})=> {
     const result={code:200,setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
-    await handler({method:'POST',...(delivery?{lyricDelivery:delivery}:{}),body:{...(isSpotifyRecording(recording)?{recording}:recording),options:{tone_style:'marks',separator:' ',case:'lower',lyric_sources_version:2,...(refresh?{refresh:true}:{})}}},result);
+    await handler({method:'POST',...(delivery?{lyricDelivery:delivery}:{}),body:{...(isSpotifyRecording(recording)?{recording}:recording),options:{tone_style:'marks',separator:' ',case:'lower',lyric_sources_version:sourceVersion,...(refresh?{refresh:true}:{})}}},result);
     if(result.code!==200) throw new LibraryError(result.body?.code??'lyrics_unavailable',result.code);
     return result.body;
   };
@@ -154,13 +160,22 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
       }
       if(input.action==='lyrics') {
         if(input.refresh!==undefined && input.refresh!==true && input.refresh!=='true') throw new LibraryError('invalid_request',400);
-        const recording=recordingRequest(input.recording),key=lyricRequestKey(recording),explicit=Boolean(input.refresh);
+        const recording=recordingRequest(input.recording),spotify=isSpotifyRecording(recording);
+        const sourceVersion=input.lyric_sources_version??2;
+        if(input.lyric_sources_version!==undefined&&(!spotify||![1,2,3].includes(input.lyric_sources_version)))throw new LibraryError('invalid_request',400);
+        const key=lyricRequestKey(recording,sourceVersion),explicit=Boolean(input.refresh);
         const playbackDuration=isSpotifyRecording(recording)?recording.metadata.duration_ms/1000:recording.duration;
         const legacyKey=requestKey(recording);
         const readDocument=async()=>await db.documentForRequest(key,selectionRevision)
           ??(legacyKey===key?null:await db.documentForRequest(legacyKey,selectionRevision));
         const exactRequest=Boolean(reviewedWordTimingFor(recording));
-        const invalid=value=>lyricSourceNeedsRefreshFn(value.response,recording)
+        const checked=new WeakMap();
+        const validStored=value=>{
+          if(!checked.has(value))checked.set(value,validStoredSpotifyDocument(value,recording));
+          return checked.get(value);
+        };
+        const invalid=value=>spotify&&(!permitsSpotifyTiming(value.response,recording,sourceVersion)
+          ||!validStored(value))||lyricSourceNeedsRefreshFn(value.response,recording)
           ||(reviewedWordTimingMarker(value.response)&&!matchesReviewedWordTiming(value.response,recording));
         const hasOverrunningTiming=value=>responseTimingRejectionReason(value.response,playbackDuration)===SOURCE_DURATION_OVERRUN;
         const publishStored=value=>{
@@ -191,7 +206,16 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
               // First acquisition may reuse the current selection policy's
               // already-verified provider cache. Existing stale documents and
               // explicit reloads still demand a new source check.
-              const candidate=makeDocument(recording,await measure('lyrics_lookup',()=>loadLyrics(recording,{refresh:explicit||Boolean(doc),delivery:req.lyricDelivery})),selectionRevision);
+              const response=await measure('lyrics_lookup',()=>loadLyrics(recording,{refresh:explicit||Boolean(doc),delivery:req.lyricDelivery,sourceVersion}));
+              let candidate;
+              try {
+                if(spotify&&!permitsSpotifyTiming(response,recording,sourceVersion))throw new LibraryError('recording_mismatch');
+                candidate=makeDocument(recording,response,selectionRevision);
+              } catch(error) {
+                const primary=corroborationPrimaryResponse(response);
+                if(!primary)throw error;
+                candidate=makeDocument(recording,primary,selectionRevision);
+              }
               req.lyricDelivery?.signal.throwIfAborted();
               // Preserve valid line/word timing on a worse fallback. Equal
               // quality may replace the edition; rejected old sources cannot win.
@@ -201,8 +225,12 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
                 &&(hasHanLyricText(doc?.response)||hasHanLyricText(candidate.response)));
               const rejectedTimingID=doc&&!isSpotifyRecording(recording)&&hasOverrunningTiming(doc)?doc.id:null;
               const selected=keep?doc:candidate;
-              doc=await measure('document_save',()=>db.saveDocument({...selected,requestKey:key},{
-                replaceID:doc?.id,rejectedTimingID,lookupOwner:owner,exactRequest:isolated,legacyRequestKey:key===legacyKey?null:legacyKey,
+              // An inconclusive refresh must never renew a donor's verification or head age.
+              const reusedProof=doc?.response.metadata.lyric_timing?.corroboration && selected.id===doc.id
+                &&selected.response.metadata.corroboration_verified_at_ms===doc.response.metadata.corroboration_verified_at_ms;
+              const restorePayload=spotify&&doc?.id===selected.id&&!validStored(doc);
+              if(!reusedProof||restorePayload)doc=await measure('document_save',()=>db.saveDocument({...selected,requestKey:spotify?legacyKey:key},{
+                replaceID:doc?.id,rejectedTimingID,lookupOwner:owner,exactRequest:isolated,spotifySourceVersion:sourceVersion,restorePayload,legacyRequestKey:key===legacyKey?null:legacyKey,
               }));
               // If the save encountered a different pointer, apply the same
               // stale-source checks used when reading it from the library.

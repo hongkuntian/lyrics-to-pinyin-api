@@ -1,3 +1,4 @@
+import {validCorroboratedTiming} from './corroborated-word-timing.js';
 // Optional measured cues must describe the exact emitted text. Gaps are valid;
 // a grapheme, surrogate pair or source token is never split to manufacture cues.
 const segmenter=new Intl.Segmenter('und',{granularity:'grapheme'});
@@ -77,6 +78,7 @@ const sourcePattern=/^(?:netease:\d{1,20}:yrc|kugou:\d{1,20}:krc|qq:\d{1,20}:qrc
 const validResolution=(value,source)=>value===undefined||value===1&&/^qq:\d{1,20}:qrc$/.test(source??'');
 export function validSourceTiming(lyrics,sourceID=lyrics?.songId) {
  return /^\d{1,20}$/.test(String(sourceID??''))&&String(lyrics?.songId)===String(sourceID)
+  &&!Object.hasOwn(lyrics?.timingSource??{},'corroboration')
   &&Object.hasOwn(sourceFormats,lyrics?.source??'')
   &&lyrics.timingSource?.source===`${lyrics.source}:${sourceID}:${sourceFormats[lyrics.source]}`
   &&validResolution(lyrics.durationResolution,lyrics.timingSource?.source)
@@ -110,11 +112,16 @@ export function validTimingProvenance(value) {
   &&sourcePattern.test(value.source??'')&&/^[a-f0-9]{64}$/.test(value.revision??'')
   &&validResolution(value.durationResolution,value.source);
 }
-export function attachVocalTiming(response,lyrics,{provider,recordingID,sourceID}) {
+export function attachVocalTiming(response,lyrics,{provider,recordingID,sourceID,corroboratedTargetMS}) {
  const source=lyrics?.timingSource;
  const provenance={version:1,provider,recordingID,source:source?.source,revision:source?.revision,
+  ...(source?.corroboration?{corroboration:source.corroboration}:{}),
   ...(lyrics?.durationResolution!==undefined?{durationResolution:lyrics.durationResolution}:{})};
- const accepted=validSourceTiming(lyrics,sourceID)&&validTimingProvenance(provenance);
+ const corroborated=source?.corroboration&&provider==='spotify'&&Number.isSafeInteger(corroboratedTargetMS)
+  &&lyrics.source==='netease'&&String(lyrics.songId)===String(sourceID)
+  &&validCorroboratedTiming({lines:response.lines,timing:source,primaryID:sourceID,
+   primaryDurationMS:Math.round(response.song.duration*1000),targetDurationMS:corroboratedTargetMS});
+ const accepted=(validSourceTiming(lyrics,sourceID)||corroborated)&&validTimingProvenance(provenance);
  response.lines=response.lines.map(line=>{
   const {vocalTiming,...rest}=line;
   return {...rest,...(accepted&&validVocalTiming(line,{duration:response.song.duration??MAX_LYRIC_SECONDS,

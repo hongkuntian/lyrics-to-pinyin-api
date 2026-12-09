@@ -1,8 +1,10 @@
+import {permitsSpotifyTiming} from '../spotify-corroboration-cache.js';
 import {createHash} from 'node:crypto';
 import {LibraryError} from './store.js';
 import {validLyricStructure} from '../lyric-annotations.js';
 import {timingQuality} from '../lyric-selection.js';
 import {validTimingProvenance} from '../vocal-timing.js';
+import {BILINGUAL_ARTIST_POLICY} from '../bilingual-artist-policy.js';
 import {recordingScore} from '../recording-match.js';
 
 const matchEvidence=new WeakMap();
@@ -58,6 +60,8 @@ export function canonicalJSON(value) {
   return encode(value);
 }
 export const spotifyHash=value=>createHash('sha256').update(canonicalJSON(value),'utf8').digest('hex');
+// Acquisition capabilities scope only mutable lookup leases and pointers.
+export const spotifyLyricPointer=(hash,version)=>version===3?spotifyHash(['spotify-lyric-lookup-3',hash]):hash;
 export function spotifyRequestHash(value) {
   const r=spotifyRecording(value),m=r.metadata;
   return spotifyHash(['spotify-request-3',r.item_id,r.requested_item_id??null,r.market??null,m.observation,m.artists_complete,m.title,m.artists,m.artist_ids??null,m.album??null,m.duration_ms,m.isrc??null,m.explicit??null]);
@@ -65,12 +69,26 @@ export function spotifyRequestHash(value) {
 export const spotifyRecordingKey=r=>spotifyHash(['spotify-recording-2',spotifyRecording(r).item_id]);
 export function spotifySearchRequest(value) {
   const r=spotifyRecording(value),m=r.metadata;
-  return {recordingProvider:'spotify',recordingItemID:r.item_id,creditedArtistNames:[...m.artists],creditedArtistsComplete:m.artists_complete,...(m.artist_ids?{creditedArtistIDs:[...m.artist_ids]}:{}),artist:m.artists.join(' & '),title:m.title,
+  return {recordingProvider:'spotify',recordingItemID:r.item_id,spotifyRequestHash:spotifyRequestHash(r),creditedArtistNames:[...m.artists],creditedArtistsComplete:m.artists_complete,...(m.artist_ids?{creditedArtistIDs:[...m.artist_ids]}:{}),artist:m.artists.join(' & '),title:m.title,
     ...(m.album!==undefined?{album:m.album}:{}),duration:m.duration_ms/1000,...(m.isrc?{isrc:m.isrc}:{}),...(m.explicit!==undefined?{explicit:m.explicit}:{})};
 }
 // Legacy source-only documents may predate structured candidate evidence.
 // When supplied, full credits and recovery proof must survive save/reopen.
-export function validSpotifyCandidate(candidate,recording) {
+export function bilingualArtistBinding(candidate,requestHash,sourceHash) {
+  return spotifyHash([BILINGUAL_ARTIST_POLICY,requestHash,sourceHash,candidate.artistAliasEvidence]);
+}
+export function validSpotifyCandidate(candidate,recording,response) {
+  const evidence=candidate?.artistAliasEvidence,marker=response?.metadata?.bilingual_artist_binding;
+  if(evidence?.policy===BILINGUAL_ARTIST_POLICY||marker!==undefined) {
+    if(evidence?.policy!==BILINGUAL_ARTIST_POLICY||typeof marker!=='string')return false;
+    try {
+      const source=sourceCapsule(response),r=spotifySearchRequest(recording);
+      return source.provider==='netease'&&candidate.source==='netease'&&String(candidate.id)===source.itemID
+        &&candidate.title===source.title&&candidate.artist===source.artist&&candidate.album===source.album
+        &&candidate.duration===response.song.duration&&recordingScore(candidate,r)>=0
+        &&marker===bilingualArtistBinding(candidate,r.spotifyRequestHash,spotifyHashes(recording,source,response.metadata.selection_revision).sourceHash);
+    }catch{return false;}
+  }
   if(candidate?.creditedArtistNames===undefined&&candidate?.artistAliasEvidence===undefined)return true;
   try{return recordingScore(candidate,spotifySearchRequest(recording))>=0;}catch{return false;}
 }
@@ -108,7 +126,8 @@ export function spotifyHashes(r,s,selectionRevision) {
   const documentID=spotifyHash(['spotify-document-3',recordingKey,sourceHash,selectionRevision,requestHash]);
   return {recordingKey,requestHash,contextHash,textRevision,timingRevision,readingRevision,sourceHash,documentID};
 }
-export function synchronizationEligible(response) {
+export function synchronizationEligible(response,recording) {
+  if(!permitsSpotifyTiming(response,recording))return false;
   const p=response.metadata?.lyric_timing;
   const lyrics={lines:response.lines,...(validTimingProvenance(p)?{
     source:independentProvider(response.metadata.source),songId:response.song.id,timingSource:{source:p.source,revision:p.revision},
@@ -124,7 +143,7 @@ export function spotifyBinding(r,s,selectionRevision,response,{durable=false}={}
     source:{provider:s.provider,itemID:s.itemID,metadataOrigin:'independent_lyric_source',contextHash:h.contextHash},
     sourceHash:h.sourceHash,textRevision:h.textRevision,timingRevision:h.timingRevision,readingRevision:h.readingRevision,selectionRevision,
     match:{method:'request_metadata_match',policy:SPOTIFY_MATCH_POLICY,spotifyCatalogVerified:false,acousticVerified:false},
-    synchronizationEligible:synchronizationEligible(response)};
+    synchronizationEligible:synchronizationEligible(response,r)};
 }
 export function verifySpotifyBinding(binding,r,s,selectionRevision,response,{durable=false}={}) {
   const expected=spotifyBinding(r,s,selectionRevision,response,{durable});

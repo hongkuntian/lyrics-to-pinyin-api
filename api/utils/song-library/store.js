@@ -1,4 +1,5 @@
-import {isSpotifyRecording,spotifyHashes,spotifyBinding,canonicalJSON,modelContextFromSource,sourceCapsule,validSpotifyCandidate} from './spotify-recording.js';
+import {permitsSpotifyTiming} from '../spotify-corroboration-cache.js';
+import {isSpotifyRecording,spotifyLyricPointer,spotifyHashes,spotifyBinding,canonicalJSON,modelContextFromSource,sourceCapsule,validSpotifyCandidate} from './spotify-recording.js';
 import {canonicalTarget} from './languages.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {currentTranslationSQL,publishRevision,revisions} from './revisions.js';
@@ -18,11 +19,17 @@ export const digest=value=>createHash('sha256').update(typeof value==='string'?v
 const first=async(db,sql,args=[])=> (await db.query(sql,args)).rows[0] ?? null;
 const lockLookup=(db,key,revision,owner)=>first(db,`SELECT owner FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2
   AND owner=$3 AND expires_at>now() FOR UPDATE`,[key,revision,owner]);
+function canonicalRequestKey(row) {
+  const hash=row.request_evidence?.requestHash;
+  if(hash && (row.request_key===hash || row.request_key===spotifyLyricPointer(hash,3)))return hash;
+  return null; // Preserve the row ID for a lease-owned repair.
+}
 const document=row=>row && (selectedDocumentFromRow(row)??bindAppleTimingRequest({id:row.id,recordingKey:row.recording_key,sourceHash:row.source_hash,
   canonicalRecordingID:row.canonical_recording_id??null,textRevision:row.text_revision??null,timingRevision:row.timing_revision??null,readingRevision:row.reading_revision??null,
   ...(row.source_capsule?{sourceCapsule:row.source_capsule,modelContext:row.model_context,
-    ...(row.request_recording?{requestRecording:row.request_recording,requestEvidence:row.request_evidence,requestKey:row.request_key}:{})}:{}),
-  selectionRevision:row.selection_revision,checkedAt:row.checked_at??null,response:{...row.response,...(row.song_details?{song_details:row.song_details}:{}),...(row.provider_translation?{provider_translation:row.provider_translation}:{})},structure:row.structure},row.request_key));
+    ...(row.request_recording?{requestRecording:row.request_recording,requestEvidence:row.request_evidence,requestKey:canonicalRequestKey(row)}:{})}:{}),
+  selectionRevision:row.selection_revision,checkedAt:row.checked_at??null,response:{...row.response,...(row.response?.metadata?.lyric_timing?.corroboration && row.request_recording
+    ?{metadata:{...row.response.metadata,corroboration_verified_at_ms:row.request_evidence?.corroborationVerifiedAtMS}}:{}),...(row.song_details?{song_details:row.song_details}:{}),...(row.provider_translation?{provider_translation:row.provider_translation}:{})},structure:row.structure},row.request_key));
 const publicJob=row=>({id:row.id,state:row.state,documentID:row.document_id,target:row.target,errorCode:row.error_code});
 
 
@@ -138,7 +145,7 @@ export class SongLibraryStore {
       validateSelectedDocument(stored);return stored.sourceHash===doc.sourceHash;
     } catch {return false;}
   }
-  async saveDocument(value,{replaceID=null,rejectedTimingID=null,lookupOwner=null,exactRequest=false,legacyRequestKey=null}={}) {
+  async saveDocument(value,{replaceID=null,rejectedTimingID=null,lookupOwner=null,exactRequest=false,legacyRequestKey=null,spotifySourceVersion=2,restorePayload=false}={}) {
     // Selected sources use private registration, never automatic request maps.
     if(value.selectedSourceCapsule||value.selectedSource)throw new LibraryError('invalid_source',400);
     const spotify=Boolean(value.sourceCapsule);
@@ -147,7 +154,9 @@ export class SongLibraryStore {
       const r=value.requestRecording,s=value.sourceCapsule;
       if(!isSpotifyRecording(r))throw new LibraryError('invalid_recording',400);
       const h=spotifyHashes(r,s,value.selectionRevision),binding=spotifyBinding(r,s,value.selectionRevision,value.response,{durable:true});
-      if(!validSpotifyCandidate(value.requestEvidence?.candidate,r)||value.requestKey!==h.requestHash||value.id!==h.documentID||value.sourceHash!==h.sourceHash||value.recordingKey!==h.recordingKey
+      if(!permitsSpotifyTiming(value.response,r,spotifySourceVersion)
+        ||value.response.metadata.lyric_timing?.corroboration&&value.requestEvidence?.corroborationVerifiedAtMS!==value.response.metadata.corroboration_verified_at_ms
+        ||!validSpotifyCandidate(value.requestEvidence?.candidate,r,value.response)||value.requestEvidence?.bilingualArtistBinding!==value.response.metadata.bilingual_artist_binding||value.requestKey!==h.requestHash||value.id!==h.documentID||value.sourceHash!==h.sourceHash||value.recordingKey!==h.recordingKey
         ||value.textRevision!==h.textRevision||value.timingRevision!==h.timingRevision||value.readingRevision!==h.readingRevision
         ||value.requestEvidence?.requestHash!==h.requestHash||value.requestEvidence?.sourceHash!==h.sourceHash
         ||value.canonicalRecordingID!=null||canonicalJSON(value.structure)!==canonicalJSON(s.structure)
@@ -155,14 +164,27 @@ export class SongLibraryStore {
         ||canonicalJSON(value.requestEvidence.source)!==canonicalJSON(binding.source)||canonicalJSON(value.requestEvidence.match)!==canonicalJSON(binding.match)
         ||canonicalJSON(value.modelContext)!==canonicalJSON(modelContextFromSource(s)))throw new LibraryError('recording_mismatch');
     }
+    const pointer=spotify?spotifyLyricPointer(value.requestKey,spotifySourceVersion):value.requestKey;
     return this.db.transaction(async db=> {
       if(lookupOwner) {
-        const lease=await lockLookup(db,value.requestKey,value.selectionRevision,lookupOwner);
+        const lease=await lockLookup(db,pointer,value.selectionRevision,lookupOwner);
         if(!lease) throw new LibraryError('lookup_superseded');
       }
       const {song_details,provider_translation,...lyricResponse}=value.response;
       await db.query(`INSERT INTO lyric_documents(id,recording_key,source_hash,selection_revision,response,structure,translation_identity)
         VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING`,[value.id,value.recordingKey,value.sourceHash,value.selectionRevision,JSON.stringify(lyricResponse),JSON.stringify(value.structure),translationIdentity(value)]);
+      // The recomputed content ID and revisions were verified above. A fresh
+      // acquisition may repair damaged bytes under that same ID while keeping
+      // all dependent learning and translation references attached.
+      if(spotify&&restorePayload&&lookupOwner&&replaceID===value.id) {
+        await db.query(`UPDATE lyric_documents SET response=$2,structure=$3,source_capsule=$4,
+          model_context=$5,text_revision=$6,timing_revision=$7,reading_revision=$8
+          WHERE id=$1 AND recording_key=$9 AND source_hash=$10 AND selection_revision=$11
+          AND EXISTS (SELECT 1 FROM lyric_requests WHERE request_key=$12 AND selection_revision=$11 AND document_id=$1)`,
+          [value.id,JSON.stringify(lyricResponse),JSON.stringify(value.structure),JSON.stringify(value.sourceCapsule),
+            JSON.stringify(value.modelContext),value.textRevision,value.timingRevision,value.readingRevision,
+            value.recordingKey,value.sourceHash,value.selectionRevision,pointer]);
+      }
       if(spotify) {
         await db.query(`UPDATE lyric_documents SET source_capsule=$2,model_context=$3,text_revision=$4,timing_revision=$5,reading_revision=$6
           WHERE id=$1 AND source_capsule IS NULL`,[value.id,JSON.stringify(value.sourceCapsule),JSON.stringify(value.modelContext),value.textRevision,value.timingRevision,value.readingRevision]);
@@ -196,23 +218,23 @@ export class SongLibraryStore {
         VALUES($1,$2,$3) ON CONFLICT(document_id) DO UPDATE SET song_details=$2,provider_translation=$3,checked_at=now()`,
         [value.id,JSON.stringify(song_details??null),JSON.stringify(provider_translation??null)]);
       await db.query(`INSERT INTO lyric_requests(request_key,selection_revision,document_id) VALUES($1,$2,$3)
-        ON CONFLICT(request_key,selection_revision) DO NOTHING`,[value.requestKey,value.selectionRevision,value.id]);
+        ON CONFLICT(request_key,selection_revision) DO NOTHING`,[pointer,value.selectionRevision,value.id]);
       if(replaceID && lookupOwner) await db.query(`UPDATE lyric_requests SET document_id=$3,checked_at=now()
         WHERE request_key=$1 AND selection_revision=$2 AND document_id=$4 AND EXISTS
           (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$5 AND expires_at>now())`,
-        [value.requestKey,value.selectionRevision,value.id,replaceID,lookupOwner]);
+        [pointer,value.selectionRevision,value.id,replaceID,lookupOwner]);
       if(!spotify && replaceID && lookupOwner && replaceID!==value.id) {
         if(legacyRequestKey) {
           // This lease only owns its scoped pointer. Retire a replaced legacy
           // pointer so it cannot keep admitting generation for the old source.
           await db.query(`DELETE FROM lyric_requests WHERE request_key=$5 AND selection_revision=$2 AND document_id=$4 AND EXISTS
             (SELECT 1 FROM lyric_requests WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3)`,
-            [value.requestKey,value.selectionRevision,value.id,replaceID,legacyRequestKey]);
+            [pointer,value.selectionRevision,value.id,replaceID,legacyRequestKey]);
         } else if(!exactRequest) {
           await db.query(`UPDATE lyric_requests SET document_id=$3,checked_at=now()
             WHERE selection_revision=$2 AND document_id=$4 AND EXISTS
               (SELECT 1 FROM lyric_requests WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3)`,
-            [value.requestKey,value.selectionRevision,value.id,replaceID]);
+            [pointer,value.selectionRevision,value.id,replaceID]);
         }
       }
       if(spotify) {
@@ -221,10 +243,10 @@ export class SongLibraryStore {
         await db.query(`UPDATE lyric_requests SET request_recording=$4,request_evidence=$5,checked_at=now()
           WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3 AND EXISTS
             (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$6 AND expires_at>now())`,
-          [value.requestKey,value.selectionRevision,value.id,JSON.stringify(value.requestRecording),JSON.stringify(value.requestEvidence),lookupOwner]);
+          [pointer,value.selectionRevision,value.id,JSON.stringify(value.requestRecording),JSON.stringify(value.requestEvidence),lookupOwner]);
       }
       return document(await first(db,`SELECT d.*,r.checked_at,r.selection_revision AS selection_revision,r.request_key,r.request_recording,r.request_evidence,x.song_details,x.provider_translation FROM lyric_requests r JOIN lyric_documents d ON d.id=r.document_id LEFT JOIN lyric_document_extras x ON x.document_id=d.id
-        WHERE r.request_key=$1 AND r.selection_revision=$2`,[value.requestKey,value.selectionRevision]));
+        WHERE r.request_key=$1 AND r.selection_revision=$2`,[pointer,value.selectionRevision]));
     });
   }
   async documentForRequest(key,revision) {

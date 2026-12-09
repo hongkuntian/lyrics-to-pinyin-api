@@ -1,4 +1,5 @@
-import {isSpotifyRecording,spotifyRecording,spotifyRequestHash,sourceCapsule,spotifyHashes,spotifyBinding,verifySpotifyBinding,modelContextFromSource,spotifyMatchEvidence,validSpotifyCandidate} from './spotify-recording.js';
+import {permitsSpotifyTiming} from '../spotify-corroboration-cache.js';
+import {isSpotifyRecording,spotifyRecording,spotifyRequestHash,spotifyLyricPointer,sourceCapsule,spotifyHashes,spotifyBinding,verifySpotifyBinding,modelContextFromSource,spotifyMatchEvidence,validSpotifyCandidate} from './spotify-recording.js';
 import {digest,LibraryError} from './store.js';
 import {reviewedSpeakerLabels,validLyricStructure} from '../lyric-annotations.js';
 import {isRejectedRecordingLyrics} from '../rejected-lyrics.js';
@@ -22,7 +23,7 @@ export function recordingRequest(value) {
 }
 export const requestKey=request=>{if(isSpotifyRecording(request))return spotifyRequestHash(request);const {account_storefront,isrc,...identity}=recordingRequest(request);return digest(identity);};
 // Storefront scope is for the lookup lease and current pointer, not a document identity.
-export const lyricRequestKey=request=>isSpotifyRecording(request)?requestKey(request)
+export const lyricRequestKey=(request,sourceVersion=2)=>isSpotifyRecording(request)?spotifyLyricPointer(requestKey(request),sourceVersion)
   :digest(['apple-lyric-request-2',requestKey(request),request.account_storefront??null]);
 export function matchesAppleTimingRequest(document,request) {
   const key=appleTimingRequest(document);
@@ -37,7 +38,7 @@ export function makeDocument(request,response,selectionRevision,labels=isSpotify
     (l.timestamp!=null&&(!Number.isFinite(l.timestamp)||l.timestamp<0)))) throw new LibraryError('invalid_source',502);
   if(isSpotifyRecording(request)) {
     if(isRejectedRecordingLyrics(response.lines.map(l=>({text:l.original})),request))throw new LibraryError('recording_mismatch');
-    if(!validSpotifyCandidate(spotifyMatchEvidence(response),request))throw new LibraryError('recording_mismatch');
+    if(!permitsSpotifyTiming(response,request)||!validSpotifyCandidate(spotifyMatchEvidence(response),request,response))throw new LibraryError('recording_mismatch');
     const source=sourceCapsule(response);
     verifySpotifyBinding(response.recordingBinding,request,source,selectionRevision,response);
     const {recordingBinding,...independentResponse}=response;
@@ -45,7 +46,9 @@ export function makeDocument(request,response,selectionRevision,labels=isSpotify
     return {id:hashes.documentID,recordingKey:hashes.recordingKey,sourceHash:hashes.sourceHash,requestKey:hashes.requestHash,selectionRevision,
       response:independentResponse,structure:source.structure,canonicalRecordingID:null,textRevision:hashes.textRevision,
       timingRevision:hashes.timingRevision,readingRevision:hashes.readingRevision,sourceCapsule:source,modelContext:modelContextFromSource(source),
-      requestRecording:request,requestEvidence:{requestHash:hashes.requestHash,sourceHash:hashes.sourceHash,source:recordingBinding.source,match:recordingBinding.match,
+      requestRecording:request,requestEvidence:{...(response.metadata.bilingual_artist_binding
+        ?{bilingualArtistBinding:response.metadata.bilingual_artist_binding}:{}),...(response.metadata.lyric_timing?.corroboration
+        ?{corroborationVerifiedAtMS:response.metadata.corroboration_verified_at_ms}:{}),requestHash:hashes.requestHash,sourceHash:hashes.sourceHash,source:recordingBinding.source,match:recordingBinding.match,
         candidate:spotifyMatchEvidence(response)??{id:source.itemID,...(source.title?{title:source.title}:{}),...(source.artist?{artist:source.artist}:{}),...(source.album?{album:source.album}:{}),duration:response.song.duration??null}},
       recordingBinding:spotifyBinding(request,source,selectionRevision,response,{durable:true})};
   }

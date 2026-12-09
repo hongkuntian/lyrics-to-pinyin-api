@@ -39,6 +39,7 @@ set. Compatible timing-only upgrades preserve the accepted document's text and
 learning references. See [measured source findings and
 benchmark](docs/research/word-timing-findings.md) for format, identity and
 performance evidence and its limits.
+Spotify accepts capability 3 for corroborated NetEase word cues. The Song Library lyrics action accepts the same option at the top level. See [lyric selection](docs/LYRICS_SELECTION.md#spotify-source-capability-3).
 
 ## Storefront-independent lyric resolution
 
