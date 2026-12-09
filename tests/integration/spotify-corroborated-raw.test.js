@@ -116,3 +116,27 @@ test('an inconclusive memory hit consults the shared result when another worker 
  await winner.call(3,true);
  assert.equal(wordsOf((await slow.call(3)).body).length,words.length);
 });
+
+test('a later refresh compares the actual shared primary before overwriting earlier word cues',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
+ for(const mode of ['inconclusive','changed']){
+   const persisted=new Map(),early=harness({persisted});
+   const started=Promise.withResolvers(),resume=Promise.withResolvers();
+   early.state.beforeSearch=()=>{started.resolve();return resume.promise;};
+   const wordsReady=early.call(3,true);
+   await started.promise;now+=10;
+   let attempts=0;
+   const later=harness({persisted,setCachedFn:async(_,key,data,ttl,observed)=>{
+     if(key.startsWith('spotify:lyrics:')){
+       if(++attempts===1){resume.resolve();await wordsReady;}
+       if(observed!==undefined&&JSON.stringify(observed)!==JSON.stringify(persisted.get(key)??null))return 0;
+     }
+     persisted.set(key,structuredClone(data));return 1;
+   }});
+   later.state.mode=mode;
+   const answer=await later.call(3,true);
+   const expected=mode==='changed'?0:words.length;
+   assert.equal(wordsOf(answer.body).length,expected);
+   assert.equal(wordsOf((await harness({persisted}).call()).body).length,expected);
+ }
+});

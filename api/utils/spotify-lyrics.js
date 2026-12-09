@@ -351,36 +351,33 @@ export function createSpotifyLyricsService(dependencies={}) {
         const entry={response,candidate,metadata:{acquisition_started_at:acquisitionStartedAt}};
         if(canHint)verifiedContext=verifiedContext??contexts.spotify(r,response,acquisitionStartedAt);
         if(verifiedContext)contexts.save(contexts.hint(verifiedContext,selected,acquisitionStartedAt));
-        let old=cache.get(key);
+        const sharedAvailable=()=>redis&&!cacheUnavailable(redis);
+        const write=observed=>withDeadline(()=>setCachedFn(redis,key,entry,ttlMs/1000,observed),cacheTimeoutMs)
+          .catch(error=>suspendCache(redis,error));
         if(uncertain(response)) {
-          const shared=redis&&!cacheUnavailable(redis)?await readShared():null;
-          // Choose the newest assessment, including a decisive replacement by
-          // another instance. A retained observation keeps its original age.
-          old=cache.get(key);
-          const conclusive=value=>value.response.metadata.corroboration_check!=='inconclusive';
-          const current=[old,shared].filter(value=>value&&validCached(value,r,sourceVersion))
-            .sort((a,b)=>b.metadata.acquisition_started_at-a.metadata.acquisition_started_at || Number(conclusive(b))-Number(conclusive(a)))[0];
-          if(current&&(current.metadata.acquisition_started_at>acquisitionStartedAt
-            ||current.metadata.acquisition_started_at===acquisitionStartedAt&&conclusive(current)
-            ||canRetainCorroboratedResponse(current.response,response,r))) {
-            if(current!==old)cache.set(key,current,{ttlMs:current.response.metadata.lyric_timing?.corroboration
-              ?remainingCorroborationMs(current.response):lyricResponseLifetimeMs(current.response)});
-            return {status:200,body:current.response,candidate:current.candidate};
+          // Compare the same shared value in the retention policy and the atomic
+          // write. A racing sheet gets a fresh evaluation, even if it started earlier.
+          let observed=sharedAvailable()?await readShared():null;
+          for(let attempt=0; ; attempt++){
+            const old=cache.get(key);
+            const conclusive=value=>value.response.metadata.corroboration_check!=='inconclusive';
+            const current=[old,observed].filter(value=>value&&validCached(value,r,sourceVersion))
+              .sort((a,b)=>b.metadata.acquisition_started_at-a.metadata.acquisition_started_at || Number(conclusive(b))-Number(conclusive(a)))[0];
+            if(current&&(current.metadata.acquisition_started_at>acquisitionStartedAt
+              ||current.metadata.acquisition_started_at===acquisitionStartedAt&&conclusive(current)
+              ||canRetainCorroboratedResponse(current.response,response,r))) {
+              if(current!==old)cache.set(key,current,{ttlMs:current.response.metadata.lyric_timing?.corroboration
+                ?remainingCorroborationMs(current.response):lyricResponseLifetimeMs(current.response)});
+              return {status:200,body:current.response,candidate:current.candidate};
+            }
+            if(attempt===2||!sharedAvailable()||await write(observed)!==0)break;
+            observed=await readShared();
           }
         }
+        const old=cache.get(key);
         if(!old||acquisitionStartedAt>=(old.metadata.acquisition_started_at??0)){
           cache.set(key,entry,{ttlMs});
-          if(redis&&!cacheUnavailable(redis)){
-            const write=withDeadline(()=>setCachedFn(redis,key,entry,ttlMs/1000),cacheTimeoutMs).catch(error=>suspendCache(redis,error));
-            if(uncertain(response)){
-              // Another worker may have committed after the last shared read.
-              // A rejected write leaves its winning value in Redis.
-              if(await write===0){
-                const winner=await readShared();
-                if(winner&&validCached(winner,r,sourceVersion))return fromCache(winner,'REDIS');
-              }
-            }else waitUntilFn(write);
-          }
+          if(!uncertain(response)&&sharedAvailable())waitUntilFn(write(undefined));
         }
         return {status:200,body:response,candidate};
         }finally{identities.close();}

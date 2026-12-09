@@ -62,10 +62,11 @@ export async function setCached(redis, key, data, ttl = null) {
 // Refresh and ordinary acquisitions share one content key. Commit by acquisition
 // start, so a slow older lookup cannot replace a newer successful refresh.
 // The comparison is atomic across instances and even after a caller times out.
-export async function setLyricsCached(redis, key, data, ttl) {
+export async function setLyricsCached(redis, key, data, ttl, observed) {
   if (cacheUnavailable(redis)) return;
   const script = `
     local previous = redis.call('GET', KEYS[1])
+    if ARGV[6] and (previous or '') ~= ARGV[6] then return 0 end
     if previous then
       local ok, value = pcall(cjson.decode, previous)
       if ok and value.metadata then
@@ -83,8 +84,10 @@ export async function setLyricsCached(redis, key, data, ttl) {
     return 1
   `;
   try {
-    return await redis.eval(script, [key], [JSON.stringify(data), data.metadata.acquisition_started_at, Math.max(1, Math.floor(ttl)), data.catalogRefreshRequired===true?'1':'0',
-      data.response?.metadata?.corroboration_check==='inconclusive'?'1':'0']);
+    const args=[JSON.stringify(data), data.metadata.acquisition_started_at, Math.max(1, Math.floor(ttl)), data.catalogRefreshRequired===true?'1':'0',
+      data.response?.metadata?.corroboration_check==='inconclusive'?'1':'0'];
+    if(observed!==undefined)args.push(observed===null?'':JSON.stringify(observed));
+    return await redis.eval(script,[key],args);
   } catch (error) { suspendCache(redis, error); }
 }
 
