@@ -83,7 +83,7 @@ export async function setLyricsCached(redis, key, data, ttl) {
     return 1
   `;
   try {
-    await redis.eval(script, [key], [JSON.stringify(data), data.metadata.acquisition_started_at, Math.max(1, Math.floor(ttl)), data.catalogRefreshRequired===true?'1':'0',
+    return await redis.eval(script, [key], [JSON.stringify(data), data.metadata.acquisition_started_at, Math.max(1, Math.floor(ttl)), data.catalogRefreshRequired===true?'1':'0',
       data.response?.metadata?.corroboration_check==='inconclusive'?'1':'0']);
   } catch (error) { suspendCache(redis, error); }
 }

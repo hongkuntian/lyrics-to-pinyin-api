@@ -25,7 +25,7 @@ function supplement(){
    })])};
  return {...donor,songId:101,timingSource:{...donor.timingSource,corroboration:proof},corroborationPrimary:primarySheet};
 }
-export function harness({persisted=new Map(),formatMusicResponseFn=formatMusicResponse,direct=false}={}){
+export function harness({persisted=new Map(),formatMusicResponseFn=formatMusicResponse,direct=false,setCachedFn}={}){
  const state={mode:'supplement',reads:[],seenHints:[]};
  const api={name:'NeteaseAPI',supportsVocalTiming:true,async searchSong(_a,_t,ctx){
    state.reads.push(ctx.corroboratedWordTiming);
@@ -44,7 +44,7 @@ export function harness({persisted=new Map(),formatMusicResponseFn=formatMusicRe
    detectLanguageFn:async()=>'en',getDefaultRomanizationSystemFn:()=>'none',formatMusicResponseFn,
    hedgeDelayMs:5,wordTimingGraceMs:1000,waitUntilFn:p=>p,
    getCachedFn:async(_,key)=>structuredClone(persisted.get(key)??null),
-   setCachedFn:async(_,key,data)=>persisted.set(key,structuredClone(data))});
+   setCachedFn:setCachedFn??(async(_,key,data)=>persisted.set(key,structuredClone(data)))});
  async function call(version=3,refresh=false){
    const res=createMockRes();
    await service(createMockReq({body:{recording,options:{lyric_sources_version:version,refresh}}}),res);

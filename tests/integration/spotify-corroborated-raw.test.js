@@ -90,3 +90,29 @@ test('simultaneous acquisitions retain the conclusive result in either completio
   assert.equal((await harness({persisted}).call(3)).body.metadata.corroboration_check,'decisive');
  }
 });
+
+test('an inconclusive worker observes a competing word sheet at the atomic write and on its next memory hit',async t=>{
+ const now=Date.now();t.mock.method(Date,'now',()=>now);
+ const persisted=new Map(),winner=harness({persisted});
+ const slow=harness({persisted,setCachedFn:async(_,key,data)=>{
+   if(key.startsWith('spotify:lyrics:')){
+     await winner.call(3,true); // After the loser's last GET and before its EVAL.
+     return 0;
+   }
+   persisted.set(key,structuredClone(data));return 1;
+ }});
+ slow.state.mode='inconclusive';
+ const immediate=await slow.call(3,true);
+ const next=await slow.call(3);
+ assert.equal(wordsOf(immediate.body).length,words.length);
+ assert.equal(wordsOf(next.body).length,words.length);
+});
+
+test('an inconclusive memory hit consults the shared result when another worker finishes later',async t=>{
+ const now=Date.now();t.mock.method(Date,'now',()=>now);
+ const persisted=new Map(),slow=harness({persisted}),winner=harness({persisted});
+ slow.state.mode='inconclusive';
+ assert.equal(wordsOf((await slow.call(3,true)).body).length,0);
+ await winner.call(3,true);
+ assert.equal(wordsOf((await slow.call(3)).body).length,words.length);
+});

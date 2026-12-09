@@ -96,15 +96,19 @@ export function createSpotifyLyricsService(dependencies={}) {
         res.setHeader('X-Lyrics-Cache',result.cache??'MISS');return reply(result.status,result.body);
       };
       const cached=!options.refresh&&cache.get(key);
-      if(cached&&validate('cache_validation',()=>validCached(cached,r,sourceVersion)))return send({status:200,body:cached.response,candidate:cached.candidate,cache:'MEMORY'});
+      const readableCached=cached&&validate('cache_validation',()=>validCached(cached,r,sourceVersion));
+      const uncertain=response=>sourceVersion===3&&response.metadata.corroboration_check==='inconclusive';
+      const fromCache=(entry,layer)=>({status:200,body:entry.response,candidate:entry.candidate,cache:layer});
+      if(readableCached&&!(uncertain(cached.response)&&redis&&!cacheUnavailable(redis)))return send(fromCache(cached,'MEMORY'));
       if(inflight.has(workKey))return send({...await inflight.get(workKey),cache:'COALESCED'});
       const acquisitionStartedAt=latestStart=Math.max(Date.now(),latestStart+0.001);
       const compute=async()=>{
         const readShared=()=>measure('cache_read',()=>withDeadline(()=>getCachedFn(redis,key),cacheTimeoutMs)).catch(error=>{suspendCache(redis,error);return null;});
         if(!options.refresh&&redis&&!cacheUnavailable(redis)) {
           const saved=await readShared();
-          if(saved&&validate('cache_validation',()=>validCached(saved,r,sourceVersion))){cache.set(key,saved);return {status:200,body:saved.response,candidate:saved.candidate,cache:'REDIS'};}
+          if(saved&&validate('cache_validation',()=>validCached(saved,r,sourceVersion))){cache.set(key,saved);return fromCache(saved,'REDIS');}
         }
+        if(readableCached)return fromCache(cached,'MEMORY');
         const script=await detectLanguageFn(`${target.artist} ${target.title}`);
         const apis=getAvailableAPIsFn(script).filter(api=>independentProvider(api.name)&&(sourceVersion>=2||independentProvider(api.name)!=='qq'));
         const canHint=apis.some(api=>['LRCAPI','NeteaseAPI','QQMusicAPI'].includes(api.name)&&typeof api.getRecording==='function');
@@ -348,7 +352,7 @@ export function createSpotifyLyricsService(dependencies={}) {
         if(canHint)verifiedContext=verifiedContext??contexts.spotify(r,response,acquisitionStartedAt);
         if(verifiedContext)contexts.save(contexts.hint(verifiedContext,selected,acquisitionStartedAt));
         let old=cache.get(key);
-        if(sourceVersion===3&&response.metadata.corroboration_check==='inconclusive') {
+        if(uncertain(response)) {
           const shared=redis&&!cacheUnavailable(redis)?await readShared():null;
           // Choose the newest assessment, including a decisive replacement by
           // another instance. A retained observation keeps its original age.
@@ -366,7 +370,17 @@ export function createSpotifyLyricsService(dependencies={}) {
         }
         if(!old||acquisitionStartedAt>=(old.metadata.acquisition_started_at??0)){
           cache.set(key,entry,{ttlMs});
-          if(redis&&!cacheUnavailable(redis))waitUntilFn(withDeadline(()=>setCachedFn(redis,key,entry,ttlMs/1000),cacheTimeoutMs).catch(error=>suspendCache(redis,error)));
+          if(redis&&!cacheUnavailable(redis)){
+            const write=withDeadline(()=>setCachedFn(redis,key,entry,ttlMs/1000),cacheTimeoutMs).catch(error=>suspendCache(redis,error));
+            if(uncertain(response)){
+              // Another worker may have committed after the last shared read.
+              // A rejected write leaves its winning value in Redis.
+              if(await write===0){
+                const winner=await readShared();
+                if(winner&&validCached(winner,r,sourceVersion))return fromCache(winner,'REDIS');
+              }
+            }else waitUntilFn(write);
+          }
         }
         return {status:200,body:response,candidate};
         }finally{identities.close();}
