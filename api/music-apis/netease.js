@@ -399,7 +399,7 @@ export class NeteaseAPI extends BaseMusicAPI {
       ?corroborationCandidates(best,records,request,origin,ids,established):[];
     const ordinaryFamily=family.length>=2&&family.length<=16?family:[];
     const deferCorridor=(companions=0,cutoff=null)=>{
-      if(corridor.length)corroborationPlans.set(best,{corridor,request,remainingReads:3-companions,cutoff});
+      if(corridor.length&&best.corroborationCheck!=='inconclusive')corroborationPlans.set(best,{corridor,request,remainingReads:3-companions,cutoff});
       return best;
     };
     // Cross-release metadata alone must never make discovery acquire the

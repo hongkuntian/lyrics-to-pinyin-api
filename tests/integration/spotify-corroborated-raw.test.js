@@ -78,3 +78,15 @@ test('an inconclusive refresh cannot replace a newer decisive assessment from an
  const persisted=(await harness({persisted:seed.persisted}).call()).body;
  assert.equal(persisted.metadata.acquisition_started_at,newer.metadata.acquisition_started_at);
 });
+
+test('simultaneous acquisitions retain the conclusive result in either completion order',async t=>{
+ const now=Date.now();t.mock.method(Date,'now',()=>now);
+ for(const first of ['decisive','inconclusive']){
+  const persisted=new Map(),firstWorker=harness({persisted}),lastWorker=harness({persisted});
+  firstWorker.state.mode=first;
+  lastWorker.state.mode=first==='decisive'?'inconclusive':'decisive';
+  await firstWorker.call(3,true);const last=await lastWorker.call(3,true);
+  assert.equal(last.body.metadata.corroboration_check,'decisive');
+  assert.equal((await harness({persisted}).call(3)).body.metadata.corroboration_check,'decisive');
+ }
+});

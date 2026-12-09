@@ -353,9 +353,12 @@ export function createSpotifyLyricsService(dependencies={}) {
           // Choose the newest assessment, including a decisive replacement by
           // another instance. A retained observation keeps its original age.
           old=cache.get(key);
+          const conclusive=value=>value.response.metadata.corroboration_check!=='inconclusive';
           const current=[old,shared].filter(value=>value&&validCached(value,r,sourceVersion))
-            .sort((a,b)=>b.metadata.acquisition_started_at-a.metadata.acquisition_started_at)[0];
-          if(current&&(current.metadata.acquisition_started_at>acquisitionStartedAt||canRetainCorroboratedResponse(current.response,response,r))) {
+            .sort((a,b)=>b.metadata.acquisition_started_at-a.metadata.acquisition_started_at || Number(conclusive(b))-Number(conclusive(a)))[0];
+          if(current&&(current.metadata.acquisition_started_at>acquisitionStartedAt
+            ||current.metadata.acquisition_started_at===acquisitionStartedAt&&conclusive(current)
+            ||canRetainCorroboratedResponse(current.response,response,r))) {
             if(current!==old)cache.set(key,current,{ttlMs:current.response.metadata.lyric_timing?.corroboration
               ?remainingCorroborationMs(current.response):lyricResponseLifetimeMs(current.response)});
             return {status:200,body:current.response,candidate:current.candidate};

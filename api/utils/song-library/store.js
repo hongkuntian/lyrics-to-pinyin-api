@@ -192,18 +192,6 @@ export class SongLibraryStore {
       }
       await db.query(`INSERT INTO lyric_documents(id,recording_key,source_hash,selection_revision,response,structure,translation_identity)
         VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING`,[value.id,value.recordingKey,value.sourceHash,value.selectionRevision,JSON.stringify(lyricResponse),JSON.stringify(value.structure),translationIdentity(value)]);
-      // The recomputed content ID and revisions were verified above. A fresh
-      // acquisition may repair damaged bytes under that same ID while keeping
-      // all dependent learning and translation references attached.
-      if(spotify&&restorePayload&&lookupOwner&&replaceID===value.id) {
-        await db.query(`UPDATE lyric_documents SET response=$2,structure=$3,source_capsule=$4,
-          model_context=$5,text_revision=$6,timing_revision=$7,reading_revision=$8
-          WHERE id=$1 AND recording_key=$9 AND source_hash=$10 AND selection_revision=$11
-          AND EXISTS (SELECT 1 FROM lyric_requests WHERE request_key=$12 AND selection_revision=$11 AND document_id=$1)`,
-          [value.id,JSON.stringify(lyricResponse),JSON.stringify(value.structure),JSON.stringify(value.sourceCapsule),
-            JSON.stringify(value.modelContext),value.textRevision,value.timingRevision,value.readingRevision,
-            value.recordingKey,value.sourceHash,value.selectionRevision,pointer]);
-      }
       if(spotify) {
         await db.query(`UPDATE lyric_documents SET source_capsule=$2,model_context=$3,text_revision=$4,timing_revision=$5,reading_revision=$6
           WHERE id=$1 AND source_capsule IS NULL`,[value.id,JSON.stringify(value.sourceCapsule),JSON.stringify(value.modelContext),value.textRevision,value.timingRevision,value.readingRevision]);
@@ -242,6 +230,18 @@ export class SongLibraryStore {
         WHERE request_key=$1 AND selection_revision=$2 AND document_id=$4 AND EXISTS
           (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$5 AND expires_at>now())`,
         [pointer,value.selectionRevision,value.id,replaceID,lookupOwner]);
+      // The recomputed content ID and revisions were verified above. A fresh
+      // acquisition may repair damaged bytes under that same ID while keeping
+      // all dependent learning and translation references attached.
+      if(spotify&&restorePayload&&lookupOwner&&replaceID===value.id) {
+        await db.query(`UPDATE lyric_documents SET response=$2,structure=$3,source_capsule=$4,
+          model_context=$5,text_revision=$6,timing_revision=$7,reading_revision=$8
+          WHERE id=$1 AND recording_key=$9 AND source_hash=$10 AND selection_revision=$11
+          AND EXISTS (SELECT 1 FROM lyric_requests WHERE request_key=$12 AND selection_revision=$11 AND document_id=$1)`,
+          [value.id,JSON.stringify(lyricResponse),JSON.stringify(value.structure),JSON.stringify(value.sourceCapsule),
+            JSON.stringify(value.modelContext),value.textRevision,value.timingRevision,value.readingRevision,
+            value.recordingKey,value.sourceHash,value.selectionRevision,pointer]);
+      }
       if(!spotify && replaceID && lookupOwner && replaceID!==value.id) {
         if(legacyRequestKey) {
           // This lease only owns its scoped pointer. Retire a replaced legacy

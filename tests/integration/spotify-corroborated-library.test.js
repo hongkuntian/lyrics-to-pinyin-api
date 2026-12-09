@@ -180,3 +180,14 @@ test('an expired supplement can fall back to the independently admitted plain he
  assert.deepEqual(times(response.body.document.response),starts);
  assert.equal(response.body.document.response.metadata.corroboration_check,undefined);
 });
+
+test('the first capable lookup repairs an identical damaged plain document reached by the legacy pointer',async t=>{
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const {call,control}=library(store);
+ const plain=ready(await call(2));control.mode='decisive';
+ await db.query("UPDATE lyric_documents SET response=jsonb_set(response,'{lines,0,original}',to_jsonb('damaged'::text)) WHERE id=$1",[plain.id]);
+ assert.equal(await lookup(store,capable),null);
+ const repaired=ready(await call(3));
+ assert.equal(repaired.id,plain.id);assert.equal(repaired.response.lines[0].original,plain.response.lines[0].original);
+ assert.equal(publicDocument(await lookup(store,ordinary),recording).id,repaired.id);
+});
