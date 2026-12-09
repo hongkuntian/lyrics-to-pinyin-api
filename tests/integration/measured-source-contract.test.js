@@ -151,5 +151,7 @@ test('legacy Spotify bindings retain supported sources and cannot reuse a QQ acq
  const expanded=await f.call({recording:spotifyRequest,options:{lyric_sources_version:2}});
  assert.equal(expanded.statusCode,200);assert.equal(expanded.body.recordingBinding.source.provider,'qq');assert.equal(qqCalls,1);
  const oldAgain=await f.call({recording:spotifyRequest});assert.equal(oldAgain.body.metadata.source,'LRCAPI');assert.equal(qqCalls,1);
- for(const value of [null,0,3,'2',true])assert.equal((await f.call({recording:spotifyRequest,options:{lyric_sources_version:value}})).statusCode,400);
+ const capable=await f.call({recording:spotifyRequest,options:{lyric_sources_version:3}});
+ assert.equal(capable.statusCode,200);assert.equal(capable.body.recordingBinding.source.provider,'qq');
+ for(const value of [null,0,4,'2',true])assert.equal((await f.call({recording:spotifyRequest,options:{lyric_sources_version:value}})).statusCode,400);
 });
