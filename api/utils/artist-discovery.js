@@ -79,13 +79,20 @@ export const MUSICBRAINZ_LEASE_KEY='lyrics:musicbrainz:request-lease';
 export const MUSICBRAINZ_SPACING_MS=1050;
 let nextMusicBrainz=0;
 async function musicBrainzGate(signal,redis) {
- signal.throwIfAborted();
+ // A lookup refused before its lease attempt (cancelled, or the cache suspended)
+ // neither waits for nor takes this process's slot.
+ const shared=()=>{
+  signal.throwIfAborted();
+  if(redis&&(cacheUnavailable(redis)||typeof redis.set!=='function'||typeof redis.pttl!=='function'))throw new Error('artist_rate_gate_unavailable');
+ };
+ shared();
  while(Date.now()<nextMusicBrainz)await delay(nextMusicBrainz-Date.now(),undefined,{signal});
+ shared();
  nextMusicBrainz=Date.now()+MUSICBRAINZ_SPACING_MS;
  if(!redis)return;
  // A failed lease command suspends the cache, as any failed cache command does.
  const command=async run=>{
-  if(cacheUnavailable(redis)||typeof redis.set!=='function'||typeof redis.pttl!=='function')throw new Error('artist_rate_gate_unavailable');
+  shared();
   try{return await run();}catch(error){suspendCache(redis,error);throw new Error('artist_rate_gate_unavailable');}
  };
  // A refused lease waits out the holder's remaining lease, then retries. That

@@ -58,25 +58,27 @@ test('two instances share one MusicBrainz lease: grants stay 1.05 s apart, waite
  assert.ok(!redis.sent.some(c=>c[1]===OLD_GATE));
 });
 
-test('a lease still held for a moment is retried once the holder\'s remaining milliseconds pass',async()=>{
+test('a lease still held for a moment is retried after the holder\'s remaining milliseconds, read from PTTL, not after a whole lease',async()=>{
  const {createArtistDiscoveryResolver}=await import('../../api/utils/artist-discovery.js?instance=3');
  // This process's previous lease outlives its own spacing by a Redis trip.
- const attempts=[];const redis={set:async()=>{attempts.push(Date.now());return attempts.length===1?null:'OK';},pttl:async()=>5};
+ const attempts=[];let reads=0;const redis={set:async()=>{attempts.push(Date.now());return attempts.length===1?null:'OK';},pttl:async()=>{reads++;return 5;}};
  const f=discoveryFixture(),resolve=createArtistDiscoveryResolver({fetchFn:f.fetchFn,redis,getFn:async()=>null,setFn:async()=>{},appleCatalog:null,budgetMs:10000});
  assert.ok(await resolve(target));
- assert.ok(attempts[1]-attempts[0]<100,`retried after ${attempts[1]-attempts[0]} ms`);
+ assert.ok(attempts[1]-attempts[0]<100,`retried after ${attempts[1]-attempts[0]} ms`);assert.equal(reads,1,'the wait comes from the holder\'s PTTL');
 });
 
-test('a failing lease command suspends the cache like any cache command; a lease without expiry abstains at once',async t=>{
+test('a failing lease command suspends the cache like any cache command, and a suspended or never-expiring lease abstains at once',async t=>{
  const {createArtistDiscoveryResolver}=await import('../../api/utils/artist-discovery.js?instance=4');
  t.mock.method(console,'warn',()=>{});
  let sets=0;const failing={set:async()=>{sets++;throw new TypeError('res.map is not a function');},pttl:async()=>-2};
  const f=discoveryFixture(),options={fetchFn:f.fetchFn,getFn:async()=>null,setFn:async()=>assert.fail('no absence cache after a failed gate'),appleCatalog:null,budgetMs:10000};
  assert.equal(await createArtistDiscoveryResolver({...options,redis:failing})(target),null);
  assert.ok(cacheUnavailable(failing));assert.equal(f.calls.length,0);
+ // With the cache suspended, the next lookup neither waits for nor takes this process's MusicBrainz slot.
+ let started=Date.now();
  assert.equal(await createArtistDiscoveryResolver({...options,redis:failing})(target),null);
- assert.equal(sets,1,'a suspended cache is not asked again');
- const stuck={set:async()=>null,pttl:async()=>-1},started=Date.now();
+ assert.equal(sets,1,'a suspended cache is not asked again');assert.ok(Date.now()-started<500,`abstained after ${Date.now()-started} ms`);
+ const stuck={set:async()=>null,pttl:async()=>-1};started=Date.now();
  assert.equal(await createArtistDiscoveryResolver({...options,redis:stuck})(target),null);
  assert.ok(Date.now()-started<2500,'no wait for the budget');assert.ok(!cacheUnavailable(stuck));assert.equal(f.calls.length,0);
 });
