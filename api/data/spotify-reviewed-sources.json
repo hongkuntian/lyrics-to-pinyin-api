@@ -180,6 +180,97 @@
         "https://y.qq.com/n/ryqq/songDetail/001I6gzS3LufWy",
         "https://y.qq.com/n/ryqq/albumDetail/000IIrQW0fOJN7"
       ]
+    },
+    {
+      "id": "spotify-1ook7sIUeq8RPk7BYNlukK-qq-724608106",
+      "reviewedDate": "2026-12-10",
+      "requiresArtistIDs": true,
+      "durationAllowance": 1.5,
+      "reason": "Spotify credits the 2026 remaster of 一剪梅 to Fei Yu-ching (221.412 s, 长江水, released 2026-03-01); QQ credits it to 费玉清 and Wikidata names no QQ singer for him, so no identity rule binds them. QQ 724608106 is the same remaster, 一剪梅 (重制版) on 长江水 (台版), released the same day, listed at 220 s (NetEase lists that edition at 220.898 s, and its 长江水 copy at 221.283 s). Its word-timed sheet sings the first line at 27.2 s, the first 雪花飘飘 at 82.2 s and the last line at 190.9 s, where the owner heard them on the 221.412-second Apple copy on 2026-09-29 (28, 82 and 191 s). NetEase's own rows for both editions carry only the lyricist and composer.",
+      "request": {
+        "version": 2,
+        "provider": "spotify",
+        "item_id": "1ook7sIUeq8RPk7BYNlukK",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "web_api",
+          "artists_complete": true,
+          "title": "一剪梅 - 重制版",
+          "artists": [
+            "Fei Yu-ching"
+          ],
+          "artist_ids": [
+            "6aSJ9LaNaHOKiPchLDYGYl"
+          ],
+          "album": "长江水",
+          "duration_ms": 221412
+        }
+      },
+      "source": {
+        "provider": "qq",
+        "id": "724608106",
+        "title": "一剪梅 (重制版)",
+        "displayTitle": "一剪梅 (重制版)",
+        "album": "长江水 (台版)",
+        "albumID": "102280327",
+        "duration": 220,
+        "artists": [
+          {
+            "id": "131",
+            "name": "费玉清"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/1ook7sIUeq8RPk7BYNlukK",
+        "https://y.qq.com/n/ryqq/songDetail/000i7oyc20J7Pz",
+        "https://y.qq.com/n/ryqq/albumDetail/0046wy4v3KmjkX"
+      ]
+    },
+    {
+      "id": "spotify-1ook7sIUeq8RPk7BYNlukK-app-remote-qq-724608106",
+      "reviewedDate": "2026-12-10",
+      "durationAllowance": 1.5,
+      "reason": "The same review as spotify-1ook7sIUeq8RPk7BYNlukK-qq-724608106, for the Default-mode (App Remote) request, which observes the one credited artist as incomplete.",
+      "request": {
+        "version": 2,
+        "provider": "spotify",
+        "item_id": "1ook7sIUeq8RPk7BYNlukK",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "一剪梅 - 重制版",
+          "artists": [
+            "Fei Yu-ching"
+          ],
+          "artist_ids": [
+            "6aSJ9LaNaHOKiPchLDYGYl"
+          ],
+          "album": "长江水",
+          "duration_ms": 221412
+        }
+      },
+      "source": {
+        "provider": "qq",
+        "id": "724608106",
+        "title": "一剪梅 (重制版)",
+        "displayTitle": "一剪梅 (重制版)",
+        "album": "长江水 (台版)",
+        "albumID": "102280327",
+        "duration": 220,
+        "artists": [
+          {
+            "id": "131",
+            "name": "费玉清"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/1ook7sIUeq8RPk7BYNlukK",
+        "https://y.qq.com/n/ryqq/songDetail/000i7oyc20J7Pz",
+        "https://y.qq.com/n/ryqq/albumDetail/0046wy4v3KmjkX"
+      ]
     }
   ]
 }

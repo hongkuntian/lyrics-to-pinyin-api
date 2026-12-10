@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {reviewedSpotifySourceID} from '../../api/utils/spotify-reviewed-source.js';
+import {reviewedSpotifySourceID,reviewedDurationAllowance} from '../../api/utils/spotify-reviewed-source.js';
 const {recordings}=createRequire(import.meta.url)('../../api/data/spotify-reviewed-sources.json');
 const requestFor=({item_id,metadata:m})=>({recordingProvider:'spotify',recordingItemID:item_id,title:m.title,album:m.album,duration:m.duration_ms/1000,
  artist:m.artists.join(' & '),creditedArtistNames:[...m.artists],creditedArtistsComplete:m.artists_complete!==false,...(m.artist_ids?{creditedArtistIDs:[...m.artist_ids]}:{})});
@@ -15,4 +15,13 @@ test('every reviewed entry is reached by its own request at its own provider, an
  // An incomplete credit names App Remote's observation, a complete one the Web API's.
  for(const entry of recordings)
   assert.equal(entry.request.metadata.artists_complete===false,entry.request.metadata.observation==='app_remote',entry.id);
+});
+test('a duration allowance is named only where the reviewed source needs it, and is honored as written',()=>{
+ for(const entry of recordings) {
+  const gap=Math.abs(entry.source.duration-entry.request.metadata.duration_ms/1000);
+  if(entry.durationAllowance===undefined){assert.ok(gap<=0.5,entry.id);continue;}
+  // A malformed allowance would fall back to 0.5 s silently; the registry names valid ones only.
+  assert.equal(reviewedDurationAllowance(entry),entry.durationAllowance,entry.id);
+  assert.ok(gap>0.5&&gap<=entry.durationAllowance,entry.id);
+ }
 });

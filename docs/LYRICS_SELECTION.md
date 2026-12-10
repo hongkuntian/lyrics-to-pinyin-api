@@ -480,7 +480,11 @@ request reads its source by ID (NetEase `/song/detail`, QQ's
 `get_song_detail_yqq` on `u.y.qq.com`, not QQ's legacy search host) and
 searches nothing else at that provider; a source that no longer matches its
 review fails there. Versions, ISRC and explicit
-conflicts still reject. This is no permission to equate arbitrary ensembles
+conflicts still reject. The source's duration stays within 0.5 s of the
+reviewed listing and, by default, of the request; an entry may name a
+`durationAllowance` (above 0.5 s, at most the ordinary 3 s Spotify gate) for a
+reviewed pressing of the same performance that runs a little shorter or
+longer, and any other value fails closed to 0.5 s. This is no permission to equate arbitrary ensembles
 with Various Artists, and no Apple admission, transcription or timing is copied.
 The bound evidence and provider album ID survive cache and durable-document
 validation; source hints still fetch and revalidate their current source.
@@ -493,6 +497,17 @@ the complete credit (Custom mode) and Default mode's App Remote request, which
 observes only 孫楠. QQ's own QRC supplies measured cues. NetEase's 孙楠 & 韩红
 row `238780` (恋曲神话) runs 299 s and is another recording
 (`tests/integration/spotify-reviewed-qq-source.test.js`).
+Spotify `1ook7sIUeq8RPk7BYNlukK` (`一剪梅 - 重制版`, Fei Yu-ching, `长江水`,
+221.412 s, released 2026-03-01) uses QQ `724608106` (一剪梅 (重制版), 费玉清,
+`长江水 (台版)`, album `102280327`, 220 s), the same remaster released the same
+day, with a 1.5 s allowance: QQ lists whole seconds, and this edition runs
+about half a second shorter (NetEase lists it at 220.898 s). QQ's word-timed sheet places the first line, the first
+chorus and the last line at 27.2, 82.2 and 190.9 s, where the owner heard them
+on the 221.412-second Apple copy on 2026-09-29 (28, 82 and 191 s). Wikidata
+names no QQ singer for Fei Yu-ching, so no identity rule binds the English
+credit, and NetEase's rows for both editions carry only the lyricist and
+composer. Two entries again cover Custom and Default mode
+(`tests/integration/spotify-reviewed-qq-remaster.test.js`).
 
 Both reported Spotify recordings (`6dMFbxf7TdjTy4KxnZJl7w` and
 `5bcbAT32LJS87hklgOxUqM`) are retained in the hermetic acquisition/save/reopen

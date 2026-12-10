@@ -363,7 +363,12 @@ name, or a sung `X - 我还在等你`); the exact title keeps any contributor si
 description that names a rendition (`粤语主题曲`, `主题曲 钢琴版`), so such a
 heading, any other bracket and versions still have to match; a heading that
 quotes a work the title's descriptions do not name is another song's and
-stays; a bare first line still needs the exact title.
+stays; a bare first line still needs the exact title. A title with trailing
+edition annotations (the closed `Live`/`Remaster`/`Mono` grammar of
+`editionAnnotation`, plus `重制版`/`重製版`) is also headed by its plain name,
+only beside the song's own credited names: `一剪梅 - 费玉清` heads
+`一剪梅 (重制版)`. `一剪梅 - 费玉清 (伴奏)`, another name, another annotation
+(`钢琴版`) or a bare `一剪梅` stays a lyric line.
 Kugou's own header filter applies the same rule. Cached raw headings and cues
 trigger targeted source cleanup and hide immediately in native projection;
 native projection still compares the exact title, so a cached described heading

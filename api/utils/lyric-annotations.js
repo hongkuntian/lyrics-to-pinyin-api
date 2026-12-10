@@ -2,7 +2,7 @@ import {createRequire} from 'node:module';
 import {revalidatedVocalLine} from './vocal-timing.js';
 import {classifyLyricNotice} from './lyric-notices.js';
 import {creditLabelKey,ambiguousProductionRoles as ambiguousRoles,isProductionRole,isCreditBlockContributor} from './lyric-credit-policy.js';
-import {sameHeadingTitle as sameDescribedHeading,namesOtherWork,namesLatinEdition} from './recording-title.js';
+import {sameHeadingTitle as sameDescribedHeading,namesOtherWork,namesLatinEdition,editionlessTitle} from './recording-title.js';
 import {pinyin} from 'pinyin-pro';
 import {simplifyRecordingScript} from './recording-script.js';
 const require=createRequire(import.meta.url);
@@ -218,6 +218,9 @@ function creditedContributor(value,options) {
 // headings often use localized aliases or a different duet-credit spelling.
 function openingHeadingIndex(lines,options,skipping=new Set(),protectedIndices=new Set()) {
   if(options.headingAlreadyRemoved||!options.title?.trim())return -1;
+  // An edition title's plain name (`一剪梅 - 费玉清` heads 一剪梅 (重制版)),
+  // only beside the song's own credited names.
+  const plain=editionlessTitle(options.title),plainKey=plain===null?'':labelKey(plain);
   for(let i=0;i<lines.length;i++) {
     const text=(lines[i].text??'').trim();
     if(!text)continue;
@@ -233,7 +236,8 @@ function openingHeadingIndex(lines,options,skipping=new Set(),protectedIndices=n
       // order.
       return labelKey(left)===labelKey(options.title)&&Boolean(labelKey(right))
         ||sameHeadingTitle(left,options.title)&&creditedContributor(right,options)
-        ||sameHeadingTitle(right,options.title)&&(Boolean(options.artist)&&labelKey(left)===labelKey(options.artist)||creditedContributor(left,options));
+        ||sameHeadingTitle(right,options.title)&&(Boolean(options.artist)&&labelKey(left)===labelKey(options.artist)||creditedContributor(left,options))
+        ||Boolean(plainKey)&&(labelKey(left)===plainKey&&creditedContributor(right,options)||labelKey(right)===plainKey&&creditedContributor(left,options));
     }))return i;
     if(!skipping.has(i))return -1;
   }

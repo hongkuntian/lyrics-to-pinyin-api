@@ -254,6 +254,33 @@ test('an opening heading may carry a soundtrack description the song title omits
   }
 });
 
+test('an opening heading may name an edition title by its plain name beside the song\'s own credited names',()=>{
+  // QQ 724608106 heads 一剪梅 (重制版) with `一剪梅 - 费玉清`, then its credits.
+  const sheet=['一剪梅 - 费玉清','词：娃娃','曲：陈信义（陈怡）','真情像草原广阔','下一句'];
+  const data={source:'qq',lines:rows(sheet)};
+  const options={title:'一剪梅 (重制版)',artist:'费玉清',artists:['费玉清']};
+  const result=cleanLyrics(data,options);
+  assert.deepEqual(result.lines,data.lines.slice(3));
+  assert.deepEqual(result.credits.map(c=>c.original),sheet.slice(0,3));assert.equal(result.credits[0].role,'Recording');
+  assert.deepEqual(cleanLyrics(result,options),result);
+  // Bracket or dash, Simplified or Traditional, Latin editions, artist first.
+  for(const [heading,title] of [['一剪梅 - 费玉清','一剪梅 - 重制版'],['一剪梅 - 费玉清','一剪梅 (重製版)'],['一剪梅 - 费玉清','一剪梅 (Live)'],
+    ['一剪梅 - 费玉清','一剪梅 - 2011 Remaster'],['一剪梅 - 费玉清','一剪梅 (现场版)'],['费玉清 - 一剪梅','一剪梅 (重制版)']]) {
+    const input={source:'qq',lines:rows([heading,'真情像草原广阔'])};
+    assert.deepEqual(cleanLyrics(input,{...options,title}).lines,input.lines.slice(1),`${heading} | ${title}`);
+  }
+  // The plain name needs the song's own credited names on the other side; any
+  // other wording, another edition or a bare title stays a lyric line.
+  for(const [heading,title] of [['一剪梅 - 另一人','一剪梅 (重制版)'],['一剪梅','一剪梅 (重制版)'],['一剪梅 - 费玉清 (伴奏)','一剪梅 (重制版)'],
+    ['一剪梅 (Live) - 费玉清','一剪梅 (重制版)'],['一剪梅 - 费玉清','一剪梅 (钢琴版)'],['一剪梅 - 费玉清','一剪梅 (重编版)'],['一剪寒梅 - 费玉清','一剪梅 (重制版)'],
+    ['一剪梅 - 费玉清','一剪梅 (重制版) (伴奏)'],
+    // Sol's round-1 probe: a bracket closed by another kind is no annotation.
+    ['一剪梅 - 费玉清','一剪梅 (Live]'],['一剪梅 - 费玉清','一剪梅 【重制版)']]) {
+    const input={source:'qq',lines:rows([heading,'真情像草原广阔'])};
+    assert.deepEqual(cleanLyrics(input,{...options,title}).lines,input.lines,`${heading} | ${title}`);
+  }
+});
+
 test('TOP source formatting removes all 18 credits and 12 cues while retaining 37 ordered vocals',async()=>{
   const fixture=JSON.parse(await readFile(new URL('../fixtures/lyric-annotations-top.json',import.meta.url)));
   const result=cleanLyrics({lines:fixture.lines},{artist:fixture.artist,duration:fixture.duration});

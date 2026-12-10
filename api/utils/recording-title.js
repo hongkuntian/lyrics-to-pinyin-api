@@ -466,6 +466,25 @@ export function displayAddsOnlyEdition(primary,display) {
   .replace(/^\s*[-–—]\s*(.+)$/u,(match,label)=>{labels.push(label);return ' ';});
  return !rest.trim()&&labels.length>0&&labels.every(editionAnnotation);
 }
+// A title with its trailing edition annotations set aside, bracket or dash:
+// `一剪梅 (重制版)` and `一剪梅 - 重制版` to `一剪梅`, `Song - 2011 Remaster`
+// to `Song`. The annotations are editionAnnotation's closed grammar plus a
+// Chinese remaster (`重制版`, `重製版`); any other annotation (`钢琴版`,
+// `伴奏`, a soundtrack description) ends the scan. Null when nothing is set
+// aside. Sheet headings name such a release by the work's plain title.
+const chineseRemaster=/^(?:重制|重製)版?$/u;
+export function editionlessTitle(title) {
+ if(typeof title!=='string')return null;
+ let text=title.normalize('NFKC').trim(),changed=false;
+ for(;;) {
+  // NFKC has already folded （） into (); each bracket closes its own kind.
+  const match=text.match(/^(.*?)\s*(?:\(([^()[\]【】]+)\)|\[([^()[\]【】]+)\]|【([^()[\]【】]+)】|\s[-–—]\s*([^-–—]+))$/u);
+  const label=match?(match[2]??match[3]??match[4]??match[5]).trim().replace(/\s+/gu,' '):'';
+  if(!match||!match[1].trim()||!(editionAnnotation(label)||chineseRemaster.test(label)))break;
+  text=match[1].trim();changed=true;
+ }
+ return changed?text:null;
+}
 // Latin edition wording anywhere in a text.
 export const namesLatinEdition=value=>typeof value==='string'&&latinEdition.test(value.normalize('NFKC'));
 

@@ -9,7 +9,18 @@ export const SPOTIFY_REVIEWED_SOURCE_CAPABILITY='reviewed-spotify-source-1';
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'
  ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 const same=(a,b)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
-const close=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=0.5;
+const within=(a,b,limit)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=limit;
+const close=(a,b)=>within(a,b,0.5);
+// How far a reviewed source's duration may sit from the request's: 0.5 s,
+// unless the entry names `durationAllowance` for a reviewed pressing of the
+// same performance that runs a little shorter or longer (QQ also lists whole
+// seconds). The allowance stays inside the ordinary Spotify gate (3 s); any
+// other value fails closed to 0.5 s. The source's own duration is always
+// pinned to the reviewed listing within 0.5 s.
+export const reviewedDurationAllowance=entry=>{
+ const value=entry?.durationAllowance;
+ return typeof value==='number'&&Number.isFinite(value)&&value>0.5&&value<=3?value:0.5;
+};
 const requestSignature=r=>({itemID:r.recordingItemID,title:r.title,artists:r.creditedArtistNames,
  artistIDs:r.creditedArtistIDs??null,album:r.album??null,duration:r.duration,isrc:r.isrc??null,explicit:r.explicit??null});
 const sourceSignature=s=>({provider:s.source,id:String(s.id),title:s.title,artist:s.artist,
@@ -51,7 +62,7 @@ function matchesSource(song,request,entry) {
   &&song.artist===expected.artists.map(a=>a.name).join(' & ')
   &&same(song.creditedArtistNames,expected.artists.map(a=>a.name))
   &&same(song.creditedArtistIDs,expected.artists.map(a=>a.id))
-  &&close(song.duration,expected.duration)&&close(song.duration,request.duration)&&sameRecordingVersions(song,request)
+  &&close(song.duration,expected.duration)&&within(song.duration,request.duration,reviewedDurationAllowance(entry))&&sameRecordingVersions(song,request)
   &&!(song.isrc&&request.isrc&&song.isrc!==request.isrc)
   &&!(typeof song.explicit==='boolean'&&typeof request.explicit==='boolean'&&song.explicit!==request.explicit);
 }
