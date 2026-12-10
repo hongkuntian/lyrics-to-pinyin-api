@@ -25,6 +25,7 @@ import {isRejectedRecordingLyrics} from './rejected-lyrics.js';
 import {qualifyLyricTiming,responseTimingNeedsRefresh} from './timing-plausibility.js';
 import {analyzeLyricLanguage} from './lyric-language.js';
 import {providerLanguageSource,PROVIDER_LANGUAGE_EVIDENCE_VERSION} from './provider-language-evidence.js';
+import {resolveProviderDialect,withProviderDialect,PROVIDER_DIALECT_VERSION} from './provider-dialect.js';
 import {LYRIC_SELECTION_REVISION,LYRIC_NORMALIZATION_VERSION,hasEmbeddedLyricCredits,publicRawLyrics} from './lyric-annotations.js';
 import {BoundedCache} from './bounded-cache.js';
 import {waitUntil} from '@vercel/functions';
@@ -54,6 +55,8 @@ export function createSpotifyLyricsService(dependencies={}) {
       if(!candidate||String(candidate.id)!==String(response?.song?.id)||recordingScore(candidate,spotifySearchRequest(r))<0)return false;
       if(!validSpotifyCandidate(candidate,r,response))return false;
       if(candidate.neteaseTitleEvidence&&candidate.source!=='netease')return false;
+      if(candidate.qqLanguageMarkerEvidence&&(candidate.source!=='qq'||independentProvider(response.metadata?.source)!=='qq'
+        ||candidate.title!==response.song?.title?.original))return false;
       if((candidate.neteaseTitleEvidence||candidate.artistAliasEvidence)&&(!['netease','qq','lrclib'].includes(candidate.source)||independentProvider(response.metadata?.source)!==candidate.source
         ||candidate.title!==response.song?.title?.original||candidate.artist!==response.song?.artist?.original))return false;
       if(rejectRecordingLyricsFn(response.lines.map(l=>({text:l.original})),spotifySearchRequest(r)))return false;
@@ -86,7 +89,7 @@ export function createSpotifyLyricsService(dependencies={}) {
       const r=spotifyRecording(body.recording),target=spotifySearchRequest(r),requestHash=spotifyRequestHash(r);
       // Only the explicitly capable client can decode a cross-release timing proof.
       const sourceVersion=options.lyric_sources_version??1;
-      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
+      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       const send=result=>{
         if(result.candidate) {
           attachSpotifyMatchEvidence(result.body,result.candidate);
@@ -339,14 +342,19 @@ export function createSpotifyLyricsService(dependencies={}) {
         }
         if(!selected)return timedOut?{status:504,body:{code:'provider_timeout'}}:unavailable?{status:502,body:{code:'provider_unavailable'}}
           :mismatch?{status:409,body:{code:'recording_mismatch',reason:mismatch}}:{status:404,body:{code:'lyrics_absent'}};
-        const {song}=selected,response=await responseFor(selected);
+        const {song}=selected;
+        // The dialect estimate belongs only to the final selected source, after
+        // the hedged lookup settles; early-published responses never carry it.
+        const formattedResponse=await responseFor(selected);
+        const response=withProviderDialect(formattedResponse,resolveProviderDialect(formattedResponse,{song,target}));
+        if(response!==formattedResponse&&corroborationPrimaryResponse(formattedResponse))rememberCorroborationPrimary(response,corroborationPrimaryResponse(formattedResponse));
         req.lyricDelivery?.signal.throwIfAborted();
         let ttlMs=lyricResponseLifetimeMs(response);
         if(response.metadata.lyric_timing?.corroboration)ttlMs=Math.min(ttlMs,remainingCorroborationMs(response));
         // Late ordinary work cannot replace a newer explicit refresh in memory.
         const candidate={id:String(song.id),title:song.title,artist:song.artist,duration:song.duration,
-          ...(song.neteaseTitleEvidence||song.artistAliasEvidence?{source:song.source}:{}),
-          ...Object.fromEntries(['neteaseTitleEvidence','artistAliasEvidence'].filter(k=>song[k]!==undefined).map(k=>[k,structuredClone(song[k])])),
+          ...(song.neteaseTitleEvidence||song.artistAliasEvidence||song.qqLanguageMarkerEvidence?{source:song.source}:{}),
+          ...Object.fromEntries(['neteaseTitleEvidence','artistAliasEvidence','qqLanguageMarkerEvidence'].filter(k=>song[k]!==undefined).map(k=>[k,structuredClone(song[k])])),
           ...Object.fromEntries(['album','providerAlbumID','creditedArtistNames','creditedArtistIDs','creditedArtistMIDs','isrc','explicit'].filter(k=>song[k]!==undefined).map(k=>[k,song[k]]))};
         const entry={response,candidate,metadata:{acquisition_started_at:acquisitionStartedAt}};
         if(canHint)verifiedContext=verifiedContext??contexts.spotify(r,response,acquisitionStartedAt);

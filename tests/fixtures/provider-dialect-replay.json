@@ -1,0 +1,4807 @@
+{
+ "_note": "Captured 2026-12-09 from QQ Music's public search, song-detail and album-track-list endpoints (metadata only; no lyric bodies). Lyric sheets are synthetic Han rows (合成 = synthetic) encrypted with the QRC codec; their [ti]/[ar]/[al] headers mirror the real sheets'. legacyByQuery and smartboxByQuery hold the answers QQ gave to those exact queries on 2026-12-09 (the unchanged full-title queries from main 0ddba02 and the stripped ones from the branch). hongri.smartboxByQuery and the details of 328158907 and 228550990 were captured on 2026-12-10 (00:55 UTC) for the stripped Smartbox queries.",
+ "syntheticRows": [
+  "合成第一行",
+  "合成第二行",
+  "合成第三行",
+  "合成第四行",
+  "合成第五行",
+  "合成第六行",
+  "合成第七行",
+  "合成第八行",
+  "合成第九行",
+  "合成第十行",
+  "合成第十一行",
+  "合成第十二行"
+ ],
+ "hongri": {
+  "recording": {
+   "version": 3,
+   "provider": "spotify",
+   "item_id": "5lz95PLZn2Bizj5EYEaSXH",
+   "metadata": {
+    "origin": "spotify",
+    "observation": "app_remote",
+    "artists_complete": false,
+    "title": "紅日 - 電視劇「他來自天堂」主題曲",
+    "artists": [
+     "Hacken Lee"
+    ],
+    "artist_ids": [
+     "3PV11RNUoGfX9tMN2wVljB"
+    ],
+    "album": "紅日",
+    "duration_ms": 287173
+   }
+  },
+  "qqSingerMID": "003nS2v740Lxcw",
+  "legacy": [
+   {
+    "songid": 1829615,
+    "songmid": "001qy18T16r5ZO",
+    "songname": "红日 (粤语)",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 287,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 13279,
+    "songmid": "003SD64W1jGAL8",
+    "songname": "红日 (Live)",
+    "albumid": 890,
+    "albummid": "000v0ayD2P03dW",
+    "albumname": "左麟右李04开心演唱会",
+    "interval": 188,
+    "singer": [
+     {
+      "id": 173524,
+      "mid": "000zgYId2EvVRY",
+      "name": "左麟右李"
+     }
+    ]
+   },
+   {
+    "songid": 281549286,
+    "songmid": "000FvaUz48nIUP",
+    "songname": "红日",
+    "albumid": 15192745,
+    "albummid": "002Gx1Ob0pphkl",
+    "albumname": "宝丽金真开心精选 4",
+    "interval": 291,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 228550990,
+    "songmid": "0037vaqt16Fg2g",
+    "songname": "红日 (Live)",
+    "albumid": 6200558,
+    "albummid": "002PJHKb0yHIGJ",
+    "albumname": "2019广东卫视春节联欢晚会",
+    "interval": 268,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 4918,
+      "mid": "003s4LyG1MDky5",
+      "name": "Soler"
+     },
+     {
+      "id": 3053592,
+      "mid": "000XfsQ53yiH61",
+      "name": "傅海峰"
+     }
+    ]
+   },
+   {
+    "songid": 360498349,
+    "songmid": "0047r6Oj0nOILT",
+    "songname": "红日 (Live)",
+    "albumid": 28497030,
+    "albummid": "000fAmtv1GLpf1",
+    "albumname": "声生不息 第9期",
+    "interval": 172,
+    "singer": [
+     {
+      "id": 596,
+      "mid": "003xM8SD2WibJI",
+      "name": "林子祥;李克勤;CoCo李玟;林晓峰;李健;周柏豪;马赛克乐队;单依纯;魔动闪霸"
+     }
+    ]
+   },
+   {
+    "songid": 1829622,
+    "songmid": "00185S6v20O9OU",
+    "songname": "旧欢如梦",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 159,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 1829614,
+    "songmid": "004L48g41Xc36a",
+    "songname": "万千宠爱在一身",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 250,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 246,
+      "mid": "0000ETfl2XvUfM",
+      "name": "周慧敏"
+     }
+    ]
+   },
+   {
+    "songid": 1234338,
+    "songmid": "002mJVKb1foOjA",
+    "songname": "红日 (Live in Hong Kong / 2009)",
+    "albumid": 38364,
+    "albummid": "003LWivU0tCOMT",
+    "albumname": "左麟右李演唱会2009",
+    "interval": 492,
+    "singer": [
+     {
+      "id": 173524,
+      "mid": "000zgYId2EvVRY",
+      "name": "左麟右李"
+     }
+    ]
+   },
+   {
+    "songid": 1347667,
+    "songmid": "000jBPDO0NtrRa",
+    "songname": "红日",
+    "albumid": 13571,
+    "albummid": "000l0hFh0S8eGH",
+    "albumname": "爱可以问谁",
+    "interval": 236,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 328158907,
+    "songmid": "002npCjZ3cSfzb",
+    "songname": "红日 (Live)",
+    "albumid": 22680980,
+    "albummid": "000l2wUJ0SaXrC",
+    "albumname": "2021中国好声音 第12期",
+    "interval": 238,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 62490,
+      "mid": "003qTNq628d2QP",
+      "name": "吴莫愁"
+     },
+     {
+      "id": 4922187,
+      "mid": "001qZUjU1z2Jdb",
+      "name": "伍珂玥"
+     },
+     {
+      "id": 9079826,
+      "mid": "000FwHbO1vR87x",
+      "name": "贺三"
+     }
+    ]
+   },
+   {
+    "songid": 329943643,
+    "songmid": "001VHxA90yMiXU",
+    "songname": "红日 (Live)",
+    "albumid": 22963210,
+    "albummid": "004PPzsf35RAr1",
+    "albumname": "时光音乐会 第1期",
+    "interval": 227,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 4900823,
+    "songmid": "002cv7XA2Bnz3P",
+    "songname": "红日 (Live)",
+    "albumid": 87236,
+    "albummid": "0005e9as2FNIwo",
+    "albumname": "李克勤&香港小交响乐团 演奏厅2011",
+    "interval": 180,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 1829612,
+    "songmid": "000KQ5oc0VnnB1",
+    "songname": "龙影侠",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 284,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 1829618,
+    "songmid": "002NOsFo0vkSlg",
+    "songname": "你是我的太阳",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 270,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 1250282,
+    "songmid": "002K8JFN060jqA",
+    "songname": "红日",
+    "albumid": 883,
+    "albummid": "004QK5x81f60ZF",
+    "albumname": "一年半载",
+    "interval": 191,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 149,
+      "mid": "0040D7gK4aI54k",
+      "name": "谭咏麟"
+     }
+    ]
+   },
+   {
+    "songid": 153185,
+    "songmid": "004TZzX34KLMNU",
+    "songname": "红日 (Live)",
+    "albumid": 13576,
+    "albummid": "001CYxen2QOK7u",
+    "albumname": "李克勤×容祖儿 2004 903 ID Club 压轴拉阔音乐会",
+    "interval": 288,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 118,
+      "mid": "001uXFgt1kpLyI",
+      "name": "容祖儿"
+     }
+    ]
+   },
+   {
+    "songid": 1829616,
+    "songmid": "0032aAaY4S5ktJ",
+    "songname": "情难再 WITH A MELANCHOLIC MOOD",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 386,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 435357930,
+    "songmid": "004HwJ212QJqWp",
+    "songname": "红日 + 野狼disco (2020东方卫视跨年盛典现场)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 364,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 199509,
+      "mid": "003fA5G40k6hKc",
+      "name": "周深"
+     }
+    ]
+   },
+   {
+    "songid": 374915987,
+    "songmid": "001bzO2D1tpOhR",
+    "songname": "红日 (2022中央广播电视总台中秋晚会现场)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 142,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 24833,
+      "mid": "002mze3U0NYXOM",
+      "name": "胡夏"
+     }
+    ]
+   },
+   {
+    "songid": 3587078,
+    "songmid": "003Ish823nBD7V",
+    "songname": "红日 (Live)",
+    "albumid": 303956,
+    "albummid": "003ryyne4byxta",
+    "albumname": "跨年演唱会2012-2013 华语篇1",
+    "interval": 136,
+    "singer": [
+     {
+      "id": 149,
+      "mid": "0040D7gK4aI54k",
+      "name": "谭咏麟"
+     },
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 1829621,
+    "songmid": "002sPVwa0k0bhi",
+    "songname": "逆流",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 277,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 200282152,
+    "songmid": "004FT81909KWG5",
+    "songname": "隆重登场 + 红日 (Live)",
+    "albumid": 1799705,
+    "albummid": "002LSGV30Vhra4",
+    "albumname": "“17聚幸福”江苏卫视2017跨年演唱会",
+    "interval": 356,
+    "singer": [
+     {
+      "id": 118,
+      "mid": "001uXFgt1kpLyI",
+      "name": "容祖儿"
+     },
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 1829620,
+    "songmid": "0021bxfs0NcEa3",
+    "songname": "投奔爱海",
+    "albumid": 873,
+    "albummid": "002qrvMO1PsNxC",
+    "albumname": "红日",
+    "interval": 246,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 533220730,
+    "songmid": "0011RPiD4M2kt1",
+    "songname": "红日 (Live)",
+    "albumid": 57468880,
+    "albummid": "0038TCLg0qiGrz",
+    "albumname": "披荆斩棘第四季 第12期",
+    "interval": 318,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤;EXILE-AKIRA;秦昊Jeff;付辛博;黄潇;胡夏;井胧"
+     }
+    ]
+   },
+   {
+    "songid": 4840993,
+    "songmid": "000d03I84Kb3tI",
+    "songname": "红日 (粤语)",
+    "albumid": 48790,
+    "albummid": "000LLMYa0UKbw9",
+    "albumname": "Hacken Lee No. 1 Hits",
+    "interval": 192,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 149,
+      "mid": "0040D7gK4aI54k",
+      "name": "谭咏麟"
+     }
+    ]
+   },
+   {
+    "songid": 200558022,
+    "songmid": "002mfKcG2bzWat",
+    "songname": "红日 (Live)",
+    "albumid": 1829927,
+    "albummid": "004KkU2D1iAcyF",
+    "albumname": "2017江苏卫视幸福一起来春节联欢晚会",
+    "interval": 146,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 6370,
+      "mid": "000QG95i2rHlOf",
+      "name": "谭晶"
+     }
+    ]
+   },
+   {
+    "songid": 209405166,
+    "songmid": "001zHvCs1Tkf1L",
+    "songname": "30克 + 红日 (Live)",
+    "albumid": 2930821,
+    "albummid": "003CRM220cgHQB",
+    "albumname": "李克勤庆祝成立30周年演唱会",
+    "interval": 360,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 107299588,
+    "songmid": "0038U7og16BsLu",
+    "songname": "红日 (Live)",
+    "albumid": 1473314,
+    "albummid": "001F09Wy1GH2AQ",
+    "albumname": "我想和你唱 第6期",
+    "interval": 257,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     },
+     {
+      "id": 1173391,
+      "mid": "000ffQON4I3PQn",
+      "name": "罗金荣"
+     },
+     {
+      "id": 1173390,
+      "mid": "004J5nzP2wrF1f",
+      "name": "王铭言"
+     },
+     {
+      "id": 1173394,
+      "mid": "00499Zy643BlLc",
+      "name": "钟乐"
+     }
+    ]
+   },
+   {
+    "songid": 280508425,
+    "songmid": "001oAi6b4OOHUP",
+    "songname": "破晓时分",
+    "albumid": 14781011,
+    "albummid": "004Gcuv60F6aWE",
+    "albumname": "红日精选",
+    "interval": 262,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   },
+   {
+    "songid": 293704177,
+    "songmid": "0038aQpj2uL4jT",
+    "songname": "红日 (加快版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 143,
+    "singer": [
+     {
+      "id": 235,
+      "mid": "003nS2v740Lxcw",
+      "name": "李克勤"
+     }
+    ]
+   }
+  ],
+  "details": {
+   "1347667": {
+    "track_info": {
+     "id": 1347667,
+     "mid": "000jBPDO0NtrRa",
+     "name": "红日",
+     "title": "红日",
+     "subtitle": "",
+     "interval": 236,
+     "language": 0,
+     "album": {
+      "id": 13571,
+      "mid": "000l0hFh0S8eGH",
+      "name": "爱可以问谁",
+      "title": "爱可以问谁"
+     },
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤",
+       "title": "李克勤"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 1,
+        "value": "国语"
+       }
+      ]
+     }
+    }
+   },
+   "1829615": {
+    "track_info": {
+     "id": 1829615,
+     "mid": "001qy18T16r5ZO",
+     "name": "红日",
+     "title": "红日 (粤语)",
+     "subtitle": "《他来自天堂》电视剧主题曲",
+     "interval": 287,
+     "language": 1,
+     "album": {
+      "id": 873,
+      "mid": "002qrvMO1PsNxC",
+      "name": "红日",
+      "title": "红日"
+     },
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤",
+       "title": "李克勤"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "4840993": {
+    "track_info": {
+     "id": 4840993,
+     "mid": "000d03I84Kb3tI",
+     "name": "红日",
+     "title": "红日 (粤语)",
+     "subtitle": "《他来自天堂》电视剧主题曲",
+     "interval": 192,
+     "language": 1,
+     "album": {
+      "id": 48790,
+      "mid": "000LLMYa0UKbw9",
+      "name": "Hacken Lee No. 1 Hits",
+      "title": "Hacken Lee No. 1 Hits"
+     },
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤",
+       "title": "李克勤"
+      },
+      {
+       "id": 149,
+       "mid": "0040D7gK4aI54k",
+       "name": "谭咏麟",
+       "title": "谭咏麟"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "281549286": {
+    "track_info": {
+     "id": 281549286,
+     "mid": "000FvaUz48nIUP",
+     "name": "红日",
+     "title": "红日",
+     "subtitle": "",
+     "interval": 291,
+     "language": 1,
+     "album": {
+      "id": 15192745,
+      "mid": "002Gx1Ob0pphkl",
+      "name": "宝丽金真开心精选 4",
+      "title": "宝丽金真开心精选 4"
+     },
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤",
+       "title": "李克勤"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "328158907": {
+    "track_info": {
+     "id": 328158907,
+     "mid": "002npCjZ3cSfzb",
+     "name": "红日",
+     "title": "红日 (Live)",
+     "subtitle": "",
+     "interval": 238,
+     "language": 1,
+     "album": {
+      "id": 22680980,
+      "mid": "000l2wUJ0SaXrC",
+      "name": "2021中国好声音 第12期",
+      "title": "2021中国好声音 第12期"
+     },
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤",
+       "title": "李克勤"
+      },
+      {
+       "id": 62490,
+       "mid": "003qTNq628d2QP",
+       "name": "吴莫愁",
+       "title": "吴莫愁"
+      },
+      {
+       "id": 4922187,
+       "mid": "001qZUjU1z2Jdb",
+       "name": "伍珂玥",
+       "title": "伍珂玥"
+      },
+      {
+       "id": 9079826,
+       "mid": "000FwHbO1vR87x",
+       "name": "贺三",
+       "title": "贺三"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "228550990": {
+    "track_info": {
+     "id": 228550990,
+     "mid": "0037vaqt16Fg2g",
+     "name": "红日",
+     "title": "红日 (Live)",
+     "subtitle": "",
+     "interval": 268,
+     "language": 1,
+     "album": {
+      "id": 6200558,
+      "mid": "002PJHKb0yHIGJ",
+      "name": "2019广东卫视春节联欢晚会",
+      "title": "2019广东卫视春节联欢晚会"
+     },
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤",
+       "title": "李克勤"
+      },
+      {
+       "id": 4918,
+       "mid": "003s4LyG1MDky5",
+       "name": "Soler",
+       "title": "Soler"
+      },
+      {
+       "id": 3053592,
+       "mid": "000XfsQ53yiH61",
+       "name": "傅海峰",
+       "title": "傅海峰"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "albums": {
+   "002qrvMO1PsNxC": {
+    "albumMid": "002qrvMO1PsNxC",
+    "totalNum": 11,
+    "songList": [
+     {
+      "songInfo": {
+       "id": 1829612,
+       "mid": "000KQ5oc0VnnB1",
+       "name": "龙影侠",
+       "title": "龙影侠",
+       "subtitle": "《龙影侠》电视剧主题曲"
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829613,
+       "mid": "002BvVn1031Oeh",
+       "name": "无声慰问",
+       "title": "无声慰问",
+       "subtitle": "《龙影侠》电视剧插曲"
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829614,
+       "mid": "004L48g41Xc36a",
+       "name": "万千宠爱在一身",
+       "title": "万千宠爱在一身",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829615,
+       "mid": "001qy18T16r5ZO",
+       "name": "红日",
+       "title": "红日 (粤语)",
+       "subtitle": "《他来自天堂》电视剧主题曲"
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829616,
+       "mid": "0032aAaY4S5ktJ",
+       "name": "情难再 WITH A MELANCHOLIC MOOD",
+       "title": "情难再 WITH A MELANCHOLIC MOOD",
+       "subtitle": "With A Melancholic Mood"
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829617,
+       "mid": "001hgoiZ1WoTUt",
+       "name": "黄昏重逢",
+       "title": "黄昏重逢",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829618,
+       "mid": "002NOsFo0vkSlg",
+       "name": "你是我的太阳",
+       "title": "你是我的太阳",
+       "subtitle": "《他来自天堂》电视剧插曲"
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829619,
+       "mid": "0009H4pu2SWccc",
+       "name": "逼到惯",
+       "title": "逼到惯",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829620,
+       "mid": "0021bxfs0NcEa3",
+       "name": "投奔爱海",
+       "title": "投奔爱海",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829621,
+       "mid": "002sPVwa0k0bhi",
+       "name": "逆流",
+       "title": "逆流",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 1829622,
+       "mid": "00185S6v20O9OU",
+       "name": "旧欢如梦",
+       "title": "旧欢如梦",
+       "subtitle": ""
+      }
+     }
+    ]
+   }
+  },
+  "qrc": "ccb750dad3019308b85615e51c436d11a847724d8db920562a333cc12c7652a0b81f98f615d68833da9d72beba255994dc29c242cde2825272fdcb58629d21fbfc652bfce8936900408223bf9d88c741db9b119da69820db1046b3104016f4eba12598b7de71b27a5d15eeda04de9ca0ac3695ad7ef491622c8649e6460ffac8784a6b948da5afc08e5cbb6c308f16e03b43720e5ce6ef096bdbd67cfd78b09cd2b630d165ee2b0d1a4fb12c266ee59984d10e67caa391fda05daa503ea05d66f02f75330aa694f43d6cd38994d1eed815525b03b2a7d765277d30eee2025ae65b7dc31ad191b0d22334aed19be47470b3eeb8ef6bd1638807b76888ad52c8f9025b5e2a2b5121a5e83b0e0a9a91b6bf11f1189e2a4de174b64ef668747fb9a59ac4b5a8476cba92ee9398ff969705ba5175e12317d5fb77ed2a0f84b0af6e99da6e1aa5eec78062bab98db82d37598c4a9d97c7a055ffa14f3bc7e136ab4dd3521a16d1fb5aca438fcf372f49d98afc272fba87a6ccbea9c29c86d09a3a26da2e51c62df974e5274966d44b91ee713d21ab00f976db6f7353f6c6e72f41d449b866ace82156750dca158c4a6d3967d73dda139a26b650f0f333ec8d249a32f7b6d902be6f0aded770460da5fd94c0f1e6c337df998bd1b22406fd8c5cfc43582452f5751e50369ccc2772fdd3b3935d7c5559a098c5f942d95dab3be26aeefbe492a6b29425ec96b67d0ece4c31af0d3132186a1e5251e095dea19635c2572e36f0f3d42b0866a941c93431a1226d1900f9c4d6949f9d29",
+  "legacyByQuery": {
+   "Hacken Lee 红日 - 电视剧「他来自天堂」主题曲": [
+    {
+     "songid": 1834781,
+     "songmid": "003LNotk12R5k2",
+     "songname": "红日",
+     "albumid": 21471,
+     "albummid": "003WSsOm1DS5b4",
+     "albumname": "首麟合唱歌",
+     "interval": 191,
+     "singer": [
+      {
+       "id": 149,
+       "mid": "0040D7gK4aI54k",
+       "name": "谭咏麟"
+      },
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 4840993,
+     "songmid": "000d03I84Kb3tI",
+     "songname": "红日 (粤语)",
+     "albumid": 48790,
+     "albummid": "000LLMYa0UKbw9",
+     "albumname": "Hacken Lee No. 1 Hits",
+     "interval": 192,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      },
+      {
+       "id": 149,
+       "mid": "0040D7gK4aI54k",
+       "name": "谭咏麟"
+      }
+     ]
+    },
+    {
+     "songid": 1248375,
+     "songmid": "001ls7dH1r9qp1",
+     "songname": "红日 (Live)",
+     "albumid": 84021,
+     "albummid": "002gUc6G40c7rf",
+     "albumname": "艺能 成立25周年风光纪念",
+     "interval": 181,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 686249,
+     "songmid": "000Huusk0fMbQV",
+     "songname": "红日 (粤语)",
+     "albumid": 57947,
+     "albummid": "000XV49u3W5T2s",
+     "albumname": "主题曲101",
+     "interval": 291,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 1347667,
+     "songmid": "000jBPDO0NtrRa",
+     "songname": "红日",
+     "albumid": 13571,
+     "albummid": "000l0hFh0S8eGH",
+     "albumname": "爱可以问谁",
+     "interval": 236,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 104864332,
+     "songmid": "002XyW3k324Ruc",
+     "songname": "谁不说俺家乡好",
+     "albumid": 117442,
+     "albummid": "0007stmI2SswAs",
+     "albumname": "彭丽媛成名金曲",
+     "interval": 189,
+     "singer": [
+      {
+       "id": 6372,
+       "mid": "001PGnxk1pn4hP",
+       "name": "彭丽媛"
+      }
+     ]
+    },
+    {
+     "songid": 719783514,
+     "songmid": "000NQ3YQ3aIddi",
+     "songname": "红日 (R&B版)",
+     "albumid": 101024031,
+     "albummid": "003dsolF2Mm1gT",
+     "albumname": "红日",
+     "interval": 272,
+     "singer": [
+      {
+       "id": 17177627,
+       "mid": "003QZJqJ27YXEV",
+       "name": "摩卡mzd"
+      }
+     ]
+    },
+    {
+     "songid": 360498349,
+     "songmid": "0047r6Oj0nOILT",
+     "songname": "红日 (Live)",
+     "albumid": 28497030,
+     "albummid": "000fAmtv1GLpf1",
+     "albumname": "声生不息 第9期",
+     "interval": 172,
+     "singer": [
+      {
+       "id": 596,
+       "mid": "003xM8SD2WibJI",
+       "name": "林子祥;李克勤;CoCo李玟;林晓峰;李健;周柏豪;马赛克乐队;单依纯;魔动闪霸"
+      }
+     ]
+    },
+    {
+     "songid": 1829622,
+     "songmid": "00185S6v20O9OU",
+     "songname": "旧欢如梦",
+     "albumid": 873,
+     "albummid": "002qrvMO1PsNxC",
+     "albumname": "红日",
+     "interval": 159,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 369053168,
+     "songmid": "002RPCla2DxTfQ",
+     "songname": "红日 (DJR7版)",
+     "albumid": 29189962,
+     "albummid": "003Pi5UI0KwLmO",
+     "albumname": "热播BGM",
+     "interval": 158,
+     "singer": [
+      {
+       "id": 11228886,
+       "mid": "000QLyqI2DqsZW",
+       "name": "DJ鱼籽"
+      },
+      {
+       "id": 12330,
+       "mid": "002ccupK38qAsZ",
+       "name": "DJ"
+      }
+     ]
+    },
+    {
+     "songid": 664944323,
+     "songmid": "002aJbXl3aCgIP",
+     "songname": "红日 (Live)",
+     "albumid": 92144016,
+     "albummid": "0018NYYN3XPdbm",
+     "albumname": "「加冠礼」演唱会—「加冠」广州站5月4&5日 LIVE音频",
+     "interval": 284,
+     "singer": [
+      {
+       "id": 4553007,
+       "mid": "0039JTTG0s4SCv",
+       "name": "时代少年团"
+      }
+     ]
+    },
+    {
+     "songid": 13279,
+     "songmid": "003SD64W1jGAL8",
+     "songname": "红日 (Live)",
+     "albumid": 890,
+     "albummid": "000v0ayD2P03dW",
+     "albumname": "左麟右李04开心演唱会",
+     "interval": 188,
+     "singer": [
+      {
+       "id": 173524,
+       "mid": "000zgYId2EvVRY",
+       "name": "左麟右李"
+      }
+     ]
+    },
+    {
+     "songid": 243979116,
+     "songmid": "004VOGzV3qs26l",
+     "songname": "红日",
+     "albumid": 9010934,
+     "albummid": "0006Dngf3WgPXc",
+     "albumname": "红日",
+     "interval": 217,
+     "singer": [
+      {
+       "id": 2095555,
+       "mid": "000vRTrf3Olv5w",
+       "name": "梦涵"
+      }
+     ]
+    },
+    {
+     "songid": 664053902,
+     "songmid": "001vIA7Q2RWo2m",
+     "songname": "红日 (港风女声版)",
+     "albumid": 91876386,
+     "albummid": "003edrJp1skShS",
+     "albumname": "红日（港风女声版）",
+     "interval": 245,
+     "singer": [
+      {
+       "id": 22682948,
+       "mid": "0015LMbI4WQdwT",
+       "name": "嘉欣"
+      }
+     ]
+    },
+    {
+     "songid": 575840089,
+     "songmid": "002SNdaC2PUZye",
+     "songname": "红日 (粤语女版)",
+     "albumid": 66635411,
+     "albummid": "001nrA7f2ySITQ",
+     "albumname": "红日（粤语女版）",
+     "interval": 287,
+     "singer": [
+      {
+       "id": 3775840,
+       "mid": "004Irtuh0gEcou",
+       "name": "乐栖谷"
+      }
+     ]
+    },
+    {
+     "songid": 1829614,
+     "songmid": "004L48g41Xc36a",
+     "songname": "万千宠爱在一身",
+     "albumid": 873,
+     "albummid": "002qrvMO1PsNxC",
+     "albumname": "红日",
+     "interval": 250,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      },
+      {
+       "id": 246,
+       "mid": "0000ETfl2XvUfM",
+       "name": "周慧敏"
+      }
+     ]
+    },
+    {
+     "songid": 431545521,
+     "songmid": "000ni11o20jJOe",
+     "songname": "红日 (Live)",
+     "albumid": 41263315,
+     "albummid": "001MPf6r2YJVEm",
+     "albumname": "披荆斩棘第三季 第1期",
+     "interval": 205,
+     "singer": [
+      {
+       "id": 11462,
+       "mid": "003iK9SY12bvAv",
+       "name": "俞灏明"
+      },
+      {
+       "id": 11446,
+       "mid": "002PZBgg1S9xPX",
+       "name": "陈楚生"
+      },
+      {
+       "id": 11455,
+       "mid": "004PjYVG2cjyBK",
+       "name": "张远"
+      },
+      {
+       "id": 11450,
+       "mid": "000TprbQ0R4aGb",
+       "name": "王栎鑫"
+      }
+     ]
+    },
+    {
+     "songid": 281549286,
+     "songmid": "000FvaUz48nIUP",
+     "songname": "红日",
+     "albumid": 15192745,
+     "albummid": "002Gx1Ob0pphkl",
+     "albumname": "宝丽金真开心精选 4",
+     "interval": 291,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 721905137,
+     "songmid": "002cspYC0bJhnq",
+     "songname": "红日 (雷鬼版)",
+     "albumid": 101590901,
+     "albummid": "002IIxtr2l6790",
+     "albumname": "红日（雷鬼版）",
+     "interval": 196,
+     "singer": [
+      {
+       "id": 15275849,
+       "mid": "004JICox41qZ91",
+       "name": "白兰的"
+      }
+     ]
+    },
+    {
+     "songid": 450626486,
+     "songmid": "002RSj554YJJ95",
+     "songname": "红日 (23秒Live片段)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 23,
+     "singer": [
+      {
+       "id": 1529248,
+       "mid": "003KW00l2Kg9hu",
+       "name": "白鹿"
+      }
+     ]
+    },
+    {
+     "songid": 578029585,
+     "songmid": "003AN2w92SbRO6",
+     "songname": "红日 (Dj阿本Max remix)",
+     "albumid": 57033306,
+     "albummid": "000iw6ar3JOZtd",
+     "albumname": "Dj阿本Max",
+     "interval": 297,
+     "singer": [
+      {
+       "id": 16957697,
+       "mid": "002afU6P4QXV2l",
+       "name": "Dj阿本Max"
+      }
+     ]
+    },
+    {
+     "songid": 649786851,
+     "songmid": "000z01fX2iawap",
+     "songname": "红日 (DJ版)",
+     "albumid": 86381124,
+     "albummid": "004JR49r4JvQOS",
+     "albumname": "DJ名刀03",
+     "interval": 188,
+     "singer": [
+      {
+       "id": 22060205,
+       "mid": "001HmiJC0pO7SC",
+       "name": "YG名刀"
+      }
+     ]
+    },
+    {
+     "songid": 393428447,
+     "songmid": "001HDk5b1x5AP9",
+     "songname": "红日 (翻奏:李克勤)",
+     "albumid": 34813329,
+     "albummid": "001GBxm34WIdZN",
+     "albumname": "治愈钢琴曲纯音乐",
+     "interval": 252,
+     "singer": [
+      {
+       "id": 11651518,
+       "mid": "003t2URh237E4b",
+       "name": "pianocd"
+      }
+     ]
+    },
+    {
+     "songid": 662708276,
+     "songmid": "004L5mva1KVasC",
+     "songname": "红日 (2026「加冠礼」演唱会-「加冠」广州站)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 284,
+     "singer": [
+      {
+       "id": 4553007,
+       "mid": "0039JTTG0s4SCv",
+       "name": "时代少年团"
+      }
+     ]
+    },
+    {
+     "songid": 369996603,
+     "songmid": "000KtTjB15VIPR",
+     "songname": "红日 (新版)",
+     "albumid": 29608328,
+     "albummid": "003hvQZ13O49P8",
+     "albumname": "红日 (新版)",
+     "interval": 198,
+     "singer": [
+      {
+       "id": 6879071,
+       "mid": "003YXHHK1ZfM6H",
+       "name": "方大树"
+      }
+     ]
+    },
+    {
+     "songid": 216069966,
+     "songmid": "002Q24qA3UvZyw",
+     "songname": "红日 (Live)",
+     "albumid": 4391384,
+     "albummid": "000oHHTT2fl4rc",
+     "albumname": "金曲捞第二季 第6期",
+     "interval": 253,
+     "singer": [
+      {
+       "id": 11626,
+       "mid": "0043Zxw10txf5O",
+       "name": "郭静"
+      }
+     ]
+    },
+    {
+     "songid": 102222433,
+     "songmid": "004Y5yJ43aFVCJ",
+     "songname": "红日 (DJ版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 204,
+     "singer": [
+      {
+       "id": 4793,
+       "mid": "003WyUfh2uKIjh",
+       "name": "网络歌手"
+      }
+     ]
+    },
+    {
+     "songid": 690241593,
+     "songmid": "0043rWZS1yyJ7p",
+     "songname": "红日 (摆烂版)",
+     "albumid": 95624535,
+     "albummid": "002QpfRq1kR5Gz",
+     "albumname": "红日 (摆烂版)",
+     "interval": 63,
+     "singer": [
+      {
+       "id": 23526798,
+       "mid": "0012dja61dbsKf",
+       "name": "晚星崽"
+      }
+     ]
+    },
+    {
+     "songid": 228550990,
+     "songmid": "0037vaqt16Fg2g",
+     "songname": "红日 (Live)",
+     "albumid": 6200558,
+     "albummid": "002PJHKb0yHIGJ",
+     "albumname": "2019广东卫视春节联欢晚会",
+     "interval": 268,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      },
+      {
+       "id": 4918,
+       "mid": "003s4LyG1MDky5",
+       "name": "Soler"
+      },
+      {
+       "id": 3053592,
+       "mid": "000XfsQ53yiH61",
+       "name": "傅海峰"
+      }
+     ]
+    },
+    {
+     "songid": 694858734,
+     "songmid": "001AIQre18oQ6l",
+     "songname": "红日 (2026 Syncopation巡回演唱会香港站)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 261,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "i-dle (아이들)"
+      }
+     ]
+    }
+   ],
+   "李克勤 红日 - 电视剧「他来自天堂」主题曲": [
+    {
+     "songid": 627532119,
+     "songmid": "001onASY4DLESF",
+     "songname": "@李梦瑶钓鱼创作的原声一李梦瑶钓鱼（原声中的歌曲：红日 (电视剧「他来自天堂」主题曲-李克勤）) (电视剧「他来自天堂」主题曲-李克勤）)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 364,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "李梦瑶钓鱼"
+      }
+     ]
+    },
+    {
+     "songid": 1834781,
+     "songmid": "003LNotk12R5k2",
+     "songname": "红日",
+     "albumid": 21471,
+     "albummid": "003WSsOm1DS5b4",
+     "albumname": "首麟合唱歌",
+     "interval": 191,
+     "singer": [
+      {
+       "id": 149,
+       "mid": "0040D7gK4aI54k",
+       "name": "谭咏麟"
+      },
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 4840993,
+     "songmid": "000d03I84Kb3tI",
+     "songname": "红日 (粤语)",
+     "albumid": 48790,
+     "albummid": "000LLMYa0UKbw9",
+     "albumname": "Hacken Lee No. 1 Hits",
+     "interval": 192,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      },
+      {
+       "id": 149,
+       "mid": "0040D7gK4aI54k",
+       "name": "谭咏麟"
+      }
+     ]
+    },
+    {
+     "songid": 1248375,
+     "songmid": "001ls7dH1r9qp1",
+     "songname": "红日 (Live)",
+     "albumid": 84021,
+     "albummid": "002gUc6G40c7rf",
+     "albumname": "艺能 成立25周年风光纪念",
+     "interval": 181,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 686249,
+     "songmid": "000Huusk0fMbQV",
+     "songname": "红日 (粤语)",
+     "albumid": 57947,
+     "albummid": "000XV49u3W5T2s",
+     "albumname": "主题曲101",
+     "interval": 291,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 433016156,
+     "songmid": "003oUFha12VWer",
+     "songname": "红日 电视剧<他来自天堂>主题曲",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 123,
+     "singer": [
+      {
+       "id": 11894,
+       "mid": "003fxSi94UVSaL",
+       "name": "李克勤;影视原声"
+      }
+     ]
+    },
+    {
+     "songid": 1347667,
+     "songmid": "000jBPDO0NtrRa",
+     "songname": "红日",
+     "albumid": 13571,
+     "albummid": "000l0hFh0S8eGH",
+     "albumname": "爱可以问谁",
+     "interval": 236,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 104864332,
+     "songmid": "002XyW3k324Ruc",
+     "songname": "谁不说俺家乡好",
+     "albumid": 117442,
+     "albummid": "0007stmI2SswAs",
+     "albumname": "彭丽媛成名金曲",
+     "interval": 189,
+     "singer": [
+      {
+       "id": 6372,
+       "mid": "001PGnxk1pn4hP",
+       "name": "彭丽媛"
+      }
+     ]
+    },
+    {
+     "songid": 719783514,
+     "songmid": "000NQ3YQ3aIddi",
+     "songname": "红日 (R&B版)",
+     "albumid": 101024031,
+     "albummid": "003dsolF2Mm1gT",
+     "albumname": "红日",
+     "interval": 272,
+     "singer": [
+      {
+       "id": 17177627,
+       "mid": "003QZJqJ27YXEV",
+       "name": "摩卡mzd"
+      }
+     ]
+    },
+    {
+     "songid": 360498349,
+     "songmid": "0047r6Oj0nOILT",
+     "songname": "红日 (Live)",
+     "albumid": 28497030,
+     "albummid": "000fAmtv1GLpf1",
+     "albumname": "声生不息 第9期",
+     "interval": 172,
+     "singer": [
+      {
+       "id": 596,
+       "mid": "003xM8SD2WibJI",
+       "name": "林子祥;李克勤;CoCo李玟;林晓峰;李健;周柏豪;马赛克乐队;单依纯;魔动闪霸"
+      }
+     ]
+    },
+    {
+     "songid": 1829622,
+     "songmid": "00185S6v20O9OU",
+     "songname": "旧欢如梦",
+     "albumid": 873,
+     "albummid": "002qrvMO1PsNxC",
+     "albumname": "红日",
+     "interval": 159,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 369053168,
+     "songmid": "002RPCla2DxTfQ",
+     "songname": "红日 (DJR7版)",
+     "albumid": 29189962,
+     "albummid": "003Pi5UI0KwLmO",
+     "albumname": "热播BGM",
+     "interval": 158,
+     "singer": [
+      {
+       "id": 11228886,
+       "mid": "000QLyqI2DqsZW",
+       "name": "DJ鱼籽"
+      },
+      {
+       "id": 12330,
+       "mid": "002ccupK38qAsZ",
+       "name": "DJ"
+      }
+     ]
+    },
+    {
+     "songid": 664944323,
+     "songmid": "002aJbXl3aCgIP",
+     "songname": "红日 (Live)",
+     "albumid": 92144016,
+     "albummid": "0018NYYN3XPdbm",
+     "albumname": "「加冠礼」演唱会—「加冠」广州站5月4&5日 LIVE音频",
+     "interval": 284,
+     "singer": [
+      {
+       "id": 4553007,
+       "mid": "0039JTTG0s4SCv",
+       "name": "时代少年团"
+      }
+     ]
+    },
+    {
+     "songid": 243979116,
+     "songmid": "004VOGzV3qs26l",
+     "songname": "红日",
+     "albumid": 9010934,
+     "albummid": "0006Dngf3WgPXc",
+     "albumname": "红日",
+     "interval": 217,
+     "singer": [
+      {
+       "id": 2095555,
+       "mid": "000vRTrf3Olv5w",
+       "name": "梦涵"
+      }
+     ]
+    },
+    {
+     "songid": 13279,
+     "songmid": "003SD64W1jGAL8",
+     "songname": "红日 (Live)",
+     "albumid": 890,
+     "albummid": "000v0ayD2P03dW",
+     "albumname": "左麟右李04开心演唱会",
+     "interval": 188,
+     "singer": [
+      {
+       "id": 173524,
+       "mid": "000zgYId2EvVRY",
+       "name": "左麟右李"
+      }
+     ]
+    },
+    {
+     "songid": 293704171,
+     "songmid": "000E1tPe3w0PcZ",
+     "songname": "红日",
+     "albumid": 15837951,
+     "albummid": "001gYnWY0hjL5F",
+     "albumname": "Your Uncle's Favourite KTV Songs That You Secretly Like",
+     "interval": 287,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 664053902,
+     "songmid": "001vIA7Q2RWo2m",
+     "songname": "红日 (港风女声版)",
+     "albumid": 91876386,
+     "albummid": "003edrJp1skShS",
+     "albumname": "红日（港风女声版）",
+     "interval": 245,
+     "singer": [
+      {
+       "id": 22682948,
+       "mid": "0015LMbI4WQdwT",
+       "name": "嘉欣"
+      }
+     ]
+    },
+    {
+     "songid": 575840089,
+     "songmid": "002SNdaC2PUZye",
+     "songname": "红日 (粤语女版)",
+     "albumid": 66635411,
+     "albummid": "001nrA7f2ySITQ",
+     "albumname": "红日（粤语女版）",
+     "interval": 287,
+     "singer": [
+      {
+       "id": 3775840,
+       "mid": "004Irtuh0gEcou",
+       "name": "乐栖谷"
+      }
+     ]
+    },
+    {
+     "songid": 1829614,
+     "songmid": "004L48g41Xc36a",
+     "songname": "万千宠爱在一身",
+     "albumid": 873,
+     "albummid": "002qrvMO1PsNxC",
+     "albumname": "红日",
+     "interval": 250,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      },
+      {
+       "id": 246,
+       "mid": "0000ETfl2XvUfM",
+       "name": "周慧敏"
+      }
+     ]
+    },
+    {
+     "songid": 431545521,
+     "songmid": "000ni11o20jJOe",
+     "songname": "红日 (Live)",
+     "albumid": 41263315,
+     "albummid": "001MPf6r2YJVEm",
+     "albumname": "披荆斩棘第三季 第1期",
+     "interval": 205,
+     "singer": [
+      {
+       "id": 11462,
+       "mid": "003iK9SY12bvAv",
+       "name": "俞灏明"
+      },
+      {
+       "id": 11446,
+       "mid": "002PZBgg1S9xPX",
+       "name": "陈楚生"
+      },
+      {
+       "id": 11455,
+       "mid": "004PjYVG2cjyBK",
+       "name": "张远"
+      },
+      {
+       "id": 11450,
+       "mid": "000TprbQ0R4aGb",
+       "name": "王栎鑫"
+      }
+     ]
+    },
+    {
+     "songid": 281549286,
+     "songmid": "000FvaUz48nIUP",
+     "songname": "红日",
+     "albumid": 15192745,
+     "albummid": "002Gx1Ob0pphkl",
+     "albumname": "宝丽金真开心精选 4",
+     "interval": 291,
+     "singer": [
+      {
+       "id": 235,
+       "mid": "003nS2v740Lxcw",
+       "name": "李克勤"
+      }
+     ]
+    },
+    {
+     "songid": 450626486,
+     "songmid": "002RSj554YJJ95",
+     "songname": "红日 (23秒Live片段)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 23,
+     "singer": [
+      {
+       "id": 1529248,
+       "mid": "003KW00l2Kg9hu",
+       "name": "白鹿"
+      }
+     ]
+    },
+    {
+     "songid": 721905137,
+     "songmid": "002cspYC0bJhnq",
+     "songname": "红日 (雷鬼版)",
+     "albumid": 101590901,
+     "albummid": "002IIxtr2l6790",
+     "albumname": "红日（雷鬼版）",
+     "interval": 196,
+     "singer": [
+      {
+       "id": 15275849,
+       "mid": "004JICox41qZ91",
+       "name": "白兰的"
+      }
+     ]
+    },
+    {
+     "songid": 578029585,
+     "songmid": "003AN2w92SbRO6",
+     "songname": "红日 (Dj阿本Max remix)",
+     "albumid": 57033306,
+     "albummid": "000iw6ar3JOZtd",
+     "albumname": "Dj阿本Max",
+     "interval": 297,
+     "singer": [
+      {
+       "id": 16957697,
+       "mid": "002afU6P4QXV2l",
+       "name": "Dj阿本Max"
+      }
+     ]
+    },
+    {
+     "songid": 649786851,
+     "songmid": "000z01fX2iawap",
+     "songname": "红日 (DJ版)",
+     "albumid": 86381124,
+     "albummid": "004JR49r4JvQOS",
+     "albumname": "DJ名刀03",
+     "interval": 188,
+     "singer": [
+      {
+       "id": 22060205,
+       "mid": "001HmiJC0pO7SC",
+       "name": "YG名刀"
+      }
+     ]
+    },
+    {
+     "songid": 393428447,
+     "songmid": "001HDk5b1x5AP9",
+     "songname": "红日 (翻奏:李克勤)",
+     "albumid": 34813329,
+     "albummid": "001GBxm34WIdZN",
+     "albumname": "治愈钢琴曲纯音乐",
+     "interval": 252,
+     "singer": [
+      {
+       "id": 11651518,
+       "mid": "003t2URh237E4b",
+       "name": "pianocd"
+      }
+     ]
+    },
+    {
+     "songid": 662708276,
+     "songmid": "004L5mva1KVasC",
+     "songname": "红日 (2026「加冠礼」演唱会-「加冠」广州站)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 284,
+     "singer": [
+      {
+       "id": 4553007,
+       "mid": "0039JTTG0s4SCv",
+       "name": "时代少年团"
+      }
+     ]
+    },
+    {
+     "songid": 369996603,
+     "songmid": "000KtTjB15VIPR",
+     "songname": "红日 (新版)",
+     "albumid": 29608328,
+     "albummid": "003hvQZ13O49P8",
+     "albumname": "红日 (新版)",
+     "interval": 198,
+     "singer": [
+      {
+       "id": 6879071,
+       "mid": "003YXHHK1ZfM6H",
+       "name": "方大树"
+      }
+     ]
+    },
+    {
+     "songid": 216069966,
+     "songmid": "002Q24qA3UvZyw",
+     "songname": "红日 (Live)",
+     "albumid": 4391384,
+     "albummid": "000oHHTT2fl4rc",
+     "albumname": "金曲捞第二季 第6期",
+     "interval": 253,
+     "singer": [
+      {
+       "id": 11626,
+       "mid": "0043Zxw10txf5O",
+       "name": "郭静"
+      }
+     ]
+    },
+    {
+     "songid": 102222433,
+     "songmid": "004Y5yJ43aFVCJ",
+     "songname": "红日 (DJ版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 204,
+     "singer": [
+      {
+       "id": 4793,
+       "mid": "003WyUfh2uKIjh",
+       "name": "网络歌手"
+      }
+     ]
+    }
+   ]
+  },
+  "smartboxByQuery": {
+   "红日 李克勤": [
+    {
+     "id": "1829615",
+     "docid": "1829615",
+     "mid": "001qy18T16r5ZO",
+     "name": "红日",
+     "singer": "李克勤"
+    },
+    {
+     "id": "4840993",
+     "docid": "4840993",
+     "mid": "000d03I84Kb3tI",
+     "name": "红日",
+     "singer": "李克勤/谭咏麟"
+    },
+    {
+     "id": "328158907",
+     "docid": "328158907",
+     "mid": "002npCjZ3cSfzb",
+     "name": "红日",
+     "singer": "李克勤/吴莫愁/伍珂玥/贺三"
+    },
+    {
+     "id": "228550990",
+     "docid": "228550990",
+     "mid": "0037vaqt16Fg2g",
+     "name": "红日",
+     "singer": "李克勤/Soler/傅海峰"
+    }
+   ],
+   "红日 Hacken Lee": []
+  }
+ },
+ "kge": {
+  "legacy": [
+   {
+    "songid": 4907901,
+    "songmid": "003hjhJP0C1Gxh",
+    "songname": "K歌之王 (粤语)",
+    "albumid": 89554,
+    "albummid": "002X5NAN24f6TQ",
+    "albumname": "打得火热",
+    "interval": 222,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 4829897,
+    "songmid": "0005vkOC0QHgHO",
+    "songname": "K歌之王 (Live)",
+    "albumid": 89549,
+    "albummid": "000fKCKT3sJHPa",
+    "albumname": "The Easy Ride Live",
+    "interval": 265,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1341657,
+    "songmid": "000R1BsV0XrweV",
+    "songname": "K歌之王 (Live)",
+    "albumid": 8736,
+    "albummid": "003T9GgA48vGRj",
+    "albumname": "Get A Life (Live)",
+    "interval": 288,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 338881004,
+    "songmid": "003S7ZJ327W0ym",
+    "songname": "K歌之王 (陈君豪Remix)",
+    "albumid": 24621391,
+    "albummid": "004YjZiK3bQyU2",
+    "albumname": "K歌之王 (陈君豪Remix)",
+    "interval": 212,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 8715,
+    "songmid": "0049bTOJ3yvgUt",
+    "songname": "K歌之王 (国语)",
+    "albumid": 713,
+    "albummid": "004WcjmQ3fOaN9",
+    "albumname": "反正是我",
+    "interval": 218,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 442332839,
+    "songmid": "002McaXl2ntL6O",
+    "songname": "K歌之王 (2006 Get A Life演唱会)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 219,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 8827,
+    "songmid": "0007Ng3a31WnqA",
+    "songname": "秋去秋来 + K歌之王 (Live)",
+    "albumid": 745,
+    "albummid": "00368Hyt3pVjBn",
+    "albumname": "陈奕迅 & 叶蒨文 903 id Club 拉阔音乐会",
+    "interval": 444,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     },
+     {
+      "id": 186,
+      "mid": "00128nnX2r4UFX",
+      "name": "叶蒨文"
+     }
+    ]
+   },
+   {
+    "songid": 610941787,
+    "songmid": "002Edc2D27z8BE",
+    "songname": "K歌之王 AIR (Day Version)",
+    "albumid": 76687385,
+    "albummid": "004gPi2x3ZDDOF",
+    "albumname": "K歌之王 AIR",
+    "interval": 221,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 7097147,
+    "songmid": "000zqXLh3iQkk2",
+    "songname": "K歌之王 (钢琴曲)",
+    "albumid": 89540,
+    "albummid": "004L9jxl2RiTwF",
+    "albumname": "Sound & Sight",
+    "interval": 221,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 5171046,
+    "songmid": "001vBLzI374yHI",
+    "songname": "K歌之王",
+    "albumid": 88999,
+    "albummid": "000ccZ010tEZbC",
+    "albumname": "英皇钢琴热恋系列 陈奕迅",
+    "interval": 221,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 125277952,
+    "songmid": "003iksss2vOR6U",
+    "songname": "k歌之王+shall we talk+单车+lonely christmas+明年今日+富士山下",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 628,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 107800805,
+    "songmid": "003U2hPN1DJJwp",
+    "songname": "K歌之王 + 送院途中 (Live)",
+    "albumid": 260700,
+    "albummid": "002qtEBS1LxiBd",
+    "albumname": "One2Free+903陈奕迅音乐自由LIVE",
+    "interval": 299,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 610941788,
+    "songmid": "0037CDtL3BCRwb",
+    "songname": "K歌之王 AIR (Night Version)",
+    "albumid": 76687385,
+    "albummid": "004gPi2x3ZDDOF",
+    "albumname": "K歌之王 AIR",
+    "interval": 219,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 323580845,
+    "songmid": "003La4KO4Ctvfo",
+    "songname": "K歌之王 (Live)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 111,
+    "singer": [
+     {
+      "id": 14579,
+      "mid": "001LeFO32Qf388",
+      "name": "黄宗泽"
+     },
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 596468306,
+    "songmid": "003VuV4R4ZdRxw",
+    "songname": "K歌之王 (2025 FEAR and DREAMS世界巡回演唱会澳门站)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 210,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 4961009,
+    "songmid": "000g7ChO1ytwFz",
+    "songname": "K歌之王 (钢琴版)",
+    "albumid": 431346,
+    "albummid": "003vnmqm4Y5U5Z",
+    "albumname": "2013 陈奕迅 Music Life 精选",
+    "interval": 221,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 125495824,
+    "songmid": "002OBSbj0uKfS2",
+    "songname": "秋去秋来+K歌之王 (2004 903 id Club拉阔音乐会)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 220,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     },
+     {
+      "id": 186,
+      "mid": "00128nnX2r4UFX",
+      "name": "叶蒨文"
+     }
+    ]
+   },
+   {
+    "songid": 240698724,
+    "songmid": "0046nmjZ4JNZTF",
+    "songname": "k歌之王+shall we talk+单车+lonely christmas+明年今日+富士山下",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 628,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 4830342,
+    "songmid": "001OyHbk2MSIi4",
+    "songname": "十年",
+    "albumid": 89526,
+    "albummid": "000GDz8k03UOaI",
+    "albumname": "黑白灰",
+    "interval": 205,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1338414,
+    "songmid": "003hFxQh276Cv5",
+    "songname": "最佳损友",
+    "albumid": 8442,
+    "albummid": "002FT46H18G1jW",
+    "albumname": "Life Continues",
+    "interval": 233,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1021078,
+    "songmid": "00184ejM4XouuN",
+    "songname": "孤独患者",
+    "albumid": 87048,
+    "albummid": "003YQ8lP3NBXKl",
+    "albumname": "?",
+    "interval": 273,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 260678,
+    "songmid": "003aAPj81VWrbL",
+    "songname": "富士山下",
+    "albumid": 22276,
+    "albummid": "004Z85XP1c25b7",
+    "albumname": "What's Going On...?",
+    "interval": 259,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 9059607,
+    "songmid": "002B2EAA3brD5b",
+    "songname": "不要说话",
+    "albumid": 35182,
+    "albummid": "000J1pJ50cDCVE",
+    "albumname": "不想放手",
+    "interval": 288,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1313993,
+    "songmid": "004M3yRr3kOfnS",
+    "songname": "好久不见",
+    "albumid": 31526,
+    "albummid": "003yQidc3s7P65",
+    "albumname": "认了吧",
+    "interval": 250,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1313988,
+    "songmid": "0029dqHX0nuawd",
+    "songname": "淘汰",
+    "albumid": 31526,
+    "albummid": "003yQidc3s7P65",
+    "albumname": "认了吧",
+    "interval": 285,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 804997,
+    "songmid": "004HdPmN0HZipA",
+    "songname": "因为爱情",
+    "albumid": 68074,
+    "albummid": "000Iv0BM0vOHkK",
+    "albumname": "Stranger Under My Skin",
+    "interval": 216,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     },
+     {
+      "id": 264,
+      "mid": "000GDDuQ3sGQiT",
+      "name": "王菲"
+     }
+    ]
+   },
+   {
+    "songid": 5536869,
+    "songmid": "004ec8yZ02bRYx",
+    "songname": "阴天快乐",
+    "albumid": 485767,
+    "albummid": "003rytri2FHG3V",
+    "albumname": "rice & shine",
+    "interval": 264,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1313990,
+    "songmid": "004EzHKM2jXY9i",
+    "songname": "红玫瑰",
+    "albumid": 31526,
+    "albummid": "003yQidc3s7P65",
+    "albumname": "认了吧",
+    "interval": 239,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 4907894,
+    "songmid": "004CU50m2JjBjr",
+    "songname": "单车",
+    "albumid": 89552,
+    "albummid": "004S8YQr3UmEbG",
+    "albumname": "Shall We Dance? Shall We Talk!",
+    "interval": 211,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   },
+   {
+    "songid": 1251166,
+    "songmid": "002ejEdb4KTwBw",
+    "songname": "浮夸",
+    "albumid": 7879,
+    "albummid": "003J6fvc0bVJon",
+    "albumname": "U 87",
+    "interval": 283,
+    "singer": [
+     {
+      "id": 143,
+      "mid": "003Nz2So3XXYek",
+      "name": "陈奕迅"
+     }
+    ]
+   }
+  ],
+  "details": {
+   "8715": {
+    "track_info": {
+     "id": 8715,
+     "mid": "0049bTOJ3yvgUt",
+     "name": "K歌之王",
+     "title": "K歌之王 (国语)",
+     "subtitle": "",
+     "interval": 218,
+     "language": 0,
+     "album": {
+      "id": 713,
+      "mid": "004WcjmQ3fOaN9",
+      "name": "反正是我",
+      "title": "反正是我"
+     },
+     "singer": [
+      {
+       "id": 143,
+       "mid": "003Nz2So3XXYek",
+       "name": "陈奕迅",
+       "title": "陈奕迅"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 1,
+        "value": "国语"
+       }
+      ]
+     }
+    }
+   },
+   "4907901": {
+    "track_info": {
+     "id": 4907901,
+     "mid": "003hjhJP0C1Gxh",
+     "name": "K歌之王",
+     "title": "K歌之王 (粤语)",
+     "subtitle": "",
+     "interval": 222,
+     "language": 1,
+     "album": {
+      "id": 89554,
+      "mid": "002X5NAN24f6TQ",
+      "name": "打得火热",
+      "title": "打得火热"
+     },
+     "singer": [
+      {
+       "id": 143,
+       "mid": "003Nz2So3XXYek",
+       "name": "陈奕迅",
+       "title": "陈奕迅"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "4961009": {
+    "track_info": {
+     "id": 4961009,
+     "mid": "000g7ChO1ytwFz",
+     "name": "K歌之王",
+     "title": "K歌之王 (钢琴版)",
+     "subtitle": "",
+     "interval": 221,
+     "language": 9,
+     "album": {
+      "id": 431346,
+      "mid": "003vnmqm4Y5U5Z",
+      "name": "2013 陈奕迅 Music Life 精选",
+      "title": "2013 陈奕迅 Music Life 精选"
+     },
+     "singer": [
+      {
+       "id": 143,
+       "mid": "003Nz2So3XXYek",
+       "name": "陈奕迅",
+       "title": "陈奕迅"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 0,
+        "value": "纯音乐"
+       }
+      ]
+     }
+    }
+   },
+   "5171046": {
+    "track_info": {
+     "id": 5171046,
+     "mid": "001vBLzI374yHI",
+     "name": "K歌之王",
+     "title": "K歌之王",
+     "subtitle": "",
+     "interval": 221,
+     "language": 9,
+     "album": {
+      "id": 88999,
+      "mid": "000ccZ010tEZbC",
+      "name": "英皇钢琴热恋系列 陈奕迅",
+      "title": "英皇钢琴热恋系列 陈奕迅"
+     },
+     "singer": [
+      {
+       "id": 143,
+       "mid": "003Nz2So3XXYek",
+       "name": "陈奕迅",
+       "title": "陈奕迅"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 0,
+        "value": "纯音乐"
+       }
+      ]
+     }
+    }
+   },
+   "7097147": {
+    "track_info": {
+     "id": 7097147,
+     "mid": "000zqXLh3iQkk2",
+     "name": "K歌之王",
+     "title": "K歌之王 (钢琴曲)",
+     "subtitle": "",
+     "interval": 221,
+     "language": 9,
+     "album": {
+      "id": 89540,
+      "mid": "004L9jxl2RiTwF",
+      "name": "Sound & Sight",
+      "title": "Sound & Sight"
+     },
+     "singer": [
+      {
+       "id": 143,
+       "mid": "003Nz2So3XXYek",
+       "name": "陈奕迅",
+       "title": "陈奕迅"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 0,
+        "value": "纯音乐"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "albums": {
+   "004WcjmQ3fOaN9": {
+    "albumMid": "004WcjmQ3fOaN9",
+    "totalNum": 10,
+    "songList": [
+     {
+      "songInfo": {
+       "id": 8710,
+       "mid": "000z8zmR3YEXfZ",
+       "name": "Because You're Good To Me",
+       "title": "Because You're Good To Me",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8711,
+       "mid": "003F8lFu0ZcEqk",
+       "name": "低等动物",
+       "title": "低等动物",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8712,
+       "mid": "004T7CrC3IV1Iv",
+       "name": "不如这样",
+       "title": "不如这样",
+       "subtitle": "《摆渡人》电影插曲"
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8713,
+       "mid": "004DaCxH1QeCRF",
+       "name": "爱是怀疑",
+       "title": "爱是怀疑",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8714,
+       "mid": "002izT783lKIfP",
+       "name": "我也不会那么做",
+       "title": "我也不会那么做",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8715,
+       "mid": "0049bTOJ3yvgUt",
+       "name": "K歌之王",
+       "title": "K歌之王 (国语)",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 9117,
+       "mid": "004HTWdh4f0EVd",
+       "name": "没有你",
+       "title": "没有你",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8716,
+       "mid": "001106T63NzBFE",
+       "name": "冤家",
+       "title": "冤家",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8717,
+       "mid": "003gE47J4Kuldb",
+       "name": "全世界失眠",
+       "title": "全世界失眠",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 8718,
+       "mid": "001ejuAx0pdiOM",
+       "name": "Good Times",
+       "title": "Good Times",
+       "subtitle": ""
+      }
+     }
+    ]
+   },
+   "002X5NAN24f6TQ": {
+    "albumMid": "002X5NAN24f6TQ",
+    "totalNum": 10,
+    "songList": [
+     {
+      "songInfo": {
+       "id": 4907901,
+       "mid": "003hjhJP0C1Gxh",
+       "name": "K歌之王",
+       "title": "K歌之王 (粤语)",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907902,
+       "mid": "000Ms8EM0k35Ms",
+       "name": "打得火热",
+       "title": "打得火热",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907903,
+       "mid": "0006DXQd4PLNHu",
+       "name": "新广告歌",
+       "title": "新广告歌",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907904,
+       "mid": "000KBiNl139iE5",
+       "name": "低等动物",
+       "title": "低等动物",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4829898,
+       "mid": "0006tWxy0mUp7s",
+       "name": "绵绵",
+       "title": "绵绵",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907905,
+       "mid": "0040s4Ep3TFhuw",
+       "name": "美丽谎言",
+       "title": "美丽谎言",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907906,
+       "mid": "000Gg8981ppwgJ",
+       "name": "吹微风",
+       "title": "吹微风",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907907,
+       "mid": "0025FAjy28ud3w",
+       "name": "温室效应",
+       "title": "温室效应",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907908,
+       "mid": "002NWKVf3j3AbO",
+       "name": "活跃症",
+       "title": "活跃症",
+       "subtitle": ""
+      }
+     },
+     {
+      "songInfo": {
+       "id": 4907909,
+       "mid": "002Srf4h3LnnWh",
+       "name": "下周同样时间（再见）",
+       "title": "下周同样时间（再见）",
+       "subtitle": ""
+      }
+     }
+    ]
+   }
+  },
+  "qrc": {
+   "8715": "5dac50e4d7d1ed3dad6c636501eca78b14536e357c11125d2f34ab17b80fc845625ea6a74e29b4fe18abd20e7e29aa878cd08a37bc011ce34f71798f3b81d1c0b6c3172acb30f8564ce8659e2d0952e588a5f7c64e54227721e6bb25520ffc8e2a0741d9f80c32db774b5151e0071d8311fd1ae3503d9b3501384e50255f1ea2b14ed6cdf8946f32a5a000f9666aa93eacf002463448e0a2d7932278a3e3c3682620c1d0c92c4ed8cf021b590e256782bc805daf86c965c9a9abbc9d8b14a1daffd304f28e9048bacd5458959aeaf9010c9b49b69efc5acf2bc84e6b924aab1bf1af154c310f215271ef66b074bcf254c0db725e2e1f7f22f891dcb44460207d9fb1fad8e6a7f33043f3f974fc6eed28e01b6affee42313efe747f73b3c21afb46069a9556c8aae4b9f8248009591322e81cea9e17cf0b97e905c31664984e23ff865d802736f98893c35d7bdba9ec75ec31998f32b229a502e3d2b320933ad4dbd3e135ab1c6ba7713034ea466b30aed278d5f6280056f21ddfb680ab18b28319f79e37043df2adf3385e84206ae360ad35ad4bf5b5175fcf5dd2df470d8801ed4d6e7a05df4420ee72739df614ad80e61959a2e67d138fd7ee70f5b8154167cb412b360023f603051e53e8540ef41617ce1f28afb13cf851bbd40e7ed05fcfdeb30a742a7338584a699cf191725e48e4ace167c01d1c778229cd10f483b87cf4a720c4708773f3",
+   "4907901": "50069be37470f6e70b0755ac6df291c6be102c12597a2005cb784dd6e14c753cf53b8f3b652002197442e08c4169fe794ccf99e547b7d27d73dcb632f835ca142d40baad1c695e3084904b2e5c5164afcd0896162ec9f15a6a63a9c4941590922c8c9778e17a8999e1247266341b563048ba1503d711dc956f368bdf04c6cfa1f04c216a7f76b74c88342b3aabfed84c6af023d99676a073731a1aba3fb40ceaf8e0af7eef44c2ba6712403efdabe2dedb8a2ad48cfb2c6a8fb52af6289ef636dd04b35a0a10d4f2fb8cbd27caaf047a496e056fc14245a3bbf2313047339f59474478a63f7a944b9ef2b5715c0e4f1e07458ad19a8a993aaaa96be55105bee377dedab6de7ffa10e49af3f7bb9bdebd9acc74206f80297d9fe6ec5c23c1a1a1792fda565e4321295a2d0c76f6979b9c4b1b45f391cfe7d9e8845591982bbe8e7d5d69b597a47e0703cec3ec5671e2cdec350101378a991890a12d3d1d592c7970c1025a88efed248a01b0f95a3b8023eca4b33bede430627faeea4f1a0cc7cc9fc7571c98f45bf74f8244f82daacf73826bdb8602998c3df5e1780e8adb8dda2fe30d2b4fb9c6bf10ace6b4752dbe8a55c5d860c5e455809bdff3346b0e430bcc5c72f033947c21355c1ca50688d6eb9301835e1d1457f476558099d5ce28117ed82c61c782ebcf7cae54a1a0b4b60e263ec116a4c628439ee77017341617753c459788e2c10a000369037fc9b1415e41c19fbcb815bced",
+   "5171046": "eccca360a7740b3c087696a1c7f6ad349d1b913f9bb9d8ed5bd1e365dc2dd1d405ed89474d856dc3d1387fe7615f6f8d699f8f0816311655224d5320812dd7fa616b5708c3706e92d5e95e37cb4ce991fe2fb72c85ad97aa2969c6c376f4a3ca87f88f176eb6ea96d9ed98ab6500665fc1a7f8ded7e922a128f4e02d0519204e2e063c629dea276780c4fd13596ef52aedd6e608a9813510a404481fd7616b03e19e3404645eca06b7bf05b3bf10ad961d80794b55d8891cc952080669efb83edbc1ba3da0afb34eb563e40f0b2d2a7fb56ce7ea14930520832e541a8ad72c75c70ef15e71fadb198e8f623789338bd408eab4b878a446d5f6bf07b32ba8a5cf920f568ef55211c2950f60bf15876bb141643c7d85b1a0b00250670b31247795ae0628884797b40efde631816a19785c072e93bcb1319f0affda9be49364ec623e8ebe64fa2c184d0616c5d945b5fbf758f23e1c42ee90fc36d9bcad4a2aab11a35b33deb580206f5b980dcd9afc49595b0fe3a203642f4a228f48efbb1588e288670593daa7a22cb96cfacef89c506dce3ab5f73cee7b8b1a6df043ca4757f191bdf83e1c74bc0916421b855ee8e8940b54b195e1d7dbf5a4b65533ec872fbd8fe6f31776ffb76685952431e967ecd5e034a4c6f088a10c7c190a401bb07f05d5b59b7ed16a1beb3fc6a2040f4e8af904582f8addb430cd"
+  }
+ },
+ "xiangsi": {
+  "recording": {
+   "version": 3,
+   "provider": "spotify",
+   "item_id": "7hy3flRwOGhxa2YJKbgjPl",
+   "metadata": {
+    "origin": "spotify",
+    "observation": "app_remote",
+    "artists_complete": false,
+    "title": "相思風雨中 - 電視劇「出位江湖」插曲",
+    "artists": [
+     "湯寶如"
+    ],
+    "album": "真情流露-張學友",
+    "duration_ms": 252600
+   }
+  },
+  "syntheticRows": [
+   "合成第一行",
+   "合成第二行",
+   "合成第三行",
+   "合成第四行",
+   "合成第五行",
+   "合成第六行",
+   "合成第七行",
+   "合成第八行",
+   "合成第九行",
+   "合成第十行"
+  ],
+  "smartboxByQuery": {
+   "相思风雨中 汤宝如": [
+    {
+     "id": "100934520",
+     "docid": "100934520",
+     "mid": "003Bp9Mp0mhbYY",
+     "name": "相思风雨中",
+     "singer": "汤宝如/张学友"
+    },
+    {
+     "id": "283551451",
+     "docid": "283551451",
+     "mid": "001KFCEB4fXa2r",
+     "name": "相思风雨中",
+     "singer": "汤宝如"
+    },
+    {
+     "id": "5058914",
+     "docid": "5058914",
+     "mid": "0012Zwm74F4bMC",
+     "name": "相思风雨中",
+     "singer": "汤宝如/陈晓东"
+    }
+   ]
+  },
+  "legacy": [
+   {
+    "songid": 164395,
+    "songmid": "003uxEks3pwy4H",
+    "songname": "相思风雨中",
+    "albumid": 14471,
+    "albummid": "0002AS7A1TEiz2",
+    "albumname": "真情流露",
+    "interval": 252,
+    "singer": [
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     },
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 311974430,
+    "songmid": "001oQn543cpM85",
+    "songname": "相思风雨中 (Live)",
+    "albumid": 427047,
+    "albummid": "000Stz4z2dhFL3",
+    "albumname": "宝丽金25周年为全世界歌唱会 (Live in Hong Kong/1995)",
+    "interval": 113,
+    "singer": [
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     },
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 503404715,
+    "songmid": "001uLdXs3pbOTa",
+    "songname": "相思风雨中 (1992年度十大劲歌金曲颁奖典礼现场)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 136,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "汤宝如;张学友"
+     }
+    ]
+   },
+   {
+    "songid": 125429869,
+    "songmid": "003VIjYl2KsIlb",
+    "songname": "相思风雨中 (DJ小健版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 314,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     },
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     }
+    ]
+   },
+   {
+    "songid": 435330678,
+    "songmid": "000GXRaI0dMqeG",
+    "songname": "相思风雨中 (宝丽金 30周年粤语经典)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 47,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 125249761,
+    "songmid": "004QILNg1dkp3m",
+    "songname": "相思风雨中 (DJ阿松版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 423,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     },
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     }
+    ]
+   },
+   {
+    "songid": 650515667,
+    "songmid": "00057raL0hwXcQ",
+    "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ LayE版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 227,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "汤宝如;张学友"
+     }
+    ]
+   },
+   {
+    "songid": 125492023,
+    "songmid": "000ITFoV0GapdL",
+    "songname": "相思风雨中 (并四版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 220,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     },
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     }
+    ]
+   },
+   {
+    "songid": 282864796,
+    "songmid": "0039pHG41Ayy6u",
+    "songname": "相思风雨中 (DJ版)",
+    "albumid": 15369212,
+    "albummid": "002maYuz3rqvbS",
+    "albumname": "劲爆加快中文DJ舞曲",
+    "interval": 464,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如;张学友"
+     }
+    ]
+   },
+   {
+    "songid": 323802215,
+    "songmid": "0023YCJD2ddzba",
+    "songname": "长流不息+相思风雨中+只有情永在",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 299,
+    "singer": [
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     },
+     {
+      "id": 4770,
+      "mid": "0007bgHv19HrUh",
+      "name": "黎瑞恩"
+     },
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     },
+     {
+      "id": 597,
+      "mid": "001lEIeU2bmx9y",
+      "name": "邝美云"
+     }
+    ]
+   },
+   {
+    "songid": 559700606,
+    "songmid": "002aH5ZA2MdYOZ",
+    "songname": "相思风雨中 (DJ 慢摇版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 155,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "张学友;汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 580906360,
+    "songmid": "002oYJga2km4vM",
+    "songname": "相思风雨中 (DJ 阿若版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 213,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "张学友;汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 5058914,
+    "songmid": "0012Zwm74F4bMC",
+    "songname": "相思风雨中 (Live)",
+    "albumid": 444319,
+    "albummid": "0013w1ZV3CTz1U",
+    "albumname": "Polygram Forever Live",
+    "interval": 280,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     },
+     {
+      "id": 229,
+      "mid": "003rKhdA3bWsLd",
+      "name": "陈晓东"
+     }
+    ]
+   },
+   {
+    "songid": 1552505,
+    "songmid": "0028dSTo01EIvs",
+    "songname": "相思风雨中",
+    "albumid": 124917,
+    "albummid": "000EY9XG1AgZzO",
+    "albumname": "男女情歌对唱",
+    "interval": 254,
+    "singer": [
+     {
+      "id": 5114,
+      "mid": "004CgtOM2ULH9w",
+      "name": "黑鸭子演唱组"
+     }
+    ]
+   },
+   {
+    "songid": 100934516,
+    "songmid": "0012zPvY1TnfSC",
+    "songname": "绝对是个梦",
+    "albumid": 840680,
+    "albummid": "001TpjXm2x3KAj",
+    "albumname": "BTB First Love",
+    "interval": 223,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 7097040,
+    "songmid": "00116y692BgqWo",
+    "songname": "缘份的天空",
+    "albumid": 423657,
+    "albummid": "001hVohf18mCLn",
+    "albumname": "美丽的选择",
+    "interval": 302,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 109397899,
+    "songmid": "002MqemU3qRata",
+    "songname": "相思风雨中 (Live)",
+    "albumid": 1711763,
+    "albummid": "004TXIyc0fz6Ge",
+    "albumname": "蒙面唱将猜猜猜 第11期",
+    "interval": 267,
+    "singer": [
+     {
+      "id": 241,
+      "mid": "000Jh2K72nwQmN",
+      "name": "许志安"
+     },
+     {
+      "id": 5116,
+      "mid": "002wKZIw1fcghM",
+      "name": "周蕙"
+     }
+    ]
+   },
+   {
+    "songid": 293698835,
+    "songmid": "002np7yY14XgiB",
+    "songname": "相思风雨中 (DJ版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 428,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 126746412,
+    "songmid": "0004omZe15y3JX",
+    "songname": "相思风雨中",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 246,
+    "singer": [
+     {
+      "id": 3747287,
+      "mid": "0040ij6h1KqVG6",
+      "name": "我本善良"
+     },
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 650316833,
+    "songmid": "000bfWw62H8LQJ",
+    "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ Pulse瑾晟版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 200,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "汤宝如;张学友"
+     }
+    ]
+   },
+   {
+    "songid": 632634089,
+    "songmid": "004ctZpf00z8n7",
+    "songname": "相思风雨中 (​DJ IónaLee版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 299,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "张学友;汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 332868602,
+    "songmid": "0028zgMi4WbM66",
+    "songname": "相思风雨中",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 386,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 588744247,
+    "songmid": "004Ap3IN18Uqvi",
+    "songname": "相思风雨中 (DJ 阿树版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 186,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "张学友;汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 650316264,
+    "songmid": "004AiB6E33AjjY",
+    "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ Leo朔版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 214,
+    "singer": [
+     {
+      "id": 0,
+      "mid": "0032fmHO2UDnV3",
+      "name": "汤宝如;张学友"
+     }
+    ]
+   },
+   {
+    "songid": 460939,
+    "songmid": "004TU5iV1Bb2zL",
+    "songname": "相思风雨中",
+    "albumid": 37507,
+    "albummid": "004EQZwh15nKKh",
+    "albumname": "月下相思",
+    "interval": 254,
+    "singer": [
+     {
+      "id": 14567,
+      "mid": "001enTMx4Vy5F9",
+      "name": "米线"
+     },
+     {
+      "id": 15048,
+      "mid": "0026qqrh3yv2xl",
+      "name": "包伍"
+     }
+    ]
+   },
+   {
+    "songid": 213143108,
+    "songmid": "0023Ef5Z1AZQMl",
+    "songname": "相思风雨中 (Live)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 251,
+    "singer": [
+     {
+      "id": 5090,
+      "mid": "004J9UfF15frv6",
+      "name": "柏文"
+     },
+     {
+      "id": 2111609,
+      "mid": "001MxuUv0v1QHS",
+      "name": "郝松"
+     }
+    ]
+   },
+   {
+    "songid": 293698838,
+    "songmid": "001LVzqx44p8ej",
+    "songname": "相思风雨中 (并四版)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 220,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     },
+     {
+      "id": 174,
+      "mid": "004Be55m1SJaLk",
+      "name": "张学友"
+     }
+    ]
+   },
+   {
+    "songid": 325932392,
+    "songmid": "00316rq64D56vb",
+    "songname": "相思风雨中 - dj 聂星舞曲",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 251,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如;张学友"
+     }
+    ]
+   },
+   {
+    "songid": 410502006,
+    "songmid": "000GLRT83G9eB5",
+    "songname": "相思风雨中 (与汤宝如合唱)",
+    "albumid": 0,
+    "albummid": "",
+    "albumname": "",
+    "interval": 50,
+    "singer": [
+     {
+      "id": 5992,
+      "mid": "003pXi2D0deljw",
+      "name": "汤宝如"
+     }
+    ]
+   },
+   {
+    "songid": 106866213,
+    "songmid": "0010Rvqs0FYEmW",
+    "songname": "相思风雨中",
+    "albumid": 1426915,
+    "albummid": "00437evC31yyQx",
+    "albumname": "钟情一生",
+    "interval": 281,
+    "singer": [
+     {
+      "id": 20261,
+      "mid": "004Cyoq91y7z8H",
+      "name": "钟明秋"
+     },
+     {
+      "id": 6357,
+      "mid": "000CTZBS11drEX",
+      "name": "王珺"
+     }
+    ]
+   }
+  ],
+  "legacyByQuery": {
+   "汤宝如 相思风雨中 - 电视剧「出位江湖」插曲": [
+    {
+     "songid": 552773844,
+     "songmid": "0024SJ6T26qpjy",
+     "songname": "张学友; 汤宝如 - 相思风雨中（电视剧《出位江湖》插曲） (节目)",
+     "albumid": 59072442,
+     "albummid": "002tfSum22Ijyp",
+     "albumname": "粤港旧梦",
+     "interval": 320,
+     "singer": [
+      {
+       "id": 17216302,
+       "mid": "002eWvXE0u7LsJ",
+       "name": "Nebula"
+      }
+     ]
+    },
+    {
+     "songid": 164395,
+     "songmid": "003uxEks3pwy4H",
+     "songname": "相思风雨中",
+     "albumid": 14471,
+     "albummid": "0002AS7A1TEiz2",
+     "albumname": "真情流露",
+     "interval": 252,
+     "singer": [
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 650515667,
+     "songmid": "00057raL0hwXcQ",
+     "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ LayE版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 227,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 650316833,
+     "songmid": "000bfWw62H8LQJ",
+     "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ Pulse瑾晟版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 200,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 650316264,
+     "songmid": "004AiB6E33AjjY",
+     "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ Leo朔版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 214,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 659864492,
+     "songmid": "003XleVI120Fc4",
+     "songname": "相思风雨中 (港风女声版)",
+     "albumid": 90617584,
+     "albummid": "003KqvZo3v5rhM",
+     "albumname": "相思风雨中",
+     "interval": 253,
+     "singer": [
+      {
+       "id": 22682948,
+       "mid": "0015LMbI4WQdwT",
+       "name": "嘉欣"
+      }
+     ]
+    },
+    {
+     "songid": 686574137,
+     "songmid": "003PzkyS4Ava3Y",
+     "songname": "相思风雨中 (港风对唱版)",
+     "albumid": 94654632,
+     "albummid": "002TrjTN4RidlE",
+     "albumname": "相思风雨中（港风对唱版）",
+     "interval": 218,
+     "singer": [
+      {
+       "id": 1197546,
+       "mid": "002csvpm2lEU5O",
+       "name": "励志豪"
+      },
+      {
+       "id": 10600947,
+       "mid": "002t5iLD2xnDX7",
+       "name": "神勇尼尼"
+      }
+     ]
+    },
+    {
+     "songid": 710500375,
+     "songmid": "000x5Z2f3yNXtt",
+     "songname": "相思风雨中 (港风时光版)",
+     "albumid": 98221234,
+     "albummid": "000q89gH2n2plV",
+     "albumname": "相思风雨中(港风时光版)",
+     "interval": 258,
+     "singer": [
+      {
+       "id": 21513023,
+       "mid": "004Nw0XG3el9g1",
+       "name": "林咏诗"
+      }
+     ]
+    },
+    {
+     "songid": 724295069,
+     "songmid": "003kqNsS1s6pi2",
+     "songname": "相思风雨中 (港风女声版)",
+     "albumid": 102205584,
+     "albummid": "003iZlUh37kKia",
+     "albumname": "相思风雨中 (港风女声版）",
+     "interval": 252,
+     "singer": [
+      {
+       "id": 23519877,
+       "mid": "004CH0sG2dOzLS",
+       "name": "林栖港风"
+      }
+     ]
+    },
+    {
+     "songid": 1552505,
+     "songmid": "0028dSTo01EIvs",
+     "songname": "相思风雨中",
+     "albumid": 124917,
+     "albummid": "000EY9XG1AgZzO",
+     "albumname": "男女情歌对唱",
+     "interval": 254,
+     "singer": [
+      {
+       "id": 5114,
+       "mid": "004CgtOM2ULH9w",
+       "name": "黑鸭子演唱组"
+      }
+     ]
+    },
+    {
+     "songid": 667066665,
+     "songmid": "003WJDjB0qn5L2",
+     "songname": "相思风雨中 (粤语版)",
+     "albumid": 92701880,
+     "albummid": "0001gdwq0H4z2O",
+     "albumname": "相思风雨中",
+     "interval": 248,
+     "singer": [
+      {
+       "id": 22049502,
+       "mid": "000e3Hbi0fnddH",
+       "name": "林栖"
+      }
+     ]
+    },
+    {
+     "songid": 1641857,
+     "songmid": "0045F1fB0g6GMy",
+     "songname": "相思风雨中",
+     "albumid": 131131,
+     "albummid": "000yQ7QZ0l9Oxt",
+     "albumname": "茉莉花·古筝演奏集",
+     "interval": 301,
+     "singer": [
+      {
+       "id": 61263,
+       "mid": "000s30FE22DmWP",
+       "name": "郭慧诗"
+      }
+     ]
+    },
+    {
+     "songid": 265547237,
+     "songmid": "001FkK9N1SnTdx",
+     "songname": "相思风雨中 (DJ版)",
+     "albumid": 12479828,
+     "albummid": "001xrZNU4NSfWX",
+     "albumname": "月亮不睡我不睡",
+     "interval": 255,
+     "singer": [
+      {
+       "id": 5170909,
+       "mid": "002Pl0WG4BAlP7",
+       "name": "正经的攀娘️"
+      }
+     ]
+    },
+    {
+     "songid": 715533628,
+     "songmid": "000fVil40gffKw",
+     "songname": "相思风雨中 (深情女声版)",
+     "albumid": 99734540,
+     "albummid": "003fvVR3224CQe",
+     "albumname": "相思风雨中(深情女声版)",
+     "interval": 258,
+     "singer": [
+      {
+       "id": 10066235,
+       "mid": "000sm5pB0UdS0B",
+       "name": "曾雨轩"
+      }
+     ]
+    },
+    {
+     "songid": 2477668,
+     "songmid": "000VxgIw0VSmyF",
+     "songname": "相思风雨中",
+     "albumid": 193657,
+     "albummid": "001unxUZ1tdE9h",
+     "albumname": "爱与施坦威",
+     "interval": 302,
+     "singer": [
+      {
+       "id": 34750,
+       "mid": "004empyY0rMYdC",
+       "name": "全璟璟"
+      }
+     ]
+    },
+    {
+     "songid": 673076395,
+     "songmid": "0029facj164ZFL",
+     "songname": "相思风雨中 (山间禅音纯音版)",
+     "albumid": 93946819,
+     "albummid": "001PhdGT2xC8Gc",
+     "albumname": "相思风雨中（山间禅音纯音版）",
+     "interval": 129,
+     "singer": [
+      {
+       "id": 23462858,
+       "mid": "000rlLrn3ZVy64",
+       "name": "深夜禅音师"
+      },
+      {
+       "id": 13277667,
+       "mid": "002pMQUB3Y73gq",
+       "name": "DJ铁柱"
+      }
+     ]
+    },
+    {
+     "songid": 109397899,
+     "songmid": "002MqemU3qRata",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 1711763,
+     "albummid": "004TXIyc0fz6Ge",
+     "albumname": "蒙面唱将猜猜猜 第11期",
+     "interval": 267,
+     "singer": [
+      {
+       "id": 241,
+       "mid": "000Jh2K72nwQmN",
+       "name": "许志安"
+      },
+      {
+       "id": 5116,
+       "mid": "002wKZIw1fcghM",
+       "name": "周蕙"
+      }
+     ]
+    },
+    {
+     "songid": 503404715,
+     "songmid": "001uLdXs3pbOTa",
+     "songname": "相思风雨中 (1992年度十大劲歌金曲颁奖典礼现场)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 136,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 106866213,
+     "songmid": "0010Rvqs0FYEmW",
+     "songname": "相思风雨中",
+     "albumid": 1426915,
+     "albummid": "00437evC31yyQx",
+     "albumname": "钟情一生",
+     "interval": 281,
+     "singer": [
+      {
+       "id": 20261,
+       "mid": "004Cyoq91y7z8H",
+       "name": "钟明秋"
+      },
+      {
+       "id": 6357,
+       "mid": "000CTZBS11drEX",
+       "name": "王珺"
+      }
+     ]
+    },
+    {
+     "songid": 249135564,
+     "songmid": "0045tSPx2Qxl7q",
+     "songname": "相思风雨中 (古筝版伴奏)",
+     "albumid": 6784772,
+     "albummid": "000IlEVR09sZlk",
+     "albumname": "浪漫古筝2",
+     "interval": 250,
+     "singer": [
+      {
+       "id": 1562052,
+       "mid": "001V6fwV45lEmF",
+       "name": "杨静蕾"
+      }
+     ]
+    },
+    {
+     "songid": 213143108,
+     "songmid": "0023Ef5Z1AZQMl",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 251,
+     "singer": [
+      {
+       "id": 5090,
+       "mid": "004J9UfF15frv6",
+       "name": "柏文"
+      },
+      {
+       "id": 2111609,
+       "mid": "001MxuUv0v1QHS",
+       "name": "郝松"
+      }
+     ]
+    },
+    {
+     "songid": 460939,
+     "songmid": "004TU5iV1Bb2zL",
+     "songname": "相思风雨中",
+     "albumid": 37507,
+     "albummid": "004EQZwh15nKKh",
+     "albumname": "月下相思",
+     "interval": 254,
+     "singer": [
+      {
+       "id": 14567,
+       "mid": "001enTMx4Vy5F9",
+       "name": "米线"
+      },
+      {
+       "id": 15048,
+       "mid": "0026qqrh3yv2xl",
+       "name": "包伍"
+      }
+     ]
+    },
+    {
+     "songid": 1901990,
+     "songmid": "001BBarO4MmTYV",
+     "songname": "相思风雨中",
+     "albumid": 148334,
+     "albummid": "002RbQgM4Q4tyB",
+     "albumname": "二重唱的艺术",
+     "interval": 260,
+     "singer": [
+      {
+       "id": 6356,
+       "mid": "004A3bmz3D07D8",
+       "name": "陈洁丽"
+      }
+     ]
+    },
+    {
+     "songid": 4869093,
+     "songmid": "000Ndk0o1Y5go9",
+     "songname": "相思风雨中",
+     "albumid": 74148,
+     "albummid": "000BxqmH1TTqCZ",
+     "albumname": "捷奏民乐中国系列之琵琶",
+     "interval": 270,
+     "singer": [
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      }
+     ]
+    },
+    {
+     "songid": 377393900,
+     "songmid": "000SNgsZ0ecsC5",
+     "songname": "相思风雨中",
+     "albumid": 31000631,
+     "albummid": "0001oyws31h0S6",
+     "albumname": "古筝妙出港风音乐精选集",
+     "interval": 253,
+     "singer": [
+      {
+       "id": 12106979,
+       "mid": "000RYc3y2C3Gee",
+       "name": "古筝妙出"
+      }
+     ]
+    },
+    {
+     "songid": 235235335,
+     "songmid": "000n0VdL482YzX",
+     "songname": "相思风雨中 (纯音乐)",
+     "albumid": 6786371,
+     "albummid": "0033bCbT1UfZk6",
+     "albumname": "筝红Ⅱ·胭脂扣",
+     "interval": 249,
+     "singer": [
+      {
+       "id": 19863,
+       "mid": "003YkQuU3xhSwL",
+       "name": "付娜"
+      }
+     ]
+    },
+    {
+     "songid": 282864796,
+     "songmid": "0039pHG41Ayy6u",
+     "songname": "相思风雨中 (DJ版)",
+     "albumid": 15369212,
+     "albummid": "002maYuz3rqvbS",
+     "albumname": "劲爆加快中文DJ舞曲",
+     "interval": 464,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 646200508,
+     "songmid": "000ZSMo71fs7VE",
+     "songname": "相思风雨中",
+     "albumid": 86583162,
+     "albummid": "001CBBde1xNBLw",
+     "albumname": "我的山与海 影视原声带",
+     "interval": 235,
+     "singer": [
+      {
+       "id": 37459,
+       "mid": "004QYGOE4OeXgX",
+       "name": "崔子格"
+      },
+      {
+       "id": 7296,
+       "mid": "0014jlwt4PQrLj",
+       "name": "黄伟麟"
+      }
+     ]
+    },
+    {
+     "songid": 213916937,
+     "songmid": "000Uxst52LzRBv",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 4043415,
+     "albummid": "001c6SU927vIxc",
+     "albumname": "跨界歌王第三季 第2期",
+     "interval": 228,
+     "singer": [
+      {
+       "id": 6735,
+       "mid": "004FU1O62y7MNA",
+       "name": "刘恺威"
+      },
+      {
+       "id": 5257,
+       "mid": "001WjLDQ1n8pWs",
+       "name": "徐静蕾"
+      }
+     ]
+    },
+    {
+     "songid": 664913249,
+     "songmid": "0035X7Z316touO",
+     "songname": "相思风雨中",
+     "albumid": 92134539,
+     "albummid": "002a0TKP3TPWJv",
+     "albumname": "相思风雨中",
+     "interval": 248,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "晴婉"
+      }
+     ]
+    }
+   ],
+   "汤宝如 相思风雨中": [
+    {
+     "songid": 164395,
+     "songmid": "003uxEks3pwy4H",
+     "songname": "相思风雨中",
+     "albumid": 14471,
+     "albummid": "0002AS7A1TEiz2",
+     "albumname": "真情流露",
+     "interval": 252,
+     "singer": [
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 311974430,
+     "songmid": "001oQn543cpM85",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 427047,
+     "albummid": "000Stz4z2dhFL3",
+     "albumname": "宝丽金25周年为全世界歌唱会 (Live in Hong Kong/1995)",
+     "interval": 113,
+     "singer": [
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 503404715,
+     "songmid": "001uLdXs3pbOTa",
+     "songname": "相思风雨中 (1992年度十大劲歌金曲颁奖典礼现场)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 136,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 125429869,
+     "songmid": "003VIjYl2KsIlb",
+     "songname": "相思风雨中 (DJ小健版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 314,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      },
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      }
+     ]
+    },
+    {
+     "songid": 435330678,
+     "songmid": "000GXRaI0dMqeG",
+     "songname": "相思风雨中 (宝丽金 30周年粤语经典)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 47,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 125249761,
+     "songmid": "004QILNg1dkp3m",
+     "songname": "相思风雨中 (DJ阿松版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 423,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      },
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      }
+     ]
+    },
+    {
+     "songid": 650515667,
+     "songmid": "00057raL0hwXcQ",
+     "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ LayE版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 227,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 125492023,
+     "songmid": "000ITFoV0GapdL",
+     "songname": "相思风雨中 (并四版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 220,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      },
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      }
+     ]
+    },
+    {
+     "songid": 282864796,
+     "songmid": "0039pHG41Ayy6u",
+     "songname": "相思风雨中 (DJ版)",
+     "albumid": 15369212,
+     "albummid": "002maYuz3rqvbS",
+     "albumname": "劲爆加快中文DJ舞曲",
+     "interval": 464,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 323802215,
+     "songmid": "0023YCJD2ddzba",
+     "songname": "长流不息+相思风雨中+只有情永在",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 299,
+     "singer": [
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      },
+      {
+       "id": 4770,
+       "mid": "0007bgHv19HrUh",
+       "name": "黎瑞恩"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      },
+      {
+       "id": 597,
+       "mid": "001lEIeU2bmx9y",
+       "name": "邝美云"
+      }
+     ]
+    },
+    {
+     "songid": 559700606,
+     "songmid": "002aH5ZA2MdYOZ",
+     "songname": "相思风雨中 (DJ 慢摇版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 155,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "张学友;汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 580906360,
+     "songmid": "002oYJga2km4vM",
+     "songname": "相思风雨中 (DJ 阿若版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 213,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "张学友;汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 5058914,
+     "songmid": "0012Zwm74F4bMC",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 444319,
+     "albummid": "0013w1ZV3CTz1U",
+     "albumname": "Polygram Forever Live",
+     "interval": 280,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      },
+      {
+       "id": 229,
+       "mid": "003rKhdA3bWsLd",
+       "name": "陈晓东"
+      }
+     ]
+    },
+    {
+     "songid": 1552505,
+     "songmid": "0028dSTo01EIvs",
+     "songname": "相思风雨中",
+     "albumid": 124917,
+     "albummid": "000EY9XG1AgZzO",
+     "albumname": "男女情歌对唱",
+     "interval": 254,
+     "singer": [
+      {
+       "id": 5114,
+       "mid": "004CgtOM2ULH9w",
+       "name": "黑鸭子演唱组"
+      }
+     ]
+    },
+    {
+     "songid": 100934516,
+     "songmid": "0012zPvY1TnfSC",
+     "songname": "绝对是个梦",
+     "albumid": 840680,
+     "albummid": "001TpjXm2x3KAj",
+     "albumname": "BTB First Love",
+     "interval": 223,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 7097040,
+     "songmid": "00116y692BgqWo",
+     "songname": "缘份的天空",
+     "albumid": 423657,
+     "albummid": "001hVohf18mCLn",
+     "albumname": "美丽的选择",
+     "interval": 302,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 109397899,
+     "songmid": "002MqemU3qRata",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 1711763,
+     "albummid": "004TXIyc0fz6Ge",
+     "albumname": "蒙面唱将猜猜猜 第11期",
+     "interval": 267,
+     "singer": [
+      {
+       "id": 241,
+       "mid": "000Jh2K72nwQmN",
+       "name": "许志安"
+      },
+      {
+       "id": 5116,
+       "mid": "002wKZIw1fcghM",
+       "name": "周蕙"
+      }
+     ]
+    },
+    {
+     "songid": 293698835,
+     "songmid": "002np7yY14XgiB",
+     "songname": "相思风雨中 (DJ版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 428,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 126746412,
+     "songmid": "0004omZe15y3JX",
+     "songname": "相思风雨中",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 246,
+     "singer": [
+      {
+       "id": 3747287,
+       "mid": "0040ij6h1KqVG6",
+       "name": "我本善良"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 650316833,
+     "songmid": "000bfWw62H8LQJ",
+     "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ Pulse瑾晟版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 200,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 632634089,
+     "songmid": "004ctZpf00z8n7",
+     "songname": "相思风雨中 (​DJ IónaLee版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 299,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "张学友;汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 332868602,
+     "songmid": "0028zgMi4WbM66",
+     "songname": "相思风雨中",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 386,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 588744247,
+     "songmid": "004Ap3IN18Uqvi",
+     "songname": "相思风雨中 (DJ 阿树版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 186,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "张学友;汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 650316264,
+     "songmid": "004AiB6E33AjjY",
+     "songname": "相思风雨中 (电视剧「出位江湖」插曲) (DJ Leo朔版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 214,
+     "singer": [
+      {
+       "id": 0,
+       "mid": "0032fmHO2UDnV3",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 460939,
+     "songmid": "004TU5iV1Bb2zL",
+     "songname": "相思风雨中",
+     "albumid": 37507,
+     "albummid": "004EQZwh15nKKh",
+     "albumname": "月下相思",
+     "interval": 254,
+     "singer": [
+      {
+       "id": 14567,
+       "mid": "001enTMx4Vy5F9",
+       "name": "米线"
+      },
+      {
+       "id": 15048,
+       "mid": "0026qqrh3yv2xl",
+       "name": "包伍"
+      }
+     ]
+    },
+    {
+     "songid": 213143108,
+     "songmid": "0023Ef5Z1AZQMl",
+     "songname": "相思风雨中 (Live)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 251,
+     "singer": [
+      {
+       "id": 5090,
+       "mid": "004J9UfF15frv6",
+       "name": "柏文"
+      },
+      {
+       "id": 2111609,
+       "mid": "001MxuUv0v1QHS",
+       "name": "郝松"
+      }
+     ]
+    },
+    {
+     "songid": 293698838,
+     "songmid": "001LVzqx44p8ej",
+     "songname": "相思风雨中 (并四版)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 220,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      },
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友"
+      }
+     ]
+    },
+    {
+     "songid": 325932392,
+     "songmid": "00316rq64D56vb",
+     "songname": "相思风雨中 - dj 聂星舞曲",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 251,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如;张学友"
+      }
+     ]
+    },
+    {
+     "songid": 410502006,
+     "songmid": "000GLRT83G9eB5",
+     "songname": "相思风雨中 (与汤宝如合唱)",
+     "albumid": 0,
+     "albummid": "",
+     "albumname": "",
+     "interval": 50,
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如"
+      }
+     ]
+    },
+    {
+     "songid": 106866213,
+     "songmid": "0010Rvqs0FYEmW",
+     "songname": "相思风雨中",
+     "albumid": 1426915,
+     "albummid": "00437evC31yyQx",
+     "albumname": "钟情一生",
+     "interval": 281,
+     "singer": [
+      {
+       "id": 20261,
+       "mid": "004Cyoq91y7z8H",
+       "name": "钟明秋"
+      },
+      {
+       "id": 6357,
+       "mid": "000CTZBS11drEX",
+       "name": "王珺"
+      }
+     ]
+    }
+   ]
+  },
+  "details": {
+   "164395": {
+    "track_info": {
+     "id": 164395,
+     "mid": "003uxEks3pwy4H",
+     "name": "相思风雨中",
+     "title": "相思风雨中",
+     "subtitle": "《出位江湖》电视剧插曲",
+     "interval": 252,
+     "language": 1,
+     "album": {
+      "id": 14471,
+      "mid": "0002AS7A1TEiz2",
+      "name": "真情流露",
+      "title": "真情流露"
+     },
+     "singer": [
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友",
+       "title": "张学友"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如",
+       "title": "汤宝如"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "5058914": {
+    "track_info": {
+     "id": 5058914,
+     "mid": "0012Zwm74F4bMC",
+     "name": "相思风雨中",
+     "title": "相思风雨中 (Live)",
+     "subtitle": "",
+     "interval": 280,
+     "language": 1,
+     "album": {
+      "id": 444319,
+      "mid": "0013w1ZV3CTz1U",
+      "name": "Polygram Forever Live",
+      "title": "Polygram Forever Live"
+     },
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如",
+       "title": "汤宝如"
+      },
+      {
+       "id": 229,
+       "mid": "003rKhdA3bWsLd",
+       "name": "陈晓东",
+       "title": "陈晓东"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "100934520": {
+    "track_info": {
+     "id": 100934520,
+     "mid": "003Bp9Mp0mhbYY",
+     "name": "相思风雨中",
+     "title": "相思风雨中",
+     "subtitle": "《出位江湖》电视剧插曲",
+     "interval": 250,
+     "language": 1,
+     "album": {
+      "id": 840680,
+      "mid": "001TpjXm2x3KAj",
+      "name": "BTB First Love",
+      "title": "BTB First Love"
+     },
+     "singer": [
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如",
+       "title": "汤宝如"
+      },
+      {
+       "id": 174,
+       "mid": "004Be55m1SJaLk",
+       "name": "张学友",
+       "title": "张学友"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   },
+   "283551451": {
+    "track_info": {
+     "id": 283551451,
+     "mid": "001KFCEB4fXa2r",
+     "name": "相思风雨中",
+     "title": "相思风雨中",
+     "subtitle": "",
+     "interval": 250,
+     "language": 1,
+     "album": {
+      "id": 15460214,
+      "mid": "004JiVa21BW0zR",
+      "name": "Love情歌集2",
+      "title": "Love情歌集2"
+     },
+     "singer": [
+      {
+       "id": 0,
+       "mid": "",
+       "name": "张学友",
+       "title": "张学友"
+      },
+      {
+       "id": 5992,
+       "mid": "003pXi2D0deljw",
+       "name": "汤宝如",
+       "title": "汤宝如"
+      }
+     ]
+    },
+    "info": {
+     "lan": {
+      "title": "歌曲语种",
+      "content": [
+       {
+        "id": 146,
+        "value": "粤语"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "albums": {},
+  "qrc": {
+   "164395": "970f68eaa86915bb75f521cd6464f57f711d2de0472c962df70aab17a266b72048df52865b821fe9368ca7a48d8ea1466e5499a3e88ce1df4663fc9016d11b7bb2e218404604e07d939a42ddc78be03b3c519be884c7e04444bb5e29aff9e8c25a35cebf31b3254485146aedfcd65aeece4925e94c7fd555fb736f76648b119f1e8896d97b7523ff41fbcad1693e16a81e67bc2c887214a7af6167c1406c6ec4dd77ff0913e070e7baed9cbdc0b5301df7d3b2811eb77d647171852c6bbe6e6ccee5a703e46aef8834979e3d05b2bb3c536c71b8c88ad7653cf36224e219c2cb909d88b11f42b4c189111c4c06fa9b6ff77f115372902b840d4e1ac65b108843c89537cd89f12c6cb32825c63a1200253976599583bc66b2cbbcd200688abae9ebfa0921222a7ee0da238feb1fb01850f12f5a60ee54fe562e6725249266febc91948bbc230f71d16141a929f39ad9f90b5790c0eb4e0eaac3f0462d626d3b7c947e6ec9bbed902d4d74ff56dd4d7e202a9846d9a2599551d8b60bff2fed6317659e463a0b1d30e08f0d8596ab2543121b931373910dd33821dc6941cc70c73da0cda0e2b4dad781e15febd4f6c9b58a994711f3fcaacdf1d8979d892b926d2f62b6fca9fe23704f1cc7386fbb5320f3a00e6ef12d61b8b16dd276a6419f81f35aac12957c6a650a",
+   "5058914": "800604726c975222f62e001e420d3fe6b833e01f34049ff3775849ebe781d954469ff8a3edb48b5713545f42b0e6d48decf2f847953047c7f4db4a4b943465d9bd7535ac95a7e6538040a19c1e82526f2a658607818908df1fb9fcd53b10ac3b4c9d0d2adaf048a4d46165583db88a6e80672cbf10b7e0b2bb1953f74fdfdf764ffdbdd00a6052f480d37555c5268c80080467daf3f5482857b3c6e1963f3d0159961bac94c70a5862c1a127f5f67dee002bbbc4f78eb8801de634ae09d15a0026942ca361d83f6dba7038c76ba365ff8080aa64dd0dc39e34bbc68675d269843cebc815fb1d17809d4ee19ca377fd4029ca93ca031a8ec91f4908ae32f36e6b9de41d6ad8dcab9e0a660d87db147fde69f5363227c0a9a719bfbbae3880577e9bcfa6c7bf4e808e8b2b81230a3233242927286ea28fecc144c8fb1d1b0050de40cd7eba81169508ab3b2f22e17e2c422ab17401a5c15c021a9a62f534e9354e3facdc21f79ddcfec3ef57e50793b3f8133d62222b8a8d01cd2c62722745f87fabb3bf88064dff93c9d53bb99af21edd1a357cea082f46918ed5a76cb9729d1dcb0c087b39e108411a42e3cd3e5d977b22cd3ba79e9699889a0aa1ec1b9151a248a19c4de1c5376d8dacded51a560fffe3fdc7c3e0d37306db1b5156336b14d39167a4928a9354a4c1f008ec6ee5ea3e",
+   "100934520": "6fdef490fe3a2451eeaaebd9e10ae0765327125e6768f6466229c62965339049e2c9aec89584e2e277e00e1631a6373d46e388a19633d242cb27159541ed9802958192ab52af1a45627f997cf302b776009d15c65ebb04cde9c241d3849a7517804176ae6047a040fb484df9bf2fccb9a1e4b918ee4b1c7ae944c58cbdafba9743df9060257bb100d1e9116632d8428f12276dcc4c9c380e0ec2437adf2414aac22e0ab50bf32fb7db12430fb7387eaff47fc0d250c7869bd33f73ce5986b4e652977445120281a6544de4735070f649c0ce390361c9698a128f1dfe284acbced669da895197484077b4cfb0fa971815e2e0946e2580a4a9bf2ab4c95cc53214becfe41dddefb3db4b58d2a449fcb5cca49e93153881debe3f6d05685580469f1276fa7fb33b006571753b0249395fa2e3d6abaf75519ff84c17d4e161524be7b2630f409fcbd98c0a0eef73df4500cec9210a8f35daa052b56b3ea247c8f9e00d02279db8ef16d34f00b7bdf6498caf9b27828421714d93bb89c385c9ca28390291436d19484a2ba2f2e362d6144fcfbd096bf49236fc630da2e7db1b2b1f81ccf98f1a0d6a699497cdc56df0f43a8a15b8f750b6f244d7df58423b31fc865f2c9b23a5628424827ea249e06f8a7703b88b504715e9947082f58406abda0a7317682ddd509046a1",
+   "283551451": "6fdef490fe3a2451eeaaebd9e10ae0765327125e6768f646aa771f76e3c84aa73fde6dc2bae2911f1af85d0baf00a8ed9592f9bb9d27916abe7f9a877f3dae7156f2ba3e67ff26f92df0d781626fd0cb51896a2d335fde167ebb8ebe49e52884038945feec235d99e86e9082ddd527997450c4b24aeadede64e8792987569023e2ab093639c72f80587408bd2131642ef19e61438cfa56cf4ec6f75a1dff87bc72db8d0dfb5f2c3f8aa3cea030767f785f4fa4f97d734dad8210fa103df5f0f9bb39278458cecbf3c89c7e8b41add1e82ef842a348edc14677a0537671ed9082bc34ec701a9cec324fda96f437355968a1511f3d727954265564fde8bf9f97261b3ad73779fa52a806f14cfb1bc76122a3d0fb1f09f2894962c808a1197df92d8827098aa4daa334301611f61b5ed9399fcefe378de9d107218c220858df002ff6b16d59e8b0912b174db66753d32279122b8b313a9191c15b4fc653497e07aea190ae22509bd52cc0c0728b765013009b5b9a19dc5de3b2e1d37c8f0837012c9b6d7ef199db23b198683f764cb78071e21ad95df37fb06641d4c7ae9d5568829b60dfb29f8cfa4699b47a46b9f46c2be1c81a1538b7710ebdb5dc7b6fdebd7f26faee2c1b7ed4725212527ac63f7947a0b8a37e270770c411b07fdad1dce5aa567ef08c6f25b651"
+  }
+ }
+}

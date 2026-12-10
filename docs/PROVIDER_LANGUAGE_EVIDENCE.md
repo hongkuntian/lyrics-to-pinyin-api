@@ -28,8 +28,15 @@ instrumental filter remains intact. Duplicate records for one ID retain optional
 language disagreements without changing the existing recording/timeline checks.
 Separate tied sources do not vote or transfer declarations to the winner.
 
-No language-only request, album lookup, translation/phonetic download, retry,
-provider reordering, or longer deadline is introduced. QQ legacy fallback without
+No language-only request, translation/phonetic download, retry, provider
+reordering, or longer deadline is introduced. QQ rows that reach the measured
+QRC download without a bound detail carry the exact-ID detail query in that
+same musicu batch for Spotify requests only; a failed batch, or a failed lyric
+subresponse inside a successful batch (`code 2001`, a malformed answer), falls
+back to the standalone QRC request within the same deadline. A lyric
+subresponse that names another song is a refusal and is not retried. Apple Music requests send exactly the requests they did
+before. The only album request is the Spotify marker check described
+under "Spotify provider dialect estimate". QQ legacy fallback without
 detail and providers without observed declarations remain eligible. NetEase and
 LRCLIB receive no speculative enum/YAML mapping or extra discovery request.
 
@@ -65,7 +72,9 @@ presence, mixed status, confidence and pronunciation basis. `mixed:false` is not
 monolingual proof. Russian/Bulgarian, Indonesian/Malay and Latin
 Hindustani/Hausa/Korean-romanization ambiguities are not globally remapped.
 Explicit processing language/system overrides keep their existing precedence.
-Chinese catalog-category and wording policy is unchanged.
+The v1 sidecar's Chinese catalog-category and wording interpretation is
+unchanged; the Spotify-only Mandarin/Cantonese estimate below is a separate,
+independently versioned field.
 
 The sidecar is immediately usable as declared-language evidence and a conflict
 signal. A future context/confirmation consumer must bind its semantic revision
@@ -123,3 +132,106 @@ decisions, response-size priority, late structured metadata and held hint
 formatting on Apple and Spotify paths. Controlled timings measure local
 scheduling/CPU under injected conditions; they do not establish live provider,
 network-tail, audio-alignment or native-display performance.
+
+## Spotify provider dialect estimate
+
+Spotify responses can carry optional
+`metadata.language_details.provider_dialect` (version `provider-dialect-1`,
+schema [`provider-dialect.schema.json`](../contracts/provider-dialect.schema.json),
+embedded in the music response schema). It is a changeable Mandarin/Cantonese
+estimate read from the finally selected source's dialect label, not a recording
+or audio-language proof. Apple Music requests, their cache keys and
+`provider-language-evidence-1` are unchanged.
+
+The estimate is emitted only on the final response, never on an early
+progressive publication, and only when all of these hold:
+
+- the v1 sidecar is bound to the selected QQ or Kugou row, describes the
+  original slot and is `unspecific`, and the lyrics are not instrumental;
+- every QQ `歌曲语种` category or Kugou search label is exactly `国语` (`cmn`) or
+  exactly `粤语` (`yue`), all the same; `纯音乐`, `其他`, `伴奏`, empty labels and a
+  bare numeric QQ track enum give none;
+- the selected row is on exactly the request's album (nonempty normalized album
+  equality, with no live-label or soundtrack-album allowance; recording
+  admission keeps its own album rule). Kugou search rows carry no album, so
+  Kugou currently never emits;
+- any Mandarin or Cantonese wording in the source or request title agrees.
+
+There is no cross-provider vote. `source` names the selected provider and ID,
+`evidence_sha256` is the v1 sidecar's `semantic_sha256`, and `text_sha256` is the
+`selected-source-text-1` hash of the response's ordered `lines[].original`.
+An estimate is valid for a response only when its source is the response's,
+its `evidence_sha256` is the response's `provider_evidence.semantic_sha256` and
+that evidence declares exactly its label, and its text hash is the response's
+lines. An estimate is left out when it would take the response over the
+160,000-byte limit.
+
+The version enters the Spotify response cache key. The shared Library never
+stores the estimate in the immutable document. The request pointer stores it
+with the provider evidence it was derived from, as a pair:
+`request_evidence.providerDialect` and `request_evidence.providerEvidence`.
+The immutable document keeps the evidence of its first acquisition, which may
+carry no label at all (documents saved on main from QQ legacy rows), and the
+document ID ignores evidence, so a later acquisition lands on the same
+document. A pointer read therefore serves the pointer's pair: the document's
+response with the pair's evidence in place of the document's own, and the
+estimate beside it. The pair applies only while its evidence names the
+document's source and has the document's own evidence body (slot, field,
+format, analysed-text hash, scripts), the estimate is valid for the result
+and the result stays within 160,000 bytes. Otherwise the document is served as
+it is, with no estimate. A same-document refresh adds, replaces or withdraws
+the pair; a refresh that reuses its cross-release timing proof writes only the
+pointer's pair, without renewing the pointer's age.
+
+Progressive readable frames carry an estimate only while it is valid for that
+frame's own source, evidence and text (`lyrics-delivery.js`); a raw response
+carries none that is invalid for itself. A valid estimate in a stale Library
+frame or a warm cache answer can still be withdrawn by the refresh's final
+frame, as any refresh can withdraw it.
+
+### QQ marker admission for Spotify
+
+QQ often lists only a dialect-marked edition such as `红日 (粤语)`. For an App
+Remote Spotify request (incomplete artist credits) whose title has no dialect
+wording, a QQ row may match when its title differs only by one bare trailing
+`(粤语)`, `(粵語)`, `(国语)` or `(國語)` and its album equals the request's album
+after normalization. Before such a row can win, be reused from the Smartbox
+measured hit or a cached source hint, one batched QQ album track-list read
+(`music.musichallAlbum.AlbumSongList`, at most four albums and 100 tracks each)
+must show the row on the album and no other track sharing its title stem,
+including a competing rendition whose dialect suffix is spelled without
+brackets (`红日-国语版`, `红日：国语版`, `紅日 國語`). Only
+a row that already passes the gates that read no names (duration, ISRC,
+explicit flag, versions and album edition, with the marker removed) is worth that
+read, and the read is optional work bounded to 1.2 s and QQ's optional-work
+margin. It never holds back unmarked work. On the Smartbox route the legacy
+search starts beside it, and the route stops waiting for it once the legacy
+rows arrive. On the legacy route the selection QQ would make without the marked
+row (every tied row, at most three sheet reads at once) runs beside it. When the
+proof changes the best rows, that selection is not stopped: once it has found
+its row, the new rows are selected only inside QQ's optional-work margin, with
+the sheets already read, and otherwise that row is the answer, as when the
+proof does not answer in time. So optional proof never costs an eligible
+unmarked result. An unreadable, truncated, stalled or conflicting album refuses
+the row. A marker-admitted row found by the legacy search is accepted only
+while the fresh exact-ID detail read with its first sheet (whether or not that
+batch's lyric subresponse came back) passes the same name-free gates and names
+the identity the row was admitted with: the same performer IDs, the same album
+ID and MID, and the same dialect (`粵語` is `粤语`). A detail that contradicts it
+(another duration, ISRC, explicit flag, version, performer, album or dialect), or
+that binds but cannot be read, refuses the row; a detail that cannot be bound
+keeps the plain sheet fallback, with no label. An unmarked row whose batch has
+no usable lyric subresponse keeps its standalone sheet, and keeps its detail's
+label only while that detail names the search row's album (ID, MID and name)
+and the same Mandarin or Cantonese title wording. An admitted row's
+own sheet may name the title without the marker (`[ti:K歌之王]`). QQ's queries
+are unchanged for every title. Only when they select no QQ row for a Spotify
+title with a theme-description suffix (`紅日 - 電視劇「…」主題曲`) and found no
+candidate at all, QQ searches once more with the suffix removed (`红日`), under the
+same gates and inside QQ's own deadline. A first search that ranked a row and
+refused it, proved a sheet conflict or left metadata unresolved is final and
+runs no recovery. The recovery starts from what the first search learned per
+ID: a fresh detail it read wins over a stale legacy echo of the same ID, and an
+ID it excluded or refused stays so, whether the legacy rows or the artist
+identity answer first. A recovery that finds nothing, fails or
+runs out of time leaves the first answer.

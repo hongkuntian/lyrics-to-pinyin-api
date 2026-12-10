@@ -12,6 +12,7 @@ import {SongLibraryStore,LibraryError} from './utils/song-library/store.js';
 import {database} from './utils/song-library/database.js';
 import {hasHanLyricText} from './utils/lyric-language.js';
 import {makeDocument,recordingRequest,requestKey,lyricRequestKey} from './utils/song-library/document.js';
+import {validProviderDialectPair,sameProviderDialectPair} from './utils/provider-dialect.js';
 import {lyricSourceNeedsRefresh} from './utils/timing-corrections.js';
 import {hasEmbeddedLyricCredits} from './utils/lyric-annotations.js';
 import {LEGACY_MODEL} from './utils/song-library/model-policy.js';
@@ -45,6 +46,16 @@ const actions={selected_source:['provider','itemID','query','expectedTextHash'],
 // publish that head while a fresh source is being acquired.
 function validStoredSpotifyDocument(value,recording) {
   try {publicDocument(value,recording);return true;}catch{return false;}
+}
+// The retained document's pointer evidence with this acquisition's dialect
+// pair (the estimate and the provider evidence it was derived from), kept
+// only while the pair applies to the retained document itself (same source,
+// analysed text and lines); otherwise the estimate is withdrawn.
+function withProviderDialectEvidence(doc,incoming) {
+  const {providerDialect,providerEvidence,...rest}=doc.requestEvidence??{};
+  if(incoming?.providerDialect===undefined)return rest;
+  const pair={providerDialect:incoming.providerDialect,...(incoming.providerEvidence!==undefined?{providerEvidence:incoming.providerEvidence}:{})};
+  return validProviderDialectPair(pair,doc.response)?{...rest,...pair}:rest;
 }
 export function lyricLoader(handler=createMusicRomanizeService()) {
   return async (recording,{refresh=false,delivery,sourceVersion=2}={})=> {
@@ -224,14 +235,26 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
               const isolated=exactRequest||(!isSpotifyRecording(recording)
                 &&(hasHanLyricText(doc?.response)||hasHanLyricText(candidate.response)));
               const rejectedTimingID=doc&&!isSpotifyRecording(recording)&&hasOverrunningTiming(doc)?doc.id:null;
-              const selected=keep?doc:candidate;
+              // A retained same-document edition takes this acquisition's dialect
+              // estimate, so a refresh can add or withdraw it.
+              const selected=keep?(doc.id===candidate.id&&spotify?{...doc,requestEvidence:withProviderDialectEvidence(doc,candidate.requestEvidence)}:doc):candidate;
               // An inconclusive refresh must never renew a donor's verification or head age.
               const reusedProof=doc?.response.metadata.lyric_timing?.corroboration && selected.id===doc.id
                 &&selected.response.metadata.corroboration_verified_at_ms===doc.response.metadata.corroboration_verified_at_ms;
-              const restorePayload=spotify&&doc?.id===selected.id&&!validStored(doc);
+              // A damaged payload is restored only from this acquisition's
+              // candidate, never from a stored document as served (whose
+              // response carries its pointer's evidence pair).
+              const restorePayload=spotify&&selected===candidate&&doc?.id===candidate.id&&!validStored(doc);
+              const dialectChanged=spotify&&doc?.id===selected.id
+                &&!sameProviderDialectPair(doc.requestEvidence,selected.requestEvidence);
               if(!reusedProof||restorePayload)doc=await measure('document_save',()=>db.saveDocument({...selected,requestKey:spotify?legacyKey:key},{
                 replaceID:doc?.id,rejectedTimingID,lookupOwner:owner,exactRequest:isolated,spotifySourceVersion:sourceVersion,restorePayload,legacyRequestKey:key===legacyKey?null:legacyKey,
               }));
+              // A refresh that reused its proof saves nothing else, but the
+              // dialect estimate it added or withdrew still reaches the
+              // pointer, without renewing the pointer's age.
+              else if(dialectChanged)doc=await measure('document_save',()=>db.saveProviderDialect({...selected,requestKey:legacyKey},{
+                lookupOwner:owner,spotifySourceVersion:sourceVersion}));
               // If the save encountered a different pointer, apply the same
               // stale-source checks used when reading it from the library.
               if(!doc||hasOverrunningTiming(doc)||(doc.id!==selected.id&&invalid(doc)))throw new LibraryError('recording_mismatch');

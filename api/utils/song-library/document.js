@@ -5,6 +5,7 @@ import {reviewedSpeakerLabels,validLyricStructure} from '../lyric-annotations.js
 import {isRejectedRecordingLyrics} from '../rejected-lyrics.js';
 import {reviewedWordTimingMarker,matchesReviewedWordTiming} from '../reviewed-word-timing.js';
 import {appleVocalHashes,appleTimingRequest,bindAppleTimingRequest} from './apple-vocal-timing.js';
+import {withoutProviderDialect,providerDialectPair} from '../provider-dialect.js';
 
 // Source metadata carried forward from the reviewed corpus, not guessed from arbitrary colons.
 export function recordingRequest(value) {
@@ -41,14 +42,20 @@ export function makeDocument(request,response,selectionRevision,labels=isSpotify
     if(!permitsSpotifyTiming(response,request)||!validSpotifyCandidate(spotifyMatchEvidence(response),request,response))throw new LibraryError('recording_mismatch');
     const source=sourceCapsule(response);
     verifySpotifyBinding(response.recordingBinding,request,source,selectionRevision,response);
-    const {recordingBinding,...independentResponse}=response;
+    // The provider dialect estimate is acquisition metadata of this request
+    // pointer, bound to the source text hash; the immutable document never
+    // carries it (store.js storedResponse restores it on a pointer read).
+    // The pointer stores the estimate with the provider evidence it was
+    // derived from (provider-dialect.js providerDialectPair).
+    const {recordingBinding,...boundResponse}=response,{response:independentResponse}=withoutProviderDialect(boundResponse);
+    const dialectPair=providerDialectPair(boundResponse);
     const hashes=spotifyHashes(request,source,selectionRevision);
     return {id:hashes.documentID,recordingKey:hashes.recordingKey,sourceHash:hashes.sourceHash,requestKey:hashes.requestHash,selectionRevision,
       response:independentResponse,structure:source.structure,canonicalRecordingID:null,textRevision:hashes.textRevision,
       timingRevision:hashes.timingRevision,readingRevision:hashes.readingRevision,sourceCapsule:source,modelContext:modelContextFromSource(source),
       requestRecording:request,requestEvidence:{...(response.metadata.bilingual_artist_binding
         ?{bilingualArtistBinding:response.metadata.bilingual_artist_binding}:{}),...(response.metadata.lyric_timing?.corroboration
-        ?{corroborationVerifiedAtMS:response.metadata.corroboration_verified_at_ms}:{}),requestHash:hashes.requestHash,sourceHash:hashes.sourceHash,source:recordingBinding.source,match:recordingBinding.match,
+        ?{corroborationVerifiedAtMS:response.metadata.corroboration_verified_at_ms}:{}),...(dialectPair??{}),requestHash:hashes.requestHash,sourceHash:hashes.sourceHash,source:recordingBinding.source,match:recordingBinding.match,
         candidate:spotifyMatchEvidence(response)??{id:source.itemID,...(source.title?{title:source.title}:{}),...(source.artist?{artist:source.artist}:{}),...(source.album?{album:source.album}:{}),duration:response.song.duration??null}},
       recordingBinding:spotifyBinding(request,source,selectionRevision,response,{durable:true})};
   }

@@ -90,6 +90,74 @@ export function sameSpotifyTitle(songTitle,requestTitle) {
   const left=parseRecordingTitle(songTitle,{themeSuffix:true}),right=parseRecordingTitle(requestTitle,{themeSuffix:true});
   return sharedTitle(left,right)&&!conflictingWorks(left,right);
 }
+// A QQ row's bare trailing language marker, `红日 (粤语)` or `红日 (粤语)
+// (《他来自天堂》电视剧主题曲)`: the first bracket after the base title holds
+// exactly one marker and nothing else, and only brackets follow it. Returns
+// the title with that bracket removed, or null. `版` forms, compound markers
+// (国粤语) and any other wording are not markers.
+const languageMarkers=Object.freeze({'粤语':'yue','粵語':'yue','国语':'cmn','國語':'cmn'});
+const markerPairs={'(':')','[':']','【':'】'};
+export function bareLanguageMarker(title) {
+  if(typeof title!=='string')return null;
+  const text=title.normalize('NFKC').trim(),first=text.search(/[([【]/u);
+  if(first<=0)return null;
+  const base=text.slice(0,first).trim();
+  if(!base||/[)\]】]/u.test(base))return null;
+  const groups=[];let at=first;
+  while(at<text.length) {
+    while(at<text.length&&/\s/u.test(text[at]))at++;
+    if(at>=text.length)break;
+    const close=markerPairs[text[at]];if(!close)return null;
+    const end=text.indexOf(close,at+1);if(end<0)return null;
+    const inner=text.slice(at+1,end);if(/[([【)\]】]/u.test(inner))return null;
+    groups.push(inner.trim());at=end+1;
+  }
+  if(!groups.length||!Object.hasOwn(languageMarkers,groups[0])||groups.slice(1).some(group=>Object.hasOwn(languageMarkers,group)))return null;
+  return {marker:groups[0],language:languageMarkers[groups[0]],title:[base,...groups.slice(1).map(group=>`(${group})`)].join(' ')};
+}
+// Any language wording in a request title, marked or bracketed, `(國)`,
+// `- 國語版`, `(粤语版)`. Such a request keeps today's matching.
+const requestLanguageWording=/粤语|粵語|国语|國語|广东话|廣東話|普通话|普通話|(?:^|[\s(（[【「\-–—])(?:粤|粵|国|國)\s*版?\s*(?:$|[)）\]】」])/u;
+export const hasRequestLanguageMarker=title=>typeof title!=='string'||requestLanguageWording.test(title.normalize('NFKC'));
+// The leading title text before any bracket or dash subtitle, for comparing
+// the other tracks of one album.
+export const titleStem=value=>typeof value==='string'?normalizeRecordingText(value.normalize('NFKC').split(/[([【]|\s[-–—]\s/u)[0]):'';
+// The stems an album track's title can claim: its title stem, and that stem
+// without a trailing Mandarin or Cantonese suffix in any spelling the stem
+// keeps (`红日-国语版`, `红日：国语版`, `紅日 國語`, `红日粤语`): the
+// normalized stem has lost its punctuation, spaces and traditional forms.
+// A competing rendition under any such spelling shares the title stem.
+const dialectStemSuffix=/(?:国语|國語|粤语|粵語|广东话|廣東話|普通话|普通話)版?$/u;
+export function albumTrackStems(value) {
+  const stem=titleStem(value);if(!stem)return [];
+  const bare=stem.replace(dialectStemSuffix,'');
+  return [...new Set([stem,...(bare?[bare]:[])])];
+}
+// The preconditions of QQ language-marker admission that the request and row
+// alone decide (no album track list): an App Remote Spotify request whose
+// title has no language wording, and a QQ row on exactly the request's album
+// whose title is the request's title plus one bare trailing marker.
+export function languageMarkerCandidate(song,request) {
+  if(song?.source!=='qq'||request?.recordingProvider!=='spotify'||request.creditedArtistsComplete!==false
+    ||typeof request.title!=='string'||hasRequestLanguageMarker(request.title)
+    ||typeof song.album!=='string'||typeof request.album!=='string')return null;
+  const album=normalizedAlbum(song.album);
+  if(!album||album!==normalizedAlbum(request.album))return null;
+  const parsed=bareLanguageMarker(song.title);
+  if(!parsed||!sameSpotifyTitle(parsed.title,request.title))return null;
+  return parsed;
+}
+// The marker-free title of a QQ row admitted with album evidence (qq.js reads
+// the album's track list and finds no other track with the same title stem).
+// Every request-bound precondition is checked again here, so the evidence
+// survives copies and serialized candidates but admits nothing else.
+export function qqLanguageMarkerTitle(song,request) {
+  const evidence=song?.qqLanguageMarkerEvidence;
+  if(evidence===undefined||!evidence||typeof evidence!=='object'||Array.isArray(evidence)||Object.keys(evidence).length!==3
+    ||evidence.version!==1||evidence.sourceID!==String(song.id)||!/^[1-9]\d{0,19}$/.test(evidence.sourceID))return null;
+  const parsed=languageMarkerCandidate(song,request);
+  return parsed&&parsed.marker===evidence.marker?parsed.title:null;
+}
 function isLive(value) {
   return /\blive\b|演唱会|现场/i.test(chinese.sify(value));
 }
@@ -264,12 +332,19 @@ export function routingRecordingScore(song, request) {
   return evaluateRecordingMatch(song,{...request,[withoutMediumRefusal]:true}).score;
 }
 const rejectedMatch=reason=>({score:-1,reason,rules:[]});
+// The Spotify gates that read no names or titles: versions, ISRC, explicit
+// flag and duration. Returns the refusal reason, or null.
+export function spotifyGateFailure(song,request) {
+  if(!sameRecordingVersions(song,request))return 'version_conflict';
+  if(song.isrc&&request.isrc&&song.isrc!==request.isrc)return 'isrc_conflict';
+  if(typeof song.explicit==='boolean'&&typeof request.explicit==='boolean'&&song.explicit!==request.explicit)return 'explicit_conflict';
+  if(!Number.isFinite(song.duration)||song.duration<=0||!Number.isFinite(request.duration)||Math.abs(song.duration-request.duration)>3)return 'duration_conflict';
+  return null;
+}
 function evaluateRecordingMatch(song,request) {
   if(request.recordingProvider==='spotify') {
-    if(!sameRecordingVersions(song,request))return rejectedMatch('version_conflict');
-    if(song.isrc&&request.isrc&&song.isrc!==request.isrc)return rejectedMatch('isrc_conflict');
-    if(typeof song.explicit==='boolean'&&typeof request.explicit==='boolean'&&song.explicit!==request.explicit)return rejectedMatch('explicit_conflict');
-    if(!Number.isFinite(song.duration)||song.duration<=0||!Number.isFinite(request.duration)||Math.abs(song.duration-request.duration)>3)return rejectedMatch('duration_conflict');
+    const gate=spotifyGateFailure(song,request);
+    if(gate)return rejectedMatch(gate);
     const failure=spotifyNameFailure(song,request);
     if(failure)return rejectedMatch(failure);
     const albumScore=spotifyAlbumScore(song.album,request.album);
@@ -401,7 +476,8 @@ function spotifyNameFailure(song,request) {
   if(song.creditedArtistNames!==undefined&&!structuredNames(song))return 'contributor_conflict';
   const recovered=song.artistAliasEvidence===undefined?null:recoveredArtistNames(song,request);
   if(song.artistAliasEvidence!==undefined&&!recovered)return 'artist_evidence_conflict';
-  const source=recovered??structuredNames(song),left=parseRecordingTitle(song.title,{themeSuffix:true}),right=parseRecordingTitle(request.title,{themeSuffix:true});
+  const source=recovered??structuredNames(song),right=parseRecordingTitle(request.title,{themeSuffix:true});
+  const left=parseRecordingTitle(qqLanguageMarkerTitle(song,request)??song.title,{themeSuffix:true});
   // A reviewed Spotify source (spotify-reviewed-source.js) binds this exact
   // Spotify item to this exact source after fresh checks of its ID, album,
   // performers, title, duration and versions: its title is reviewed, not

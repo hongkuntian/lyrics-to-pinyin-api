@@ -9,7 +9,10 @@ search responses without a serial metadata request. It never changes timing
 eligibility or provider ordering. Incomplete source-ID hints schedule
 request-owned readable formatting concurrently with continued discovery inside
 the original deadline. See [PROVIDER_LANGUAGE_EVIDENCE.md](PROVIDER_LANGUAGE_EVIDENCE.md)
-for the optional contract, conflict rules, bounds and cache policy.
+for the optional contract, conflict rules, bounds and cache policy. Spotify
+responses can also carry the `provider-dialect-1` Mandarin/Cantonese estimate,
+which the Library keeps on the request pointer; its QQ marker admission adds one
+bounded album track-list read inside the existing QQ deadline (same document).
 
 Native-script preference uses observed lyric text and the admitted target title,
 not provider language declarations. Exclusively Latin text for a non-Latin title

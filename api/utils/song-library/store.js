@@ -11,6 +11,7 @@ import {hasActivePro,reserveMemberUsage,settleMemberUsage} from '../membership/s
 import {reservationMicros,MODEL} from './translation.js';
 import {hasVocalTiming,bindAppleTimingRequest} from './apple-vocal-timing.js';
 import {selectedDocumentFromRow,validateSelectedDocument,SELECTED_SOURCE_REVISION} from './selected-source.js';
+import {validProviderDialectPair,servedProviderDialect,withoutProviderDialect} from '../provider-dialect.js';
 
 export class LibraryError extends Error {
   constructor(code,status=409) { super(code);this.code=code;this.status=status; }
@@ -35,7 +36,12 @@ function storedResponse(row) {
   }
   if(row.song_details)response.song_details=row.song_details;
   if(row.provider_translation)response.provider_translation=row.provider_translation;
-  return response;
+  // A request pointer serves its own dialect estimate with the provider
+  // evidence it was derived from (request_evidence.providerDialect and
+  // .providerEvidence), only while that pair names this document's source,
+  // its analysed text and its full lines (provider-dialect.js).
+  if(!row.source_capsule||!row.request_recording)return response;
+  return servedProviderDialect(response,row.request_evidence);
 }
 const document=row=>row && (selectedDocumentFromRow(row)??bindAppleTimingRequest({id:row.id,recordingKey:row.recording_key,sourceHash:row.source_hash,
   canonicalRecordingID:row.canonical_recording_id??null,textRevision:row.text_revision??null,timingRevision:row.timing_revision??null,readingRevision:row.reading_revision??null,
@@ -182,7 +188,9 @@ export class SongLibraryStore {
         const lease=await lockLookup(db,pointer,value.selectionRevision,lookupOwner);
         if(!lease) throw new LibraryError('lookup_superseded');
       }
-      const {song_details,provider_translation,...lyricResponse}=value.response;
+      const {song_details,provider_translation,...boundResponse}=value.response;
+      // The immutable document never carries a dialect estimate (document.js).
+      const lyricResponse=withoutProviderDialect(boundResponse).response;
       // The same immutable sheet can qualify under different sets of examined
       // artist profiles. That admission belongs only to its request pointer.
       if(lyricResponse.metadata?.bilingual_artist_binding!==undefined||lyricResponse.metadata?.corroboration_check!==undefined) {
@@ -264,6 +272,27 @@ export class SongLibraryStore {
             (SELECT 1 FROM lyric_lookups WHERE request_key=$1 AND selection_revision=$2 AND owner=$6 AND expires_at>now())`,
           [pointer,value.selectionRevision,value.id,JSON.stringify(value.requestRecording),JSON.stringify(value.requestEvidence),lookupOwner]);
       }
+      return document(await first(db,`SELECT d.*,r.checked_at,r.selection_revision AS selection_revision,r.request_key,r.request_recording,r.request_evidence,x.song_details,x.provider_translation FROM lyric_requests r JOIN lyric_documents d ON d.id=r.document_id LEFT JOIN lyric_document_extras x ON x.document_id=d.id
+        WHERE r.request_key=$1 AND r.selection_revision=$2`,[pointer,value.selectionRevision]));
+    });
+  }
+  // The pointer's dialect pair alone (request_evidence.providerDialect and
+  // .providerEvidence), for a Spotify refresh that reused its cross-release
+  // proof and so saves nothing else. Only the lookup lease may write it; the
+  // pointer's checked time and the rest of its evidence stay as they were. A
+  // pair that does not apply to this document (source, analysed text, lines)
+  // is withdrawn instead.
+  async saveProviderDialect(value,{lookupOwner=null,spotifySourceVersion=2}={}) {
+    if(!value.sourceCapsule||!value.requestRecording||!lookupOwner)throw new LibraryError('lookup_superseded');
+    const pointer=spotifyLyricPointer(value.requestKey,spotifySourceVersion),{providerDialect,providerEvidence}=value.requestEvidence??{};
+    const pair={providerDialect,...(providerEvidence!==undefined?{providerEvidence}:{})};
+    const stored=providerDialect!==undefined&&validProviderDialectPair(pair,value.response)?JSON.stringify(pair):null;
+    return this.db.transaction(async db=> {
+      const lease=await lockLookup(db,pointer,value.selectionRevision,lookupOwner);
+      if(!lease) throw new LibraryError('lookup_superseded');
+      await db.query(`UPDATE lyric_requests SET request_evidence=(request_evidence-'providerDialect'-'providerEvidence')||COALESCE($4::jsonb,'{}'::jsonb)
+        WHERE request_key=$1 AND selection_revision=$2 AND document_id=$3 AND request_evidence IS NOT NULL`,
+        [pointer,value.selectionRevision,value.id,stored]);
       return document(await first(db,`SELECT d.*,r.checked_at,r.selection_revision AS selection_revision,r.request_key,r.request_recording,r.request_evidence,x.song_details,x.provider_translation FROM lyric_requests r JOIN lyric_documents d ON d.id=r.document_id LEFT JOIN lyric_document_extras x ON x.document_id=d.id
         WHERE r.request_key=$1 AND r.selection_revision=$2`,[pointer,value.selectionRevision]));
     });

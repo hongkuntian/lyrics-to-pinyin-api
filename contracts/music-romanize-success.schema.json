@@ -946,6 +946,68 @@
                   "pattern": "^[a-f0-9]{64}$"
                 }
               }
+            },
+            "provider_dialect": {
+              "description": "provider-dialect-1: a changeable Mandarin/Cantonese estimate read from the 国语/粤语 label of the finally selected QQ or Kugou source. Present only on Spotify responses whose final selected source qualifies; absent otherwise. Bound to the response's source and to the selected-source-text-1 hash of its full ordered lines.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "source",
+                "language",
+                "label",
+                "evidence_sha256",
+                "text_sha256"
+              ],
+              "properties": {
+                "version": {
+                  "const": "provider-dialect-1"
+                },
+                "source": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "provider",
+                    "id"
+                  ],
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "qq",
+                        "kugou"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20,
+                      "pattern": "^[1-9]\\d{0,19}$"
+                    }
+                  }
+                },
+                "language": {
+                  "type": "string",
+                  "enum": [
+                    "cmn",
+                    "yue"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "enum": [
+                    "国语",
+                    "粤语"
+                  ]
+                },
+                "evidence_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "text_sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              }
             }
           }
         },

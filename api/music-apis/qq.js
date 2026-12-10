@@ -5,12 +5,13 @@ import {cleanLyrics} from '../utils/lyric-quality.js';
 import {parseLRC} from '../utils/lrc.js';
 import {decryptQRC} from '../utils/vendor/qq-qrc-codec.js';
 import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
-import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition} from '../utils/recording-match.js';
+import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {buildArtistIdentityEvidence} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource} from '../utils/spotify-reviewed-source.js';
 import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 import {qualifyLyricTiming} from '../utils/timing-plausibility.js';
+import {titleLanguages} from '../utils/provider-dialect.js';
 
 const maxBytes=512*1024,legacyOrigin='https://c.y.qq.com',musicuOrigin='https://u.y.qq.com';
 const comm={ct:24,cv:4747474,format:'json',inCharset:'utf-8',outCharset:'utf-8',notice:0,platform:'yqq.json',needNewCode:1,g_tk:5381,chid:'0'};
@@ -25,6 +26,8 @@ const mismatch=()=>new RecordingMismatchError();
 const boundLabels=new WeakMap();
 const languageEvidence=new WeakMap();
 const explicitSheets=new WeakSet();
+// The QQ album each row names (ID and MID), for the language-marker check.
+const albumRefs=new WeakMap();
 function cancelled(signal){if(signal?.aborted)throw Object.assign(new Error('Lookup cancelled'),{name:'AbortError'});}
 
 // Fixed origins, no account headers or redirects, and bounded response streams.
@@ -158,6 +161,7 @@ function metadata(raw,detail=false,allowMissingAlbum=false) {
   providerTitle:detail?(raw.name??raw.title):primary,...(raw.subtitle?{subtitle:raw.subtitle}:{}),
   ...(detail?{providerDisplayTitle:display,providerDisplayArtistNames:raw.singer.map(s=>s.title||s.name)}:{}),
   ...(typeof raw.explicit==='boolean'?{explicit:raw.explicit}:{}),...(raw.isrc?{isrc:raw.isrc}:{})};
+ if(completeAlbum)albumRefs.set(song,{id:albumID,mid:albumMID});
  if(detail)boundLabels.set(song,{title:displayAuthority?fullTitle:null,primary:primaryName,artists:song.providerDisplayArtistNames,information});return song;
 }
 function validateNames(data,song) {
@@ -228,6 +232,10 @@ function matchesSheetTitle(value,song,context,sourceOnly=false) {
  // QQ's structured song name still has to match the title itself.
  const primary=boundLabels.get(song)?.primary;
  if(primary&&normalizeRecordingText(value)===normalizeRecordingText(primary))return true;
+ // A row admitted through its album check may carry a sheet that names the
+ // title without the bare dialect marker (`[ti:K歌之王]` for `K歌之王 (国语)`).
+ const unmarked=!sourceOnly&&qqLanguageMarkerTitle(song,context);
+ if(unmarked&&matchesCoreTitle(value,song,unmarked))return true;
  // A source-only preview may trust an explicit flag from freshly read exact
  // QQ details. Automatic matching still requires the original catalog proof.
  const allowsCaption=sourceOnly?song.explicit===true
@@ -266,7 +274,9 @@ function compatibleVersions(song,request) {
  const spotify=request.recordingProvider==='spotify';
  const theme=value=>spotify&&typeof value==='string'?stripThemeDescriptionSuffix(value):value;
  const left=editionDetails(song.album,{album:true,information}),right=editionDetails(request.album,{album:true});
- const a=editionDetails(theme(song.title),{information}),b=editionDetails(theme(request.title));
+ // A row admitted with language-marker album evidence compares its title
+ // without that one bare marker (qqLanguageMarkerTitle).
+ const a=editionDetails(theme(qqLanguageMarkerTitle(song,request)??song.title),{information}),b=editionDetails(theme(request.title));
  if(!left||!right||!a||!b)return false;
  const qualified=parts=>descriptorSet(parts.descriptors.filter(label=>request.explicit!==true||label!=='explicit'));
  // The same album. For a Spotify request this includes one live version's
@@ -283,6 +293,15 @@ const compatible=(song,request)=>sameRecordingNames(song,request)&&recordingScor
 function bindSheetPermission(song,request) {
  if(boundLabels.has(song)&&request.explicit===true&&song.explicit!==false&&compatible(song,request))explicitSheets.add(song);
 }
+// A Spotify title with a dash theme description
+// (`紅日 - 電視劇「他來自天堂」主題曲`) gets one recovery search without it,
+// only after the unchanged search selects no QQ row. Every other title has
+// no recovery search.
+function themeRecoveryTitle(title,request) {
+ if(request.recordingProvider!=='spotify')return null;
+ const stripped=stripThemeDescriptionSuffix(title);
+ return stripped&&stripped!==title&&stripped!==title.normalize('NFKC').trim()?stripped:null;
+}
 const lyricParam=(songId,qrc)=>({songId:Number(songId),crypt:1,qrc,lrc_t:0,qrc_t:0,roma:0,roma_t:0,trans:0,trans_t:0,needSingingAnnotations:false,type:1});
 function checkedLyric(response,song,qrc) {
  if(!object(response))throw providerError();
@@ -290,8 +309,152 @@ function checkedLyric(response,song,qrc) {
  if(response.code!==0||!object(response.data))throw providerError();validateNames(response.data,song);
  if(response.data.qrc!==qrc||response.data.crypt!==1||typeof response.data.lyric!=='string')throw providerError();return response.data.lyric;
 }
+const detailRequest=value=>({module:'music.pf_song_detail_svr',method:'get_song_detail_yqq',param:{song_id:Number(value)}});
+// Language evidence binds only to a fresh detail of this exact ID and MID.
+function bindDetailLanguage(song,detail) {
+ const raw=detail?.data?.track_info;
+ if(detail?.code===0&&object(raw)&&id(raw.id)===song.id&&raw.mid===song.qqMID)languageEvidence.set(song,qqLanguageObservations(song.id,detail.data));
+}
+// The identity gates a marker row passed (passesMarkerGates: duration, ISRC,
+// explicit flag, versions and album edition), checked again on its fresh
+// detail with the marker the fresh title carries. A fresh detail that cannot
+// be read, or whose title and album no longer form a marker candidate, leaves
+// the row unverified, which refutes it too. So does a fresh detail that names
+// another identity than the one admitted: another set of performer IDs (the
+// performers the artist gate accepted), another album ID or MID (the album
+// whose track list proved the row unique) or another dialect (`粤语` read
+// as `国语`).
+const performerIDs=song=>JSON.stringify([...new Set(song.creditedArtistIDs)].sort());
+function freshDetailRefutes(song,raw,request) {
+ const fresh=metadata(raw,true)??metadata(raw,true,true),parsed=fresh&&languageMarkerCandidate(fresh,request);
+ if(!parsed)return true;
+ const admitted=languageMarkerCandidate(song,request),album=albumRefs.get(song),freshAlbum=albumRefs.get(fresh);
+ if(!admitted||parsed.language!==admitted.language||!album||!freshAlbum||freshAlbum.id!==album.id||freshAlbum.mid!==album.mid
+  ||performerIDs(fresh)!==performerIDs(song))return true;
+ fresh.qqLanguageMarkerEvidence={version:1,sourceID:fresh.id,marker:parsed.marker};
+ return spotifyGateFailure(fresh,request)!==null||!compatibleVersions(fresh,request);
+}
+// An unmarked row's fresh detail that names another album (ID, MID or name)
+// than its search row, or another Mandarin or Cantonese title wording (the
+// estimate's own title rule, provider-dialect.js titleLanguages), or that
+// cannot be read.
+function freshDetailDiffers(song,raw) {
+ const fresh=metadata(raw,true)??metadata(raw,true,true),album=albumRefs.get(song),freshAlbum=fresh&&albumRefs.get(fresh);
+ if(!album||!freshAlbum||freshAlbum.id!==album.id||freshAlbum.mid!==album.mid||normalizedAlbum(fresh.album)!==normalizedAlbum(song.album))return true;
+ const dialects=titles=>JSON.stringify([...new Set(titles.flatMap(titleLanguages))].sort());
+ return dialects([raw.name,raw.title,raw.subtitle,fresh.title])!==dialects([song.title]);
+}
 async function lyricPayload(song,qrc,context) {
+ // For a Spotify request, a row found without a fresh detail (the legacy
+ // search) reads its detail in the same request as its first sheet, as
+ // readSongAndLyric does. A failed batch, or a failed lyric subresponse in a
+ // successful batch, falls back to the standalone sheet request below, so it
+ // never costs the row its word timing. Every other
+ // request (Apple Music) sends exactly the requests it always did.
+ if(qrc===1&&context.recordingProvider==='spotify'&&!languageEvidence.has(song)) {
+  let batch=null;
+  try {
+   batch=await requestJSON(`${musicuOrigin}/cgi-bin/musicu.fcg`,{comm,details:detailRequest(song.id),
+    lyric:{module:'music.musichallSong.PlayLyricInfo',method:'GetPlayLyricInfo',param:lyricParam(song.id,1)}},context);
+  }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;}
+  if(batch) {
+   // The detail binds whether or not the lyric subresponse came back.
+   bindDetailLanguage(song,batch.details);
+   // A row admitted by its language marker from stale search metadata is
+   // accepted only while this fresh exact-ID detail passes the same identity
+   // gates, checked before any sheet is accepted or requested again. A detail
+   // the batch cannot bind keeps the fallback below, with no label.
+   if(song.qqLanguageMarkerEvidence&&languageEvidence.has(song)&&freshDetailRefutes(song,batch.details.data.track_info,context))throw mismatch();
+   // A missing or failed lyric subresponse (`code 2001`, a malformed answer)
+   // falls back to main's standalone sheet request below, inside the same
+   // deadline. A sheet that names another song is a refusal and stays final.
+   if(object(batch.lyric)) {
+    try{return checkedLyric(batch.lyric,song,1);}
+    catch(error){if(error.code==='recording_mismatch')throw error;}
+   }
+   // An unmarked row was admitted on its search metadata. When its fresh
+   // detail disagrees with that row (freshDetailDiffers), the standalone sheet
+   // is still read, but the detail's label is withheld: the entry stays, with
+   // no record, so the sheet carries the label-free record (clean) and the
+   // batch is not sent again.
+   if(!song.qqLanguageMarkerEvidence&&languageEvidence.get(song)&&freshDetailDiffers(song,batch.details.data.track_info))languageEvidence.set(song,undefined);
+   cancelled(context.signal);
+  }
+ }
  return checkedLyric(await service('music.musichallSong.PlayLyricInfo','GetPlayLyricInfo',lyricParam(song.id,qrc),context),song,qrc);
+}
+// QQ language-marker admission (recording-match.js qqLanguageMarkerTitle).
+// For a row languageMarkerCandidate accepts, read its album's track list once
+// per album (one batched request, inside the provider's own deadline) and
+// admit the row only when no other track on that album has the same title
+// stem, marked or unmarked (albumTrackStems: `红日-国语版` and `红日：国语版`
+// share the stem `红日`). An unreadable, partial or oversized list admits
+// nothing. Album results are kept in the search state, so a detail re-read of
+// the same row (identity recovery) is admitted without a second request.
+// Only a row that would pass every gate that reads no names (duration, ISRC,
+// explicit flag, versions and album edition, its title read without the
+// marker) is worth an album read, and that read is optional work bounded by
+// MARKER_ALBUM_TIMEOUT_MS and QQ's optional-work margin: a stalled album list
+// admits nothing. The proof never holds back unmarked work: a read in flight
+// is kept in the search state, so a later admission waits on the same read,
+// and while it is pending the caller's `whileReading` starts that work (the
+// legacy search on the Smartbox route, the unmarked selection on the legacy
+// route). `until` stops the wait without stopping the read; the admission
+// then returns false and admits nothing yet.
+const MARKER_ALBUM_TRACKS=100,MARKER_ALBUMS=4,MARKER_ALBUM_TIMEOUT_MS=1200;
+function passesMarkerGates(song,request) {
+ const parsed=languageMarkerCandidate(song,request);if(!parsed)return false;
+ song.qqLanguageMarkerEvidence={version:1,sourceID:song.id,marker:parsed.marker};
+ try{return spotifyGateFailure(song,request)===null&&compatibleVersions(song,request);}
+ finally{delete song.qqLanguageMarkerEvidence;}
+}
+async function admitLanguageMarkers(records,request,context,state,{whileReading,until}={}) {
+ const pending=[...records.values()].filter(song=>song.qqLanguageMarkerEvidence===undefined&&albumRefs.has(song)&&passesMarkerGates(song,request));
+ if(!pending.length)return true;
+ const albums=state.markerAlbums??=new Map();
+ const unread=[...new Set(pending.map(song=>albumRefs.get(song).mid))].filter(value=>!albums.has(value));
+ for(const value of unread.slice(MARKER_ALBUMS))albums.set(value,null);
+ const reading=unread.slice(0,MARKER_ALBUMS);
+ if(reading.length) {
+  const payload={comm};
+  reading.forEach((value,index)=>{payload[`album_${index}`]={module:'music.musichallAlbum.AlbumSongList',method:'GetAlbumSongList',
+   param:{albumMid:value,albumID:0,begin:0,num:MARKER_ALBUM_TRACKS,order:2}};});
+  // The album request is sent first; the unmarked work follows beside it.
+  const albumRead=optionalIdentityWork(context,child=>requestJSON(`${musicuOrigin}/cgi-bin/musicu.fcg`,payload,child),{limitMS:MARKER_ALBUM_TIMEOUT_MS})
+   .catch(error=>{if(error.name==='AbortError'||context.signal?.aborted)throw error;return null;});
+  // A settled read is stored as its tracks (null: unreadable or stopped).
+  reading.forEach((value,index)=>{
+   const tracks=albumRead.then(batch=>albumTracks(batch?.[`album_${index}`],value));
+   albums.set(value,tracks);tracks.then(result=>albums.set(value,result),()=>albums.set(value,null));
+  });
+ }
+ const reads=[...new Set(pending.map(song=>albums.get(albumRefs.get(song).mid)))].filter(value=>value instanceof Promise);
+ if(reads.length) {
+  whileReading?.();
+  const read=Promise.all(reads).then(()=>true),stop=until?.();
+  if(stop&&!await Promise.race([read,stop.then(()=>false)]))return false;
+  await read;
+ }
+ for(const song of pending) {
+  const tracks=await albums.get(albumRefs.get(song).mid),parsed=languageMarkerCandidate(song,request);
+  if(!tracks||!parsed||!tracks.some(track=>track.id===song.id))continue;
+  const stem=titleStem(parsed.title);
+  if(!stem||tracks.some(track=>track.id!==song.id&&track.stems.includes(stem)))continue;
+  song.qqLanguageMarkerEvidence={version:1,sourceID:song.id,marker:parsed.marker};
+ }
+ return true;
+}
+function albumTracks(response,albumMID) {
+ const data=response?.data;
+ if(response?.code!==0||!object(data)||data.albumMid!==albumMID||!Array.isArray(data.songList)||data.songList.length>MARKER_ALBUM_TRACKS
+  ||!Number.isSafeInteger(data.totalNum)||data.totalNum!==data.songList.length)return null;
+ const tracks=[];
+ for(const entry of data.songList) {
+  const info=entry?.songInfo;
+  if(!object(info)||!id(info.id)||!mid(info.mid)||!scalar(info.name,1000)||info.title!==undefined&&info.title!==''&&!scalar(info.title,1000))return null;
+  tracks.push({id:id(info.id),stems:[...new Set([info.name,info.title].filter(value=>scalar(value,1000)).flatMap(albumTrackStems))]});
+ }
+ return tracks;
 }
 // Rows for which QQ answered "no lyric" (code 24001) to both sheet requests.
 // An empty sheet under code 0 is not absence.
@@ -341,6 +504,10 @@ async function fastDiscover(query,request,context,records,responses,state) {
  }
  // Suggestions are a bounded discovery set, not an exhaustive catalog claim.
  // Every ID is hydrated; their flat title/singer hints never enter admission.
+ // An ID an earlier search excluded (state.excluded, carried into the
+ // recovery search) stays excluded.
+ for(const value of [...hints.keys()])if(state.excluded.has(value))hints.delete(value);
+ if(!hints.size)return;
  const payload={comm};
  for(const value of hints.keys()) {
   payload[`details_${value}`]={module:'music.pf_song_detail_svr',method:'get_song_detail_yqq',param:{song_id:Number(value)}};
@@ -364,6 +531,7 @@ async function fastDiscover(query,request,context,records,responses,state) {
   responses.set(value,batch[`lyric_${value}`]??null);
  }
 }
+const HYDRATE_WORKERS=3;
 // All best metadata ties are checked by three workers. Proven text/cue conflict
 // cancels peer requests immediately; caller cancellation owns the same scope.
 async function hydrate(songs,context,responses=new Map(),failures=new Map()) {
@@ -372,7 +540,7 @@ async function hydrate(songs,context,responses=new Map(),failures=new Map()) {
  let next=0,failure=null,signature=null,rejectFailure;
  const failed=new Promise((_,reject)=>{rejectFailure=reject;});
  try {
-  const workers=Array.from({length:Math.min(3,songs.length)},async()=>{
+  const workers=Array.from({length:Math.min(HYDRATE_WORKERS,songs.length)},async()=>{
    while(next<songs.length&&!failure) {
     const song=songs[next++];
     try {
@@ -435,6 +603,9 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
    languageEvidence.set(song,qqLanguageObservations(song.id,detail.data));records.set(song.id,song);
   }
   cancelled(context.signal);
+  // Fresh detail rows replace the rows the marker check admitted; the album
+  // results are kept in the state, so this reads nothing new.
+  if(state.markerAlbums)await admitLanguageMarkers(records,request,context,state);
  }
  if(!appRemote){identities=await read();if(identities===null)return [];}
  const admitted=[];
@@ -452,16 +623,18 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
 // answers as QQ would without the ID.
 const OPTIONAL_IDENTITY_MARGIN_MS=250;
 const optionalTimeSpent=context=>Number.isFinite(context.providerDeadlineAtMS)&&context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS<=Date.now();
-async function optionalIdentityWork(context,work) {
+// `limitMS` bounds the work further (the album read of marker admission).
+async function optionalIdentityWork(context,work,{limitMS=Infinity}={}) {
  cancelled(context.signal);
  // Time already spent: the work does not start.
  if(optionalTimeSpent(context))return null;
  const controller=new AbortController(),relay=()=>controller.abort(context.signal.reason);
  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
  let timer;
+ const endsAt=Math.min(Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS:Infinity,Date.now()+limitMS);
  const expired=new Promise(resolve=>{
-  if(!Number.isFinite(context.providerDeadlineAtMS))return;
-  timer=setTimeout(()=>{controller.abort();resolve(null);},Math.max(0,context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS-Date.now()));
+  if(!Number.isFinite(endsAt))return;
+  timer=setTimeout(()=>{controller.abort();resolve(null);},Math.max(0,endsAt-Date.now()));
  });
  try{return await Promise.race([work({...context,signal:controller.signal}),expired]);}
  catch(error){if(context.signal?.aborted||!controller.signal.aborted)throw error;return null;}
@@ -492,17 +665,26 @@ async function identitySelection(records,request,context,state,responses,failure
   if(!candidates.length)return null;
   const pool=new Map(candidates.map(song=>[song.id,song]));
   try {
+   // Early hydration starts from a copy of the refusals already known (this
+   // search's and the first search's, carried into recovery), so an ID
+   // refused before stays refused whichever answer arrives first; the copy
+   // keeps its own "no prefetched sheet yet" misses out of the shared map.
    const found=early
-    ?await selectRecording(pool,request,{...context,prefetchedOnly:true},responses,new Map())
-    :await selectRecording(pool,request,context,responses,failures);
+    ?await selectRecording(pool,request,{...context,prefetchedOnly:true},responses,new Map(failures),{state})
+    :await selectRecording(pool,request,context,responses,failures,{state});
    if(found&&(!early||!needsTimingDiscovery(qualifyLyricTiming({song:found,lyrics:found.lyricsData,target:request}))))selected=found;
   }catch(error){if(aborted(error))throw error;}
   return selected;
  }finally{context.signal?.removeEventListener('abort',strip);if(!selected)strip();}
 }
+// A legacy row never replaces what is already known of its ID: this search's
+// rows, or the fresh detail an earlier search read (state.fresh, carried into
+// the recovery search), so a stale legacy echo cannot undo a fresh refusal.
 function mergeLegacy(records,songs,state,failures) {
  for(const song of songs) {
   if(state.excluded.has(song.id))continue;
+  const fresh=records.has(song.id)?null:state.fresh?.get(song.id);
+  if(fresh)records.set(song.id,fresh);
   const known=records.get(song.id);
   if(known){if(known.qqMID!==song.qqMID)failures.set(song.id,mismatch());}
   else records.set(song.id,song);
@@ -514,17 +696,18 @@ function mergeLegacy(records,songs,state,failures) {
 // legacy search never holds back an admitted word-timed Smartbox row. When
 // the identity admits nothing, the result is the one without the ID,
 // including a legacy outage.
-async function searchWithObservedIdentity(records,request,context,responses,failures,state,query) {
+async function searchWithObservedIdentity(records,request,context,responses,failures,state,query,early) {
  // The legacy search and QQ's wait on the identity are this function's own
  // work: both stop when QQ answers. The acquisition owns the identity lookup.
  const controller=new AbortController(),relay=()=>controller.abort(context.signal.reason);
  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
- try{return await observedIdentityResult(records,request,context,responses,failures,state,query,controller.signal);}
+ try{return await observedIdentityResult(records,request,context,responses,failures,state,query,controller.signal,early);}
  finally{controller.abort();context.signal?.removeEventListener('abort',relay);}
 }
-async function observedIdentityResult(records,request,context,responses,failures,state,query,scope) {
+async function observedIdentityResult(records,request,context,responses,failures,state,query,scope,early) {
  const aborted=error=>error.name==='AbortError'||context.signal?.aborted;
- const legacy=discover(query,{...context,signal:scope}).then(songs=>({songs}),error=>({songs:[],error}));
+ // The legacy search the Smartbox route already started, if any.
+ const legacy=early??discover(query,{...context,signal:scope}).then(songs=>({songs}),error=>({songs:[],error}));
  // First read on this path, so later reads share this scoped wait. With the
  // optional time already spent no read starts: byIdentity answers null.
  const identity=optionalTimeSpent(context)?new Promise(()=>{})
@@ -532,12 +715,14 @@ async function observedIdentityResult(records,request,context,responses,failures
  const byIdentity=options=>optionalIdentityWork(context,child=>identitySelection(records,request,child,state,responses,failures,options));
  if(await Promise.race([legacy.then(()=>'legacy'),identity])==='identity'){const selected=await byIdentity({early:true});if(selected)return selected;}
  const {songs,error:legacyError}=await legacy;
+ if(legacyError&&!aborted(legacyError)&&legacyError instanceof RecordingMismatchError)state.refused=true;
  if(legacyError&&(aborted(legacyError)||legacyError instanceof RecordingMismatchError))throw legacyError;
  mergeLegacy(records,songs,state,failures);
+ await admitLanguageMarkers(records,request,context,state,{whileReading:()=>{if(!state.unresolved)selectBeside(records,request,context,responses,failures,state);}});
  let exactError;
  const exact=[...records.values()].filter(song=>compatible(song,request));
  if(exact.length) {
-  try{const selected=await selectRecording(records,request,context,responses,failures);if(selected)return selected;}
+  try{const selected=await selectRecording(records,request,context,responses,failures,{state});if(selected)return selected;}
   catch(error){if(aborted(error))throw error;exactError=error;}
   // Only a single exact row QQ confirmed has no sheet (24001 to both sheet
   // requests) falls through to identity evidence. A rejected or conflicting
@@ -552,10 +737,53 @@ async function observedIdentityResult(records,request,context,responses,failures
 // only when no other row is admitted, as before that rule: a solo row
 // outranks a duet on the same album whatever their IDs or sheets.
 const addsPerformers=song=>song.artistAliasEvidence?.performers?.some(performer=>performer.rule==='additional')===true;
-async function selectRecording(records,request,context,responses,failures,{measured=false}={}) {
+// A search that ranks any row (`state.refused`) has found its candidates: a
+// later mismatch is a refusal of them, never a discovery miss.
+// The rows selectRecording hydrates: the best-scored compatible rows.
+function bestRecordings(records,request) {
  let ranked=[...records.values()].filter(s=>compatible(s,request)).map(song=>({song,score:recordingScore(song,request)})).sort((a,b)=>b.score-a.score);
  if(ranked.some(({song})=>!addsPerformers(song)))ranked=ranked.filter(({song})=>!addsPerformers(song));
- if(!ranked.length)return null;const best=ranked.filter(s=>Math.abs(s.score-ranked[0].score)<1e-9).map(s=>s.song);
+ return ranked.filter(s=>Math.abs(s.score-ranked[0].score)<1e-9).map(s=>s.song);
+}
+// Optional marker proof never holds back an eligible unmarked result. While a
+// marker album list is read, the selection the search would make without it
+// (every tied row, under hydrate's three workers) runs beside it
+// (state.beside), and the next selection takes it over:
+// - the proof leaves the best rows as they were: its result;
+// - the proof changes them: the unmarked selection is never stopped. Once it
+//   has found a row (waiting for it if it is still running), the new rows are
+//   selected only inside QQ's optional-work margin, with the sheets it read,
+//   otherwise that row is the answer, as when the proof does not answer in
+//   time. The proof never stops or repeats its reads, and only one
+//   selection reads at a time (at most three reads at once);
+// - the unmarked selection found nothing or failed: the new rows are
+//   selected (rows it hydrated keep their sheets).
+function selectBeside(records,request,context,responses,failures,state) {
+ const best=bestRecordings(records,request);
+ if(!best.length||state.beside)return;
+ const controller=new AbortController(),relay=()=>controller.abort();
+ context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
+ const beside={best,controller,found:undefined};
+ beside.work=selectRecording(records,request,{...context,signal:controller.signal},responses,failures);
+ beside.work.then(song=>{beside.found=song;},()=>{beside.found=null;}).finally(()=>context.signal?.removeEventListener('abort',relay));
+ state.beside=beside;
+}
+const sameRows=(a,b)=>a.length===b.length&&a.every((song,index)=>song===b[index]);
+async function selectRecording(records,request,context,responses,failures,{measured=false,state}={}) {
+ const best=bestRecordings(records,request),beside=state?.beside;
+ if(beside) {
+  state.beside=undefined;
+  if(best.length)state.refused=true;
+  if(sameRows(beside.best,best))return beside.work;
+  const found=beside.found!==undefined?beside.found:await beside.work.catch(()=>null);
+  cancelled(context.signal);
+  if(found) {
+   const selected=await optionalIdentityWork(context,child=>selectRecording(records,request,child,responses,failures,{state}));
+   return selected??found;
+  }
+ }
+ if(!best.length)return null;
+ if(state)state.refused=true;
  for(const song of best)bindSheetPermission(song,request);
  await hydrate(best,{...context,artist:request.artist,title:request.title},responses,failures);
  const selected=findRecording(best,request);
@@ -569,44 +797,112 @@ async function readSongAndLyric(value,context) {
  if(!object(response)||response.code!==0||!object(response.data))throw providerError();
  return {song:metadata(response.data.track_info,true),detail:response.data,lyric:batch.lyric??null};
 }
+// One QQ search for `queryTitle`: Smartbox, then the legacy search, with every
+// admission gate. Returns the selected row, null when QQ found no row, or
+// throws a mismatch.
+// What a search learns per ID (fresh details in `state.fresh`, refused IDs in
+// `state.failed`, `state.excluded`) is kept in its state, so the recovery
+// search starts from it.
+async function searchTitleRoute(queryTitle,request,context,state) {
+ const records=new Map(),responses=new Map(),failures=new Map(state.failed??[]),early={};
+ try{return await searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early);}
+ finally {
+  early.stop?.();state.beside?.controller.abort();state.beside=undefined;
+  for(const song of records.values())if(boundLabels.has(song))state.fresh?.set(song.id,song);
+  for(const [value,error] of failures)state.failed?.set(value,error);
+ }
+}
+async function searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early) {
+ const queryArtist=context.artistSearchNames?.join(' & ')??request.artist,query=`${queryArtist} ${searchTitle(queryTitle)}`;
+ // On the Smartbox route the legacy search starts beside a marker album read
+ // (`early`, stopped when the search ends), and that route waits on the read
+ // only until the legacy search answers with rows; the legacy route then
+ // waits on the same read beside the unmarked selection.
+ const startLegacy=()=>{
+  if(early.search)return;
+  const controller=new AbortController(),relay=()=>controller.abort();
+  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
+  early.stop=()=>{controller.abort();context.signal?.removeEventListener('abort',relay);};
+  early.search=discover(query,{...context,signal:controller.signal}).then(songs=>({songs}),error=>({songs:[],error}));
+ };
+ let observed=false;
+ try {
+  await fastDiscover(`${queryTitle} ${queryArtist}`,request,context,records,responses,state);
+  const proven=await admitLanguageMarkers(records,request,context,state,{whileReading:startLegacy,
+   until:()=>early.search.then(result=>result.error?new Promise(()=>{}):true)});
+  observed=!state.unresolved&&observedIdentitySearch(records,request,context);
+  // An unresolved batch ends in a mismatch after the legacy search, so it
+  // reads no identity. With the album read still pending, the legacy route
+  // selects from every row.
+  if(!observed&&!state.unresolved&&proven) {
+   await recoverArtistIdentities(records,request,context,state);
+   const selected=await selectRecording(records,request,context,responses,failures,{measured:true,state});if(selected)return selected;
+  }
+ }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;observed=false;}
+ cancelled(context.signal);
+ if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,query,early.search);
+ let songs;
+ // Conflicting duplicate legacy rows are a refusal too.
+ try {
+  const result=early.search?await early.search:null;
+  if(result?.error)throw result.error;
+  songs=result?result.songs:await discover(query,context);
+ }catch(error){if(error instanceof RecordingMismatchError)state.refused=true;throw error;}
+ mergeLegacy(records,songs,state,failures);
+ await admitLanguageMarkers(records,request,context,state,{whileReading:()=>{if(!state.unresolved)selectBeside(records,request,context,responses,failures,state);}});
+ // A legacy subset cannot erase fresh version labels, missing potentially
+ // eligible metadata, or a measured-sheet conflict from the fast discovery.
+ if(state.unresolved)throw mismatch();if(!records.size)return null;
+ if(request.creditedArtistsComplete===false&&![...records.values()].some(song=>compatible(song,request))) {
+  // Only identity evidence could admit a row for this App Remote request.
+  const selected=await optionalIdentityWork(context,child=>identitySelection(records,request,child,state,responses,failures));
+  if(selected)return selected;throw mismatch();
+ }
+ await recoverArtistIdentities(records,request,context,state);
+ const selected=await selectRecording(records,request,context,responses,failures,{state});if(!selected)throw mismatch();return selected;
+}
 export class QQMusicAPI extends BaseMusicAPI {
  constructor(){super('QQMusicAPI',['zh','yue','en','ja','ko','ru']);this.supportsVocalTiming=true;this.languageAgnosticDiscovery=true;}
  supportsLanguage(language){return typeof language==='string'&&/^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(language);}
  async searchSong(artist,title,context={}) {
   cancelled(context.signal);if(!scalar(artist,2048)||!scalar(title,1000)||!Number.isFinite(context.duration)||context.duration<=0||context.duration>7200)return null;
-  const request={...context,artist,title},records=new Map(),responses=new Map(),failures=new Map(),state={unresolved:false,excluded:new Set()};
+  const request={...context,artist,title};
   // A reviewed Spotify request reads its reviewed source by ID and searches
   // nothing; a source that no longer matches its review fails.
   const reviewedID=reviewedSpotifySourceID(request,'qq');
   // A reviewed request reads only its reviewed source, and fails closed when
   // the fresh read no longer matches the review.
   if(reviewedID){const {song,lyrics}=await this.getRecording(reviewedID,request);if(!reviewedSpotifySource(song,request))throw mismatch();song.lyricsData=lyrics;return song;}
-  const queryArtist=context.artistSearchNames?.join(' & ')??artist,query=`${queryArtist} ${searchTitle(title)}`;
-  let observed=false;
-  try {
-   await fastDiscover(`${title} ${queryArtist}`,request,context,records,responses,state);
-   observed=!state.unresolved&&observedIdentitySearch(records,request,context);
-   // An unresolved batch ends in a mismatch after the legacy search, so it
-   // reads no identity.
-   if(!observed&&!state.unresolved) {
-    await recoverArtistIdentities(records,request,context,state);
-    const selected=await selectRecording(records,request,context,responses,failures,{measured:true});if(selected)return selected;
-   }
-  }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;observed=false;}
-  cancelled(context.signal);
-  if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,query);
-  const songs=await discover(query,context);
-  mergeLegacy(records,songs,state,failures);
-  // A legacy subset cannot erase fresh version labels, missing potentially
-  // eligible metadata, or a measured-sheet conflict from the fast discovery.
-  if(state.unresolved)throw mismatch();if(!records.size)return null;
-  if(request.creditedArtistsComplete===false&&![...records.values()].some(song=>compatible(song,request))) {
-   // Only identity evidence could admit a row for this App Remote request.
-   const selected=await optionalIdentityWork(context,child=>identitySelection(records,request,child,state,responses,failures));
-   if(selected)return selected;throw mismatch();
+  // QQ's queries for the request title are unchanged. Only when they select
+  // no row, a Spotify title with a dash theme description is searched once
+  // more without it, under the same gates and inside QQ's own deadline
+  // (optionalIdentityWork). A recovery that finds nothing, fails or runs out
+  // of time leaves the first search's answer.
+  const state={unresolved:false,excluded:new Set(),fresh:new Map(),failed:new Map()};
+  let first=null,firstError=null;
+  try{first=await searchTitleRoute(title,request,context,state);if(first)return first;}
+  catch(error) {
+   if(error.name==='AbortError'||context.signal?.aborted||!(error instanceof RecordingMismatchError))throw error;
+   // Only a pure discovery miss is searched again. A refusal (a row that
+   // was ranked and then refused, a proven conflict, or unresolved metadata)
+   // stays final.
+   if(state.unresolved||state.refused)throw error;
+   firstError=error;
   }
-  await recoverArtistIdentities(records,request,context,state);
-  const selected=await selectRecording(records,request,context,responses,failures);if(!selected)throw mismatch();return selected;
+  const recoveryTitle=themeRecoveryTitle(title,request);
+  if(!recoveryTitle){if(firstError)throw firstError;return null;}
+  cancelled(context.signal);
+  // The recovery search starts from what the first search learned per ID:
+  // its fresh details win over a stale legacy echo, and an ID it excluded or
+  // refused stays so. Album track lists already read are reused; the identity
+  // is read through the acquisition's shared lookup, as before.
+  const recoveryState={unresolved:false,excluded:new Set(state.excluded),fresh:new Map(state.fresh),failed:new Map(state.failed),
+   ...(state.markerAlbums?{markerAlbums:state.markerAlbums}:{})};
+  let recovered=null;
+  try{recovered=await optionalIdentityWork(context,child=>searchTitleRoute(recoveryTitle,{...request,signal:child.signal},child,recoveryState));}
+  catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;}
+  if(recovered)return recovered;
+  if(firstError)throw firstError;return null;
  }
  async getLyrics(songId,context={}) {
   const value=id(songId),song=context.song;cancelled(context.signal);
@@ -628,8 +924,13 @@ export class QQMusicAPI extends BaseMusicAPI {
   const {song:read,detail,lyric}=await readSongAndLyric(value,context);
   if(!read||read.id!==value)throw mismatch();
   const info=detail.track_info,song=bindReviewedSpotifySource(read,{albumID:info.album?.id,displayTitle:info.title,subtitle:info.subtitle},context);
-  if(song!==read)boundLabels.set(song,boundLabels.get(read));
-  else await recoverArtistIdentities(new Map([[value,song]]),context,context,{});
+  if(song!==read){boundLabels.set(song,boundLabels.get(read));if(albumRefs.has(read))albumRefs.set(song,albumRefs.get(read));}
+  else {
+   // A cached source hint is reused only after the same marker check.
+   const state={};
+   await admitLanguageMarkers(new Map([[value,song]]),context,context,state);
+   await recoverArtistIdentities(new Map([[value,song]]),context,context,state);
+  }
   if(!compatible(song,context))throw mismatch();
   languageEvidence.set(song,qqLanguageObservations(song.id,detail));
   bindSheetPermission(song,context);

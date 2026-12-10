@@ -191,3 +191,24 @@ test('the first capable lookup repairs an identical damaged plain document reach
  assert.equal(repaired.id,plain.id);assert.equal(repaired.response.lines[0].original,plain.response.lines[0].original);
  assert.equal(publicDocument(await lookup(store,ordinary),recording).id,repaired.id);
 });
+
+test('a refresh that reuses its proof still withdraws a dialect estimate from the pointer, without renewing its age',async t=>{
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const {control,call}=library(store,{sharedRaw:harness()});
+ const initial=ready(await call(3));
+ await agePointer(db,capable,60);
+ // A pointer carrying an estimate from an earlier acquisition. A NetEase
+ // primary never emits one, so this refresh's acquisition has none.
+ const earlier={version:'provider-dialect-1',source:{provider:'qq',id:'1829615'},language:'yue',label:'粤语',evidence_sha256:'1'.repeat(64),text_sha256:'2'.repeat(64)};
+ await db.query(`UPDATE lyric_requests SET request_evidence=jsonb_set(request_evidence,'{providerDialect}',$2::jsonb) WHERE request_key=$1 AND selection_revision=$3`,
+  [capable,JSON.stringify(earlier),revision]);
+ const before=await lookup(store,capable);
+ assert.deepEqual(before.requestEvidence.providerDialect,earlier);
+ control.mode='inconclusive';
+ const retained=ready(await call(3,{refresh:true}));
+ assert.equal(retained.id,initial.id);assert.equal(verified(retained),verified(initial));
+ const after=await lookup(store,capable);
+ assert.equal(after.requestEvidence.providerDialect,undefined);
+ assert.equal(after.requestEvidence.corroborationVerifiedAtMS,before.requestEvidence.corroborationVerifiedAtMS);
+ assert.equal(new Date(after.checkedAt).getTime(),new Date(before.checkedAt).getTime());
+});

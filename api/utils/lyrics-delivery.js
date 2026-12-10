@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {waitUntil} from '@vercel/functions';
 import {publicRawLyrics} from './lyric-annotations.js';
+import {readableProviderDialect} from './provider-dialect.js';
 
 const normalize=value=>Array.isArray(value)?value.map(normalize):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,normalize(value[k])])):value;
 const rawResult=body=>body?.song?body:body?.document?.response;
@@ -27,7 +28,9 @@ export function withLyricsDelivery(handler,{library=false,timeoutMs=16000,cleanu
     children.add(promise);promise.then(()=>children.delete(promise),()=>children.delete(promise));return promise;
    },publish:(response,diagnostics={})=>{
     if(flight.done||controller.signal.aborted)return;
-    const snapshot=publicRawLyrics(structuredClone(response));delete snapshot.library;
+    // A readable frame carries a dialect estimate only while it is valid for
+    // that frame's own source, provider evidence and text.
+    const snapshot=readableProviderDialect(publicRawLyrics(structuredClone(response)));delete snapshot.library;
     flight.latest={version:1,event:'readable',acquisitionID:id,sequence:++flight.sequence,deadlineAtMS,response:snapshot,...diagnostics};
     for(const reader of flight.readers)reader.publish(flight.latest);
    }};
@@ -59,11 +62,13 @@ export function withLyricsDelivery(handler,{library=false,timeoutMs=16000,cleanu
   if(flight.latest)write(flight.latest);
   try {
    const result=await Promise.race([flight.promise,disconnected]);if(!result||closed)return;
-   if(result.body?.song)result.body=publicRawLyrics(result.body);
+   // No response carries a dialect estimate that is invalid for itself; a
+   // readable frame of it carries one only while valid for that frame.
+   if(result.body?.song)result.body=readableProviderDialect(publicRawLyrics(result.body));
    if(!progressive){for(const [k,v]of Object.entries(result.headers))res.setHeader(k,v);if(joined&&Object.hasOwn(result.headers,'X-Lyrics-Cache'))res.setHeader('X-Lyrics-Cache','COALESCED');return res.status(result.status).json(result.body);}
    const success=result.status===200&&!result.body?.refreshError&&(library?result.body?.document:result.body?.song);
    if(!success&&!started){for(const[k,v]of Object.entries(result.headers))res.setHeader(k,v);return res.status(result.status).json(result.body);}
-   if(success&&!started&&!library){const response=rawResult(result.body);if(response)write({version:1,event:'readable',acquisitionID:flight.id,sequence:++flight.sequence,deadlineAtMS:flight.deadlineAtMS,response});}
+   if(success&&!started&&!library){const response=readableProviderDialect(rawResult(result.body));if(response)write({version:1,event:'readable',acquisitionID:flight.id,sequence:++flight.sequence,deadlineAtMS:flight.deadlineAtMS,response});}
    write({version:1,event:success?'complete':'refresh_failed',acquisitionID:flight.id,sequence:++flight.sequence,deadlineAtMS:flight.deadlineAtMS,
     ...(success?(library?{document:result.body.document}:{response:result.body}):{code:result.body?.refreshError??result.body?.code??'lyrics_unavailable'}),
     ...(result.headers['X-Request-ID']?{requestID:result.headers['X-Request-ID']}:{}),...(result.headers['X-Lyrics-Cache']?{cache:result.headers['X-Lyrics-Cache']}:{}),...(result.headers['Server-Timing']?{serverTiming:result.headers['Server-Timing']}:{} )});
