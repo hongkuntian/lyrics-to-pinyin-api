@@ -36,8 +36,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1089186523-us.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:23:48.180Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:43:31.806Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -83,8 +83,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:24:20.477Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:33:28.090Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -130,8 +130,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-7dIi9GxNOaCJ75ZDLIQo70.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:24:35.451Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:33:46.214Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -164,8 +164,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1455596862-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:24:59.997Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:34:08.888Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true
    }
@@ -204,11 +204,11 @@
     "outcome": "word-timed",
     "source": "qq:97773"
    },
-   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, the QQ word-timed sheet was never reached, and production served LRCLIB 17787 with line timing. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `晴天 Jay Chou` and `晴天 ジェイ・チョウ` both return 0 items (live, `晴天 周杰伦` lists 97773). Only the legacy search reaches QQ 97773, so LRCLIB 17787 is still served with line timing. It closes when the legacy search answers again, or with a Smartbox query under the artist's Chinese name.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-5pIcwtJYNJx93l420oR2Vm.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:25:26.577Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:34:36.338Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -250,11 +250,11 @@
     "outcome": "word-timed",
     "source": "qq:403778"
    },
-   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, the QQ word-timed sheet was never reached, and production served LRCLIB 5708214 with line timing. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `不能说的秘密 Jay Chou` and `不能說的秘密 ジェイ・チョウ` both return 0 items. Only the legacy search reaches QQ 403778, so LRCLIB 5708214 is still served with line timing. It closes when the legacy search answers again, or with a Smartbox query under the artist's Chinese name.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-77jIEebt4z9WzaI6LsntDG.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:25:48.080Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:35:05.931Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -286,8 +286,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1443711905-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:26:07.169Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:35:26.025Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -317,17 +317,17 @@
     "outcome": "line-timed",
     "source": "netease:2643800682"
    },
-   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500 or stalled: its three searches took 2.7–6 s each and ended in HTTP 500 or the 6 s provider abort, the request deadline ran out, and production answered 504 provider_timeout although NetEase 2643800682 was already admitted and selected. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it. If it still answers 504 after that, a request deadline that discards a selected candidate is a separate bug.",
    "cassette": "tests/fixtures/provider-cassettes/apple-6763663750-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:26:47.186Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
-    "latency": "recorded",
+    "recordedAt": "2026-12-10T09:35:56.797Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "latency": "instant",
     "faithful": true,
     "providerFailures": [
      "c.y.qq.com 500×3"
     ]
-   }
+   },
+   "open": "Intermittent. Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints) while QQ's legacy search still answered HTTP 500. The recording met (NetEase 2643800682, line timing), but 3 of the 4 live runs on 15cdc7f that day answered 504 provider_timeout at 16.2–19.4 s. Smartbox lists nothing for any of the request's three artist passes (Eason Chan, 陈奕迅, 진혁신), so the QQ recovery never applies, and QQ's stalled legacy search (about 5.2 s to HTTP 500) holds each pass open. The 16 s request deadline (api/music-romanize.js `Date.now()+16000`) then ends the lookup with 504 although NetEase 2643800682 was already admitted and selected. A deadline that discards an admitted candidate is a separate bug; this case stays open until it is fixed."
   },
   {
    "caseID": "apple-6774677706-ca",
@@ -353,8 +353,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-6774677706-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:36:51.413Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:36:26.791Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -386,9 +386,9 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-615959497-us.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:37:23.764Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
-    "latency": "instant",
+    "recordedAt": "2026-12-10T09:36:53.287Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "latency": "recorded",
     "faithful": true,
     "providerFailures": [
      "c.y.qq.com 500×2"
@@ -419,10 +419,13 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1482174811-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:37:38.277Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:37:17.971Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
-    "faithful": true
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×1"
+    ]
    }
   },
   {
@@ -461,12 +464,13 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-0n7Ij8XEDfYYFRgBQjNjnf.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:38:03.682Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:37:40.814Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
-     "c.y.qq.com 500×2"
+     "c.y.qq.com 500×2",
+     "musicbrainz.org 503×1"
     ]
    }
   },
@@ -541,8 +545,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5bcbAT32LJS87hklgOxUqM.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:38:13.406Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:37:50.487Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true
    },
@@ -586,8 +590,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-6dMFbxf7TdjTy4KxnZJl7w.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:38:20.232Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:37:58.613Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true
    }
@@ -628,8 +632,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-0IWeil6nmTB1YjEksoOHvW.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:38:37.907Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:38:13.198Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -672,8 +676,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-6h9km3YJWVABKCV6SVF9LS-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:38:50.281Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:38:21.403Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true
    }
@@ -699,11 +703,11 @@
    "expect": {
     "outcome": "word-timed"
    },
-   "open": "No provider sheet is admitted on 2026-12-10; the report (a Kugou word-timed sheet exists) was answered in its thread but never fixed. It was recorded on backend 7a9cab1 during a QQ outage, when QQ's stalled legacy searches also ran out the request deadline (504 provider_timeout); re-record it with the every-search QQ fix (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md). It stays open until a Kugou word-timed sheet is admitted.",
+   "open": "No provider sheet is admitted on 2026-12-10; the report (a Kugou word-timed sheet exists) was answered in its thread but never fixed. Re-recorded on backend 15cdc7f (the every-search QQ recovery) during the QQ legacy outage (c.y.qq.com 500×3): still no sheet is admitted. It stays open until a Kugou word-timed sheet is admitted.",
    "cassette": "tests/fixtures/provider-cassettes/apple-6822884207-us.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:39:31.371Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:38:59.691Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "recorded",
     "faithful": true,
     "providerFailures": [
@@ -746,8 +750,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-1pzWTdNiR4m93WR3YaGhnB-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:39:53.807Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:39:20.055Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true
    }
@@ -788,8 +792,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-20JBo7uOYHUbCAq2D7DDEf.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:40:01.724Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:39:25.920Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "recorded",
     "faithful": true
    },
@@ -831,12 +835,13 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2b3xiEbYupj2QpQPNP9o1R-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:40:22.303Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:39:41.468Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
-     "c.y.qq.com 500×2"
+     "c.y.qq.com 500×2",
+     "musicbrainz.org 503×1"
     ]
    }
   },
@@ -873,11 +878,11 @@
     "outcome": "word-timed",
     "source": "qq:358725565"
    },
-   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500 to both searches, no other provider had the song, and production answered 502 provider_unavailable (no lyrics). Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `一路生花 - Live Angela Chang` and `一路生花 - Live アンジェラ・チャン` both return 0 items (live, `一路生花 张韶涵` lists 358725565). Only the legacy search reaches QQ 358725565, so production still answers 502 (no lyrics). It closes when the legacy search answers again, or with a Smartbox query under the artist's Chinese name and the title without ` - Live`.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-2rTpQlobAboACLfHJQgPtr-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:40:49.817Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:40:01.654Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -918,11 +923,11 @@
     "outcome": "word-timed",
     "source": "qq:705148995"
    },
-   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, the QQ word-timed sheet was never reached, and production served LRCLIB 41776446 with line timing. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `红尘慌慌 (《百花杀》影视剧主题曲/片尾曲) Zhou Shen` and its `チャーリー・ジョウ` query both return 0 items (live, `红尘慌慌 Zhou Shen` lists 705148995). Only the legacy search reaches QQ 705148995, so LRCLIB 41776446 is still served with line timing. It closes when the legacy search answers again, or with a Smartbox query on the title without its parenthetical.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-3W8F4cWZ63V5SZIRIyXSBi-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:41:11.961Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:40:24.336Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -955,8 +960,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1723398483-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:41:39.215Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:40:43.232Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -988,13 +993,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-893291710-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:41:54.942Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:41:07.132Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -1033,8 +1035,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5gYdQ3w6gpLGeHmvNsMH5A.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:44:36.748Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:43:52.079Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
@@ -1077,12 +1079,12 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5WD10VSuBAm2YxnaiqQ3eA-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:43:26.059Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:42:26.722Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
-     "c.y.qq.com 500×2"
+     "c.y.qq.com 500×1"
     ]
    }
   },
@@ -1122,8 +1124,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T08:43:53.655Z",
-    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "recordedAt": "2026-12-10T09:42:55.658Z",
+    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [

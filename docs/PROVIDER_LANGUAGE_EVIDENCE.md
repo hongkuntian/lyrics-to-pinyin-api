@@ -260,6 +260,59 @@ before. A recovery that finds nothing leaves main's answer, including the
 legacy search's provider failure. A legacy search that answers within 1 s sends
 exactly the requests it did before, and no other search (Apple Music, a title
 without a theme description, the recovery itself, or a first search that holds
-a candidate) changes. A healthy legacy search slower than 1 s (one measured 紅日
-search took 1.16 s) also has the recovery started beside it: its outcome is the
-same as before, but QQ sends that recovery's extra requests.
+a candidate) changes, apart from a deferred Smartbox answer (below). A healthy
+legacy search slower than 1 s (one measured 紅日 search took 1.16 s) also has
+the recovery started beside it: its outcome is the same as before, but QQ
+sends that recovery's extra requests.
+
+Every other QQ search answers from what Smartbox can prove when the legacy
+search fails or stalls. Main's Smartbox route already selects without the
+legacy rows whenever its best rows all carry a measured (word-timed) sheet
+from its hint batch, so the only Smartbox answers the outage cost were those
+main threw away: QQ's Smartbox lists some items with an empty singer (long
+audio such as `《吻别》张学友：我的世界开始下雪…`), and main ends its Smartbox
+route at such a hint with a provider failure and searches the legacy list
+instead. 吻別 (Spotify and Apple Music) lost its measured 105648715 that way.
+Such an answer is now deferred, not discarded:
+
+- while the legacy search answers within 1 s, QQ sends exactly main's
+  requests and the deferred hints are never read;
+- a legacy search that fails is a discovery miss, and one silent for 1 s has
+  the same search run again beside it, now with the deferred hints (every
+  one of them read, the unnamed item too) and with the legacy search taken as
+  failed: it sends no legacy request, and every admission rule applies as
+  when main's legacy search fails;
+- legacy rows (or a refusal of them) that arrive before QQ's optional-work
+  margin keep their precedence, and that rerun is stopped; a legacy search
+  still silent at the margin, once the rerun has a row, is a discovery miss.
+
+The rerun's answer is the search's answer. When it selects nothing, main's
+legacy failure stands. A first search of a theme title with a deferred answer
+holds no row, so it has both started beside its legacy search: the rerun of
+its own search and the theme recovery. Its rerun answers first, as the first
+search would with the legacy search failed; when that selects nothing, the
+search is a discovery miss and the recovery answers as before.
+
+Work started inside another optional scope (a theme recovery's own deferred
+rerun, for example) releases its row 50 ms before that scope ends, so only
+the enclosing scope's timer fires at QQ's optional-work margin. Before, both
+fired at that instant, and a row the recovery had found was lost to the tie.
+
+The legacy list is the cross-check for every Smartbox row that main does not
+select early. It lists up to 30 rows against Smartbox's 10 suggestions, so it
+can hold a better-scored row (the request's own album, a closer duration), an
+equal row whose sheet conflicts (`duplicate_candidates`), the same ID with
+another MID, or a solo row that outranks a duet. Nothing QQ can read without
+it shows that none of these exists: an album track list shows one QQ album
+ID, while QQ can list the same album name under other IDs (Smartbox lists
+`十一月的萧邦` as 60671 and 25131446). So without the legacy rows QQ admits
+exactly what main's Smartbox route admits without them: best rows that all
+carry a measured sheet (agreeing, when equal), or, under an incomplete App
+Remote credit, the observed-identity route's own legacy-failure rule (a solo
+row only). A row with only a line-timed sheet,
+which waited for the legacy rows on main, is refused, as are hints QQ cannot
+read within the request's duration (`state.unresolved`; 珊瑚海's
+`《珊瑚海》周杰伦完整版` names a singer with ID 0 and no album). The QQ corpus
+shows nothing lost by that choice: of the 14 winners the outage cost, Smartbox
+lists only 吻別's (twice) and 珊瑚海's, and 珊瑚海's 718486 has only a
+line-timed sheet and shares its hints with that unreadable item anyway.

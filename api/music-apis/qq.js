@@ -489,24 +489,42 @@ async function discover(query,context) {
  for(const row of rows){const song=metadata(row);if(!song)continue;const old=songs.get(song.id);if(old&&JSON.stringify(old)!==JSON.stringify(song))throw mismatch();songs.set(song.id,song);}
  return [...songs.values()];
 }
-async function fastDiscover(query,request,context,records,responses,state) {
+// Smartbox suggestions for `query`, by ID. A hint names its singer only as
+// display text, and QQ sends an empty one for an item with no singer (a long
+// audio item such as `《吻别》张学友：我的世界开始下雪…`). Main's route ends at
+// such a hint with a provider failure and searches the legacy list instead,
+// and it still does. The answer's hints, every one of them complete
+// otherwise, are kept in `state.deferred`: they are read only when the legacy
+// search fails or stalls (searchTitleRecords), never while it answers in time.
+async function smartboxHints(query,context,state) {
  const url=new URL('/splcloud/fcgi-bin/smartbox_new.fcg',legacyOrigin);
  for(const [key,value] of Object.entries({format:'json',is_xml:0,key:simplifyRecordingScript(query,{preserveOtherCJK:true})}))url.searchParams.set(key,value);
  const data=await requestJSON(url,undefined,context),group=data.data?.song;
  if(!object(group)||!Number.isSafeInteger(group.count)||!Array.isArray(group.itemlist)
   ||group.count!==group.itemlist.length||group.count>10)throw providerError();
- if(!group.count)return;
- const hints=new Map();
+ const hints=new Map();let unnamed=false;
  for(const hint of group.itemlist) {
   const value=id(hint?.id);
-  if(!value||id(hint.docid)!==value||!mid(hint.mid)||!scalar(hint.name,1000)||!scalar(hint.singer,2048))throw providerError();
-  const previous=hints.get(value);if(previous&&previous.mid!==hint.mid){state.unresolved=true;throw mismatch();}hints.set(value,hint);
+  if(!value||id(hint.docid)!==value||!mid(hint.mid)||!scalar(hint.name,1000)||hint.singer!==''&&!scalar(hint.singer,2048))throw providerError();
+  // A MID conflict at or after an unnamed hint: main fails at the unnamed
+  // hint before it compares MIDs, without marking the search unresolved, so
+  // this stays its Smartbox provider failure and nothing is deferred.
+  const previous=hints.get(value);if(previous&&previous.mid!==hint.mid){if(unnamed||hint.singer==='')throw providerError();state.unresolved=true;throw mismatch();}
+  unnamed||=hint.singer==='';hints.set(value,hint);
  }
  // Suggestions are a bounded discovery set, not an exhaustive catalog claim.
  // Every ID is hydrated; their flat title/singer hints never enter admission.
  // An ID an earlier search excluded (state.excluded, carried into the
  // recovery search) stays excluded.
  for(const value of [...hints.keys()])if(state.excluded.has(value))hints.delete(value);
+ if(unnamed){if(hints.size)state.deferred=hints;throw providerError();}
+ return hints;
+}
+// Smartbox, then one batched detail and sheet read of every hint. `hints`,
+// when given, are the deferred hints of an earlier Smartbox answer, and
+// Smartbox is not asked again.
+async function fastDiscover(query,request,context,records,responses,state,hints) {
+ hints??=await smartboxHints(query,context,state);
  if(!hints.size)return;
  const payload={comm};
  for(const value of hints.keys()) {
@@ -622,7 +640,15 @@ async function recoverArtistIdentities(records,request,context,state,{always=fal
 // It ends this long before QQ's own deadline, so slow optional work still
 // answers as QQ would without the ID.
 const OPTIONAL_IDENTITY_MARGIN_MS=250;
-const optionalTimeSpent=context=>Number.isFinite(context.providerDeadlineAtMS)&&context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS<=Date.now();
+// Optional work started inside another optional scope (a theme recovery, a
+// deferred rerun) sees that scope's end as `optionalEndsAtMS`, and its own
+// cutoffs (its scope's end, a legacy margin) come NESTED_RELEASE_MS before
+// it. Only the enclosing scope's timer fires at the shared cutoff, so a row
+// found inside is released (microtasks only) before that timer stops it.
+const NESTED_RELEASE_MS=50;
+const optionalEndsAt=context=>Math.min(Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS:Infinity,
+ Number.isFinite(context.optionalEndsAtMS)?context.optionalEndsAtMS-NESTED_RELEASE_MS:Infinity);
+const optionalTimeSpent=context=>optionalEndsAt(context)<=Date.now();
 // `limitMS` bounds the work further (the album read of marker admission).
 async function optionalIdentityWork(context,work,{limitMS=Infinity}={}) {
  cancelled(context.signal);
@@ -631,12 +657,12 @@ async function optionalIdentityWork(context,work,{limitMS=Infinity}={}) {
  const controller=new AbortController(),relay=()=>controller.abort(context.signal.reason);
  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
  let timer;
- const endsAt=Math.min(Number.isFinite(context.providerDeadlineAtMS)?context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS:Infinity,Date.now()+limitMS);
+ const endsAt=Math.min(optionalEndsAt(context),Date.now()+limitMS);
  const expired=new Promise(resolve=>{
   if(!Number.isFinite(endsAt))return;
   timer=setTimeout(()=>{controller.abort();resolve(null);},Math.max(0,endsAt-Date.now()));
  });
- try{return await Promise.race([work({...context,signal:controller.signal}),expired]);}
+ try{return await Promise.race([work({...context,signal:controller.signal,optionalEndsAtMS:endsAt}),expired]);}
  catch(error){if(context.signal?.aborted||!controller.signal.aborted)throw error;return null;}
  finally{clearTimeout(timer);controller.abort();context.signal?.removeEventListener('abort',relay);}
 }
@@ -803,11 +829,12 @@ async function readSongAndLyric(value,context) {
 // What a search learns per ID (fresh details in `state.fresh`, refused IDs in
 // `state.failed`, `state.excluded`) is kept in its state, so the recovery
 // search starts from it.
-async function searchTitleRoute(queryTitle,request,context,state) {
+// `rerun` reads a deferred Smartbox answer again (searchTitleRecords).
+async function searchTitleRoute(queryTitle,request,context,state,rerun) {
  const records=new Map(),responses=new Map(),failures=new Map(state.failed??[]),early={};
- try{return await searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early);}
+ try{return await searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early,rerun);}
  finally {
-  early.stop?.();state.beside?.controller.abort();state.beside=undefined;
+  early.stop?.();early.deferred?.stop();state.beside?.controller.abort();state.beside=undefined;
   for(const song of records.values())if(boundLabels.has(song))state.fresh?.set(song.id,song);
   for(const [value,error] of failures)state.failed?.set(value,error);
  }
@@ -832,26 +859,28 @@ const recoveryState=(facts,markerAlbums)=>({unresolved:false,excluded:new Set(fa
 const holdsCandidates=(records,request,context)=>[...records.values()].some(song=>compatible(song,request))
  ||request.recordingProvider==='spotify'&&!!request.creditedArtistIDs&&typeof context.resolveArtistIdentities==='function'
   &&identityCandidates(records,request).length>0;
-// A slow legacy search in the first search of a theme title (searchSong).
-// When the rows QQ already holds could be neither selected nor refused, only
-// the legacy rows stand between that search and its theme recovery. The
-// legacy answer keeps its precedence whenever it comes in time: rows (the
-// first search then continues as before, and its selection or refusal is
-// final), or a refusal of conflicting duplicate rows. But:
+// A slow legacy search, when only its rows stand between a search and work
+// that could answer without them: the theme recovery of a first search that
+// holds nothing it could select or refuse (searchSong), a deferred Smartbox
+// answer (searchTitleRecords), or both. The legacy answer keeps its
+// precedence whenever it comes in time: rows (the search then continues as
+// before, and its selection or refusal is final), or a refusal of
+// conflicting duplicate rows. But:
 // - a legacy search that fails (an HTTP or transport error, a malformed
 //   answer) found no row and refused none: it is a discovery miss;
-// - one that has not answered LEGACY_HEDGE_MS after it was sent has the
-//   recovery started beside it (hedge.start), from what the first search has
-//   learned so far;
-// - one that has still not answered at QQ's optional-work margin, once that
-//   recovery has selected a row, is a discovery miss too: it cannot answer in
+// - one that has not answered LEGACY_HEDGE_MS after it was sent has that
+//   work started beside it (hedge.start), from what the search has learned so
+//   far;
+// - one that has still not answered at QQ's optional-work margin (earlier
+//   inside an enclosing optional scope, optionalEndsAt), once any of that
+//   work has selected a row, is a discovery miss too: it cannot answer in
 //   time for its rows to be selected or refused.
 // Returns the legacy result ({songs} or {error}) or {miss:true}.
 const LEGACY_HEDGE_MS=1000;
-// The theme recovery started beside the first search (legacyOrHedge): its
-// own cancellation scope inside QQ's optional-work margin, and the facts it
+// Work started beside a slow legacy search (legacyOrHedge): its own
+// cancellation scope inside QQ's optional-work margin, and the facts it
 // started from.
-function themeHedge(context,run) {
+function besideLegacy(context,run) {
  const hedge={result:null,found:null,facts:null,legacyFailure:null,stop:()=>{}};
  hedge.start=facts=>{
   if(hedge.result)return;
@@ -863,26 +892,47 @@ function themeHedge(context,run) {
  };
  return hedge;
 }
-async function legacyOrHedge(early,hedge,facts,context) {
+// `beside` lists each such work as [hedge, facts].
+async function legacyOrHedge(early,beside,context) {
  let done=false;const timers=[];
  const after=ms=>new Promise(resolve=>{if(!done)timers.push(setTimeout(resolve,Math.max(0,ms)));});
  const answer=early.search.then(result=>{
   const error=result.error;
   if(!error||error.name==='AbortError'||context.signal?.aborted||error instanceof RecordingMismatchError)return result;
-  hedge.legacyFailure=error;return {miss:true};
+  for(const [hedge] of beside)hedge.legacyFailure=error;
+  return {miss:true};
  });
  try {
   const settled=await Promise.race([answer,after(early.startedAt+LEGACY_HEDGE_MS-Date.now()).then(()=>null)]);
   if(settled)return settled;
-  hedge.start(facts());
-  const margin=Number.isFinite(context.providerDeadlineAtMS)
-   ?hedge.found.then(song=>song?after(context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS-Date.now()).then(()=>({miss:true})):new Promise(()=>{}))
+  for(const [hedge,facts] of beside)hedge.start(facts());
+  // The first row any of the work selects, or null once none has.
+  const found=new Promise(resolve=>{let left=beside.length;for(const [hedge] of beside)hedge.found.then(song=>{if(song)resolve(song);else if(!--left)resolve(null);});});
+  const cutoff=optionalEndsAt(context);
+  const margin=Number.isFinite(cutoff)
+   ?found.then(song=>song?after(cutoff-Date.now()).then(()=>({miss:true})):new Promise(()=>{}))
    :new Promise(()=>{});
   return await Promise.race([answer,margin]);
  }finally{done=true;timers.forEach(clearTimeout);}
 }
-async function searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early) {
+// A deferred Smartbox answer whose hints include one with no singer
+// (smartboxHints). Main's route searches the legacy list instead, and while
+// that list answers in time, so does this one. When it fails or stalls
+// (legacyOrHedge), the same search runs again beside it (`rerun`) on what it
+// has learned so far, now with those hints, and with the legacy search taken
+// as failed: it sends no legacy request, and every admission rule applies as
+// when main's legacy search fails (see searchTitleRecords). Returns its row,
+// or null when it selects nothing.
+async function deferredAnswer(deferred,context) {
+ if(!deferred.result)deferred.start(deferred.legacyFailure);
+ const selected=await deferred.found;
+ cancelled(context.signal);
+ return selected;
+}
+async function searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early,rerun) {
  const queryArtist=context.artistSearchNames?.join(' & ')??request.artist,query=`${queryArtist} ${searchTitle(queryTitle)}`;
+ // A rerun takes the legacy search as failed and sends none (deferredAnswer).
+ if(rerun)early.search=Promise.resolve({songs:[],error:rerun.legacyError});
  // On the Smartbox route the legacy search starts beside a marker album read
  // (`early`, stopped when the search ends), and that route waits on the read
  // only until the legacy search answers with rows; the legacy route then
@@ -897,7 +947,7 @@ async function searchTitleRecords(queryTitle,request,context,state,records,respo
  };
  let observed=false;
  try {
-  await fastDiscover(`${queryTitle} ${queryArtist}`,request,context,records,responses,state);
+  await fastDiscover(`${queryTitle} ${queryArtist}`,request,context,records,responses,state,rerun?.hints);
   const proven=await admitLanguageMarkers(records,request,context,state,{whileReading:startLegacy,
    until:()=>early.search.then(result=>result.error?new Promise(()=>{}):true)});
   observed=!state.unresolved&&observedIdentitySearch(records,request,context);
@@ -912,17 +962,33 @@ async function searchTitleRecords(queryTitle,request,context,state,records,respo
  cancelled(context.signal);
  if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,query,early.search);
  let songs;
- // The first search of a theme title (state.hedge) that holds nothing it
- // could select or refuse lets its recovery answer for a legacy search that
- // fails or stalls (legacyOrHedge). Every other search waits as before.
+ // Work that may answer for a legacy search that fails or stalls
+ // (legacyOrHedge):
+ // - the theme recovery (state.hedge) of a theme title's first search that
+ //   holds nothing it could select or refuse;
+ // - a rerun of this search with its deferred Smartbox hints
+ //   (deferredAnswer). A search with a deferred answer holds no row, so a
+ //   theme title's first search with one has both: its rerun answers first,
+ //   as its own search would with the legacy search failed, and when that
+ //   selects nothing the search is a miss and searchSong takes the recovery.
+ // Every other search waits as before.
  // `!state.refused` stays as holdsCandidates' defensive pair: a search ranks only compatible rows, which that already sees.
  const hedged=!!state.hedge&&!state.unresolved&&!state.refused&&!holdsCandidates(records,request,context);
+ const deferred=!state.unresolved&&state.deferred;
+ if(deferred)early.deferred=besideLegacy(context,(child,legacyError)=>searchTitleRoute(queryTitle,{...request,signal:child.signal},child,
+  recoveryState(learned(state,records,failures),state.markerAlbums&&new Map(state.markerAlbums)),{hints:deferred,legacyError}));
+ const beside=[...(hedged?[[state.hedge,()=>learned(state,records,failures)]]:[]),...(deferred?[[early.deferred,()=>providerError()]]:[])];
  // Conflicting duplicate legacy rows are a refusal too.
  try {
-  if(hedged)startLegacy();
-  const result=hedged?await legacyOrHedge(early,state.hedge,()=>learned(state,records,failures),context)
-   :early.search?await early.search:null;
-  if(result?.miss)return null;
+  if(beside.length)startLegacy();
+  const result=beside.length?await legacyOrHedge(early,beside,context):early.search?await early.search:null;
+  if(result?.miss) {
+   const selected=deferred?await deferredAnswer(early.deferred,context):null;
+   if(selected||hedged)return selected;
+   throw early.deferred.legacyFailure??providerError();
+  }
+  // Legacy rows or a refusal in time: the rerun's answer is never used.
+  if(deferred)early.deferred.stop();
   if(result?.error)throw result.error;
   songs=result?result.songs:await discover(query,context);
  }catch(error){if(error instanceof RecordingMismatchError)state.refused=true;throw error;}
@@ -967,7 +1033,7 @@ export class QQMusicAPI extends BaseMusicAPI {
   // A recovery started beside a slow legacy search (legacyOrHedge) reads into
   // its own copy of the album results, so stopping it never leaves a stopped
   // read for another search.
-  const hedge=recoveryTitle?themeHedge(context,(child,facts)=>recover(child,facts,state.markerAlbums&&new Map(state.markerAlbums))):null;
+  const hedge=recoveryTitle?besideLegacy(context,(child,facts)=>recover(child,facts,state.markerAlbums&&new Map(state.markerAlbums))):null;
   if(hedge)state.hedge=hedge;
   try {
    let first=null,firstError=null;
