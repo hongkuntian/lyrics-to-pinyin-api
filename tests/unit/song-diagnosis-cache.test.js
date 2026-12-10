@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readOnlyCache} from '../../scripts/lib/song-diagnosis.mjs';
 import {createRedisFromEnv} from '../../api/utils/redis-client.js';
+import {MUSICBRAINZ_LEASE_KEY as GATE} from '../../api/utils/artist-discovery.js';
 
-const GATE='lyrics:musicbrainz:request-gate';
 // Upstash's answers: NX refuses a key that is present.
 function upstash(store) {
  return class {
@@ -16,20 +16,23 @@ function upstash(store) {
  };
 }
 
-test('writes answer as production\'s Redis wrapper answers them and are dropped',async()=>{
- // Production writes the MusicBrainz gate without expiry, so the key is held.
- const store=new Map([[GATE,'1']]);
+test('writes answer as production\'s uncontended writes answer them and are dropped',async()=>{
+ const store=new Map([['k','cached']]);
  const production=createRedisFromEnv({LYRICA_CACHE_KV_REST_API_URL:'u',LYRICA_CACHE_KV_REST_API_TOKEN:'t'},upstash(new Map(store)));
  const cache=readOnlyCache(async key=>store.get(key)??null);
  const gate=[GATE,'1',{nx:true,px:1050}];
+ // The first lease is taken; production refuses a second while it is held,
+ // but the diagnosis's own writes never land, so each answers uncontended.
  assert.equal(await cache.set(...gate),await production.set(...gate));
+ assert.equal(await production.set(...gate),null);
  assert.equal(await cache.set(...gate),'OK');
  assert.deepEqual(Object.keys(cache).filter(name=>name!=='writes').sort(),Object.keys(production).sort());
  assert.equal(await cache.setex('k',60,'v'),'OK');
  assert.equal(await cache.eval('script',['k'],[]),1);
- assert.equal(await cache.get(GATE),'1');
+ assert.equal(await cache.get('k'),'cached');
+ assert.equal(await cache.get(GATE),null);
  assert.deepEqual(cache.writes.map(w=>w.op),['set','set','setex','eval']);
- assert.deepEqual([...store],[[GATE,'1']]);
+ assert.deepEqual([...store],[['k','cached']]);
 });
 
 test('a failed cache read reaches production\'s cache logger without the response it quoted',async t=>{

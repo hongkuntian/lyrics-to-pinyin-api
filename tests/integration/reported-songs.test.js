@@ -36,8 +36,8 @@ test('reported songs replay to their expected result',{concurrency:4},async t=>{
 
 // diagnose-song attaches production's cache read-only. Its dropped writes must
 // answer as production's do, or the path changes: 愛你 needs MusicBrainz artist
-// discovery, whose rate gate takes a Redis lease that production's cache always
-// holds (its wrapper drops the lease's NX and expiry, so the gate never waits there).
+// discovery, whose rate gate takes a 1.05 s Redis NX lease. A dropped lease
+// write that answered as refused would hold the gate shut until the budget ends.
 test('a diagnosis with the read-only production cache takes the replay path',async()=>{
  const row=corpus.cases.find(c=>c.caseID==='spotify-0n7Ij8XEDfYYFRgBQjNjnf');
  const plain=await songs.replayCase(row),cached=await songs.replayCase(row,{cache:'read-only'});

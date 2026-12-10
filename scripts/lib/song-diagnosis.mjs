@@ -188,11 +188,11 @@ export async function readOnlyRedis(env) {
 }
 // Production's Redis wrapper (api/utils/redis-client.js) over a client that
 // reads the cache and records and drops every write. The wrapper decides what
-// callers see, as it does in production, and has no other methods. It passes
-// no set options, so a set always succeeds there, the MusicBrainz gate's NX
-// lease included. Each dropped write answers as the uncontended write would,
-// because callers branch on it (Spotify's atomic response write re-reads when
-// its script returns 0).
+// callers see, as it does in production, and has no other methods. Each
+// dropped write answers as the uncontended write would, because callers branch
+// on it: the MusicBrainz gate's NX lease is taken ('OK', as when no other
+// instance holds its 1.05 s lease), and Spotify's atomic response write
+// re-reads when its script returns 0.
 // A failed read goes on to production's cache code, which logs its message
 // (api/utils/cache.js suspendCache); the message can quote the response (an
 // error page, a JSON snippet), so only the kind of failure passes.

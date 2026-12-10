@@ -24,3 +24,37 @@ test('cache configuration requires the complete canonical pair and never mixes a
  assert.equal(createRedisFromEnv({...aliases,LYRICA_CACHE_KV_REST_API_URL:'https://current.test'},Client),null);
  assert.equal(createRedisFromEnv({...aliases,LYRICA_CACHE_KV_REST_API_TOKEN:'current'},Client),null);
 });
+
+// Upstash's REST client, as production constructs it, with the network replaced:
+// the commands it would send to Redis.
+function upstashWire(t) {
+ const sent=[],fetch=globalThis.fetch;t.after(()=>{globalThis.fetch=fetch;});
+ globalThis.fetch=async(url,init)=>{
+  const body=JSON.parse(init.body),pipeline=new URL(url).pathname.endsWith('/pipeline');
+  sent.push(...(pipeline?body:[body]));
+  const answer=command=>({result:command[0]==='get'?null:command[0]==='eval'?1:'OK'});
+  return new Response(JSON.stringify(pipeline?body.map(answer):answer(body)),{status:200});
+ };
+ return sent;
+}
+const env={LYRICA_CACHE_KV_REST_API_URL:'https://kv.unit',LYRICA_CACHE_KV_REST_API_TOKEN:'fixture'};
+
+test('every command reaches Redis with all of its arguments, SET options included',async t=>{
+ const sent=upstashWire(t),redis=createRedisFromEnv(env);
+ assert.equal(await redis.set('lease','1',{nx:true,px:1050}),'OK');
+ assert.equal(await redis.set('plain','v'),'OK');
+ assert.equal(await redis.setex('k',60,'v'),'OK');
+ assert.equal(await redis.get('k'),null);
+ assert.equal(await redis.eval('return 1',['k'],['a']),1);
+ assert.deepEqual(sent,[['set','lease','1','nx','px',1050],['set','plain','v'],['setex','k',60,'v'],['get','k'],['eval','return 1',1,'k','a']]);
+});
+
+test('a forwarding wrapper of the client\'s own methods: no command takes a fixed argument list',async()=>{
+ const calls=[];
+ class Client { constructor(){} }
+ for(const name of ['get','set','setex','eval'])Client.prototype[name]=function(...args){calls.push([name,...args]);return name;};
+ const redis=createRedisFromEnv(env,Client),extra={marker:true};
+ for(const name of Object.keys(redis))assert.equal(await redis[name]('a','b','c',extra),name);
+ assert.deepEqual(calls.map(c=>c.length),Object.keys(redis).map(()=>5));
+ assert.ok(calls.every(c=>c[4]===extra));
+});

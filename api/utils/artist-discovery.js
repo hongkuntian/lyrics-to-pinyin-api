@@ -72,14 +72,22 @@ export function validArtistDiscovery(plan,r) {
 }
 // One process gate plus a Redis NX lease bounds the aggregate serverless rate.
 // A failed shared gate abstains; it never falls through to an unthrottled call.
+// The lease key is new: until 2026-12-10 the Redis wrapper dropped NX and PX, so
+// production holds the old 'lyrics:musicbrainz:request-gate' without expiry,
+// and an NX lease on that name would never open again.
+export const MUSICBRAINZ_LEASE_KEY='lyrics:musicbrainz:request-lease';
+export const MUSICBRAINZ_SPACING_MS=1050;
+// A held lease is retried after a short poll, not a whole lease: this process's
+// own previous lease outlives its spacing by that write's trip to Redis.
+const LEASE_POLL_MS=50;
 let nextMusicBrainz=0;
 async function musicBrainzGate(signal,redis) {
  signal.throwIfAborted();
  while(Date.now()<nextMusicBrainz)await delay(nextMusicBrainz-Date.now(),undefined,{signal});
- nextMusicBrainz=Date.now()+1050;
+ nextMusicBrainz=Date.now()+MUSICBRAINZ_SPACING_MS;
  if(redis) {
   if(cacheUnavailable(redis)||typeof redis.set!=='function')throw new Error('artist_rate_gate_unavailable');
-  while(await redis.set('lyrics:musicbrainz:request-gate','1',{nx:true,px:1050})!=='OK')await delay(1050,undefined,{signal});
+  while(await redis.set(MUSICBRAINZ_LEASE_KEY,'1',{nx:true,px:MUSICBRAINZ_SPACING_MS})!=='OK')await delay(LEASE_POLL_MS,undefined,{signal});
  }
  signal.throwIfAborted();
 }

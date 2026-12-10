@@ -4,8 +4,8 @@
 // corpus case each start here instead.
 //   node acquisition-worker.mjs <job.json> <result.json>
 // job: {mode:'record', request, caseID, head} | {mode:'replay', request, cassette, latency, cache?}
-// cache 'read-only': diagnose-song's read-only production cache over a store
-// holding only the MusicBrainz gate key, which production writes without expiry.
+// cache 'read-only': diagnose-song's read-only production cache over an empty
+// store; its dropped writes answer as production's uncontended writes do.
 import {readFile,writeFile} from 'node:fs/promises';
 import {installProviderHooks} from './provider-hooks.mjs';
 installProviderHooks();
@@ -34,7 +34,7 @@ if(job.mode==='record') {
 } else if(job.mode==='replay') {
  traffic.routeProviderTraffic({offline:true});
  const player=new traffic.CassettePlayer(job.cassette,{latency:job.latency});
- const redis=job.cache==='read-only'?readOnlyCache(async key=>key==='lyrics:musicbrainz:request-gate'?'1':null):null;
+ const redis=job.cache==='read-only'?readOnlyCache(async()=>null):null;
  const replayed=await acquire(recording,{traffic:player,redis,refresh:true});
  replayed.trafficEntries=player.entries;
  const report=acquisitionReport(replayed,recording);
