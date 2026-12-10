@@ -77,17 +77,24 @@ export function validArtistDiscovery(plan,r) {
 // and an NX lease on that name would never open again.
 export const MUSICBRAINZ_LEASE_KEY='lyrics:musicbrainz:request-lease';
 export const MUSICBRAINZ_SPACING_MS=1050;
-// A held lease is retried after a short poll, not a whole lease: this process's
-// own previous lease outlives its spacing by that write's trip to Redis.
-const LEASE_POLL_MS=50;
 let nextMusicBrainz=0;
 async function musicBrainzGate(signal,redis) {
  signal.throwIfAborted();
  while(Date.now()<nextMusicBrainz)await delay(nextMusicBrainz-Date.now(),undefined,{signal});
  nextMusicBrainz=Date.now()+MUSICBRAINZ_SPACING_MS;
- if(redis) {
-  if(cacheUnavailable(redis)||typeof redis.set!=='function')throw new Error('artist_rate_gate_unavailable');
-  while(await redis.set(MUSICBRAINZ_LEASE_KEY,'1',{nx:true,px:MUSICBRAINZ_SPACING_MS})!=='OK')await delay(LEASE_POLL_MS,undefined,{signal});
+ if(!redis)return;
+ // A failed lease command suspends the cache, as any failed cache command does.
+ const command=async run=>{
+  if(cacheUnavailable(redis)||typeof redis.set!=='function'||typeof redis.pttl!=='function')throw new Error('artist_rate_gate_unavailable');
+  try{return await run();}catch(error){suspendCache(redis,error);throw new Error('artist_rate_gate_unavailable');}
+ };
+ // A refused lease waits out the holder's remaining lease, then retries. That
+ // wait is a few milliseconds when the holder is this process's own previous
+ // request, whose lease outlives its spacing by that write's trip to Redis.
+ while(await command(()=>redis.set(MUSICBRAINZ_LEASE_KEY,'1',{nx:true,px:MUSICBRAINZ_SPACING_MS}))!=='OK') {
+  const remaining=await command(()=>redis.pttl(MUSICBRAINZ_LEASE_KEY));
+  if(remaining===-1)throw new Error('artist_rate_gate_unavailable');
+  await delay(Math.min(Math.max(Number(remaining)||0,1),MUSICBRAINZ_SPACING_MS),undefined,{signal});
  }
  signal.throwIfAborted();
 }

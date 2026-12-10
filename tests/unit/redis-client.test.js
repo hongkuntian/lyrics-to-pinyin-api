@@ -32,7 +32,7 @@ function upstashWire(t) {
  globalThis.fetch=async(url,init)=>{
   const body=JSON.parse(init.body),pipeline=new URL(url).pathname.endsWith('/pipeline');
   sent.push(...(pipeline?body:[body]));
-  const answer=command=>({result:command[0]==='get'?null:command[0]==='eval'?1:'OK'});
+  const answer=command=>({result:command[0]==='get'?null:command[0]==='eval'?1:command[0]==='pttl'?-2:'OK'});
   return new Response(JSON.stringify(pipeline?body.map(answer):answer(body)),{status:200});
  };
  return sent;
@@ -46,13 +46,14 @@ test('every command reaches Redis with all of its arguments, SET options include
  assert.equal(await redis.setex('k',60,'v'),'OK');
  assert.equal(await redis.get('k'),null);
  assert.equal(await redis.eval('return 1',['k'],['a']),1);
- assert.deepEqual(sent,[['set','lease','1','nx','px',1050],['set','plain','v'],['setex','k',60,'v'],['get','k'],['eval','return 1',1,'k','a']]);
+ assert.equal(await redis.pttl('lease'),-2);
+ assert.deepEqual(sent,[['set','lease','1','nx','px',1050],['set','plain','v'],['setex','k',60,'v'],['get','k'],['eval','return 1',1,'k','a'],['pttl','lease']]);
 });
 
 test('a forwarding wrapper of the client\'s own methods: no command takes a fixed argument list',async()=>{
  const calls=[];
  class Client { constructor(){} }
- for(const name of ['get','set','setex','eval'])Client.prototype[name]=function(...args){calls.push([name,...args]);return name;};
+ for(const name of ['get','set','setex','eval','pttl'])Client.prototype[name]=function(...args){calls.push([name,...args]);return name;};
  const redis=createRedisFromEnv(env,Client),extra={marker:true};
  for(const name of Object.keys(redis))assert.equal(await redis[name]('a','b','c',extra),name);
  assert.deepEqual(calls.map(c=>c.length),Object.keys(redis).map(()=>5));

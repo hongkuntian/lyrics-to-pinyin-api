@@ -13,6 +13,7 @@ function upstash(store) {
   async set(key,value,options){if(options?.nx&&store.has(key))return null;store.set(key,value);return 'OK';}
   async setex(key,_,value){store.set(key,value);return 'OK';}
   async eval(){return 1;}
+  async pttl(key){return store.has(key)?1050:-2;}
  };
 }
 

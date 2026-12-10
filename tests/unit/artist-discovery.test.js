@@ -68,8 +68,9 @@ test('shared caches preserve verified identities and expiry; confirmed absence e
 });
 test('a failed or occupied distributed MusicBrainz gate cannot fall through to an unthrottled read',async()=>{
  for(const set of [async()=>{throw new Error('redis unavailable');},async()=>null]) {
+  const pttl=async()=>1050;
   const f=discoveryFixture();
-  const resolve=createArtistDiscoveryResolver({fetchFn:f.fetchFn,redis:{set},getFn:async()=>null,setFn:async()=>assert.fail('no absence cache after a failed gate'),budgetMs:20,appleCatalog:null});
+  const resolve=createArtistDiscoveryResolver({fetchFn:f.fetchFn,redis:{set,pttl},getFn:async()=>null,setFn:async()=>assert.fail('no absence cache after a failed gate'),budgetMs:20,appleCatalog:null});
   assert.equal(await resolve(target),null);assert.equal(f.calls.length,0);
  }
 });

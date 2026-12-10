@@ -191,8 +191,8 @@ export async function readOnlyRedis(env) {
 // callers see, as it does in production, and has no other methods. Each
 // dropped write answers as the uncontended write would, because callers branch
 // on it: the MusicBrainz gate's NX lease is taken ('OK', as when no other
-// instance holds its 1.05 s lease), and Spotify's atomic response write
-// re-reads when its script returns 0.
+// instance holds its 1.05 s lease, which PTTL reports as absent), and Spotify's
+// atomic response write re-reads when its script returns 0.
 // A failed read goes on to production's cache code, which logs its message
 // (api/utils/cache.js suspendCache); the message can quote the response (an
 // error page, a JSON snippet), so only the kind of failure passes.
@@ -204,6 +204,7 @@ export function readOnlyCache(get) {
   async set(key){writes.push({op:'set',key});return 'OK';}
   async setex(key){writes.push({op:'setex',key});return 'OK';}
   async eval(_,keys){writes.push({op:'eval',key:keys?.[0]});return 1;}
+  async pttl(){return -2;}
  }
  const wrapper=createRedisFromEnv({LYRICA_CACHE_KV_REST_API_URL:'read-only',LYRICA_CACHE_KV_REST_API_TOKEN:'read-only'},ReadOnlyClient);
  return Object.assign(wrapper,{writes});
