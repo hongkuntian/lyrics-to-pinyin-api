@@ -812,6 +812,75 @@ async function searchTitleRoute(queryTitle,request,context,state) {
   for(const [value,error] of failures)state.failed?.set(value,error);
  }
 }
+// What a search has learned per ID so far, as searchTitleRoute stores it in
+// its state when it ends: fresh details, refused and excluded IDs, and the
+// albums whose track lists it has read.
+function learned(state,records=new Map(),failures=new Map()) {
+ const fresh=new Map(state.fresh);for(const song of records.values())if(boundLabels.has(song))fresh.set(song.id,song);
+ return {excluded:new Set(state.excluded),fresh,failed:new Map([...state.failed,...failures]),albums:new Set(state.markerAlbums?.keys()??[])};
+}
+const sameKeys=(a,b)=>a.size===b.size&&[...a.keys()].every(value=>b.has(value));
+const sameLearned=(a,b)=>sameKeys(a.excluded,b.excluded)&&sameKeys(a.failed,b.failed)&&sameKeys(a.albums,b.albums)
+ &&a.fresh.size===b.fresh.size&&[...a.fresh].every(([value,song])=>b.fresh.get(value)===song);
+// The theme recovery's search state, from what the first search learned:
+// its fresh details win over a stale legacy echo, an ID it excluded or
+// refused stays so, and album track lists it read are reused.
+const recoveryState=(facts,markerAlbums)=>({unresolved:false,excluded:new Set(facts.excluded),fresh:new Map(facts.fresh),failed:new Map(facts.failed),
+ ...(markerAlbums?{markerAlbums}:{})});
+// The first search's rows that could still be selected or refused without
+// the legacy rows: a compatible row, or a row identity evidence could admit.
+const holdsCandidates=(records,request,context)=>[...records.values()].some(song=>compatible(song,request))
+ ||request.recordingProvider==='spotify'&&!!request.creditedArtistIDs&&typeof context.resolveArtistIdentities==='function'
+  &&identityCandidates(records,request).length>0;
+// A slow legacy search in the first search of a theme title (searchSong).
+// When the rows QQ already holds could be neither selected nor refused, only
+// the legacy rows stand between that search and its theme recovery. The
+// legacy answer keeps its precedence whenever it comes in time: rows (the
+// first search then continues as before, and its selection or refusal is
+// final), or a refusal of conflicting duplicate rows. But:
+// - a legacy search that fails (an HTTP or transport error, a malformed
+//   answer) found no row and refused none: it is a discovery miss;
+// - one that has not answered LEGACY_HEDGE_MS after it was sent has the
+//   recovery started beside it (hedge.start), from what the first search has
+//   learned so far;
+// - one that has still not answered at QQ's optional-work margin, once that
+//   recovery has selected a row, is a discovery miss too: it cannot answer in
+//   time for its rows to be selected or refused.
+// Returns the legacy result ({songs} or {error}) or {miss:true}.
+const LEGACY_HEDGE_MS=1000;
+// The theme recovery started beside the first search (legacyOrHedge): its
+// own cancellation scope inside QQ's optional-work margin, and the facts it
+// started from.
+function themeHedge(context,run) {
+ const hedge={result:null,found:null,facts:null,legacyFailure:null,stop:()=>{}};
+ hedge.start=facts=>{
+  if(hedge.result)return;
+  const controller=new AbortController(),relay=()=>controller.abort();
+  context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
+  hedge.facts=facts;hedge.stop=()=>{controller.abort();context.signal?.removeEventListener('abort',relay);};
+  hedge.result=optionalIdentityWork({...context,signal:controller.signal},child=>run(child,facts));
+  hedge.found=hedge.result.then(song=>song??null,()=>null);
+ };
+ return hedge;
+}
+async function legacyOrHedge(early,hedge,facts,context) {
+ let done=false;const timers=[];
+ const after=ms=>new Promise(resolve=>{if(!done)timers.push(setTimeout(resolve,Math.max(0,ms)));});
+ const answer=early.search.then(result=>{
+  const error=result.error;
+  if(!error||error.name==='AbortError'||context.signal?.aborted||error instanceof RecordingMismatchError)return result;
+  hedge.legacyFailure=error;return {miss:true};
+ });
+ try {
+  const settled=await Promise.race([answer,after(early.startedAt+LEGACY_HEDGE_MS-Date.now()).then(()=>null)]);
+  if(settled)return settled;
+  hedge.start(facts());
+  const margin=Number.isFinite(context.providerDeadlineAtMS)
+   ?hedge.found.then(song=>song?after(context.providerDeadlineAtMS-OPTIONAL_IDENTITY_MARGIN_MS-Date.now()).then(()=>({miss:true})):new Promise(()=>{}))
+   :new Promise(()=>{});
+  return await Promise.race([answer,margin]);
+ }finally{done=true;timers.forEach(clearTimeout);}
+}
 async function searchTitleRecords(queryTitle,request,context,state,records,responses,failures,early) {
  const queryArtist=context.artistSearchNames?.join(' & ')??request.artist,query=`${queryArtist} ${searchTitle(queryTitle)}`;
  // On the Smartbox route the legacy search starts beside a marker album read
@@ -823,6 +892,7 @@ async function searchTitleRecords(queryTitle,request,context,state,records,respo
   const controller=new AbortController(),relay=()=>controller.abort();
   context.signal?.addEventListener('abort',relay,{once:true});if(context.signal?.aborted)relay();
   early.stop=()=>{controller.abort();context.signal?.removeEventListener('abort',relay);};
+  early.startedAt=Date.now();
   early.search=discover(query,{...context,signal:controller.signal}).then(songs=>({songs}),error=>({songs:[],error}));
  };
  let observed=false;
@@ -842,9 +912,17 @@ async function searchTitleRecords(queryTitle,request,context,state,records,respo
  cancelled(context.signal);
  if(observed)return searchWithObservedIdentity(records,request,context,responses,failures,state,query,early.search);
  let songs;
+ // The first search of a theme title (state.hedge) that holds nothing it
+ // could select or refuse lets its recovery answer for a legacy search that
+ // fails or stalls (legacyOrHedge). Every other search waits as before.
+ // `!state.refused` stays as holdsCandidates' defensive pair: a search ranks only compatible rows, which that already sees.
+ const hedged=!!state.hedge&&!state.unresolved&&!state.refused&&!holdsCandidates(records,request,context);
  // Conflicting duplicate legacy rows are a refusal too.
  try {
-  const result=early.search?await early.search:null;
+  if(hedged)startLegacy();
+  const result=hedged?await legacyOrHedge(early,state.hedge,()=>learned(state,records,failures),context)
+   :early.search?await early.search:null;
+  if(result?.miss)return null;
   if(result?.error)throw result.error;
   songs=result?result.songs:await discover(query,context);
  }catch(error){if(error instanceof RecordingMismatchError)state.refused=true;throw error;}
@@ -877,32 +955,48 @@ export class QQMusicAPI extends BaseMusicAPI {
   // no row, a Spotify title with a dash theme description is searched once
   // more without it, under the same gates and inside QQ's own deadline
   // (optionalIdentityWork). A recovery that finds nothing, fails or runs out
-  // of time leaves the first search's answer.
+  // of time leaves the first search's answer. When the first search holds
+  // nothing it could select or refuse, a failed legacy search is a discovery
+  // miss, and a slow one has the recovery started beside it (legacyOrHedge).
   const state={unresolved:false,excluded:new Set(),fresh:new Map(),failed:new Map()};
-  let first=null,firstError=null;
-  try{first=await searchTitleRoute(title,request,context,state);if(first)return first;}
-  catch(error) {
-   if(error.name==='AbortError'||context.signal?.aborted||!(error instanceof RecordingMismatchError))throw error;
-   // Only a pure discovery miss is searched again. A refusal (a row that
-   // was ranked and then refused, a proven conflict, or unresolved metadata)
-   // stays final.
-   if(state.unresolved||state.refused)throw error;
-   firstError=error;
-  }
   const recoveryTitle=themeRecoveryTitle(title,request);
-  if(!recoveryTitle){if(firstError)throw firstError;return null;}
-  cancelled(context.signal);
-  // The recovery search starts from what the first search learned per ID:
-  // its fresh details win over a stale legacy echo, and an ID it excluded or
-  // refused stays so. Album track lists already read are reused; the identity
-  // is read through the acquisition's shared lookup, as before.
-  const recoveryState={unresolved:false,excluded:new Set(state.excluded),fresh:new Map(state.fresh),failed:new Map(state.failed),
-   ...(state.markerAlbums?{markerAlbums:state.markerAlbums}:{})};
-  let recovered=null;
-  try{recovered=await optionalIdentityWork(context,child=>searchTitleRoute(recoveryTitle,{...request,signal:child.signal},child,recoveryState));}
-  catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;}
-  if(recovered)return recovered;
-  if(firstError)throw firstError;return null;
+  // The recovery search starts from what the first search learned per ID
+  // (recoveryState). The identity is read through the acquisition's shared
+  // lookup, as before.
+  const recover=(child,facts,markerAlbums)=>searchTitleRoute(recoveryTitle,{...request,signal:child.signal},child,recoveryState(facts,markerAlbums));
+  // A recovery started beside a slow legacy search (legacyOrHedge) reads into
+  // its own copy of the album results, so stopping it never leaves a stopped
+  // read for another search.
+  const hedge=recoveryTitle?themeHedge(context,(child,facts)=>recover(child,facts,state.markerAlbums&&new Map(state.markerAlbums))):null;
+  if(hedge)state.hedge=hedge;
+  try {
+   let first=null,firstError=null;
+   try{first=await searchTitleRoute(title,request,context,state);if(first)return first;}
+   catch(error) {
+    if(error.name==='AbortError'||context.signal?.aborted||!(error instanceof RecordingMismatchError))throw error;
+    // Only a pure discovery miss is searched again. A refusal (a row that
+    // was ranked and then refused, a proven conflict, or unresolved metadata)
+    // stays final.
+    if(state.unresolved||state.refused)throw error;
+    firstError=error;
+   }
+   if(!recoveryTitle){if(firstError)throw firstError;return null;}
+   cancelled(context.signal);
+   const facts=learned(state);
+   let recovered=null;
+   try {
+    // The recovery that started beside a slow legacy search answers only
+    // when the first search learned nothing more after it started. Otherwise
+    // the recovery starts now, as it always did.
+    if(hedge.result&&sameLearned(hedge.facts,facts))recovered=await hedge.result;
+    else{hedge.stop();recovered=await optionalIdentityWork(context,child=>recover(child,facts,state.markerAlbums));}
+   }catch(error){if(error.name==='AbortError'||context.signal?.aborted)throw error;}
+   if(recovered)return recovered;
+   // A recovery that finds nothing leaves the first answer, including a
+   // failed legacy search.
+   if(hedge.legacyFailure)throw hedge.legacyFailure;
+   if(firstError)throw firstError;return null;
+  }finally{hedge?.stop();}
  }
  async getLyrics(songId,context={}) {
   const value=id(songId),song=context.song;cancelled(context.signal);

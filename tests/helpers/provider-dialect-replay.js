@@ -23,11 +23,13 @@ function detailFor(section,value) {
 // answers with its own rows; any other legacy query answers `legacy` and any
 // other Smartbox query answers `smartbox`. `delayMs` delays every request,
 // `hang` never answers (until the caller aborts), `album` rewrites album
-// lists and `detail` rewrites song details.
-export function qqReplay(section,{delayMs=0,hang=false,smartbox=[],album=value=>value,detail=value=>value}={}) {
+// lists and `detail` rewrites song details. `legacy(url,init)` may answer a
+// legacy search itself (a response, or undefined for the captured rows).
+export function qqReplay(section,{delayMs=0,hang=false,smartbox=[],album=value=>value,detail=value=>value,legacy}={}) {
  const calls=[];
  const fetchFn=async(url,init={})=>{
-  const u=new URL(url),payload=init.body?JSON.parse(init.body):null;calls.push({url:u,payload});
+  const u=new URL(url),payload=init.body?JSON.parse(init.body):null;calls.push({url:u,payload,at:Date.now()});
+  if(legacy&&!payload&&!u.pathname.endsWith('smartbox_new.fcg')){const answer=await legacy(u,init);if(answer)return answer;}
   if(hang)await new Promise((_,reject)=>init.signal?.addEventListener('abort',()=>reject(abortError()),{once:true}));
   if(delayMs)await wait(delayMs,init.signal);
   let body;

@@ -235,3 +235,31 @@ ID: a fresh detail it read wins over a stale legacy echo of the same ID, and an
 ID it excluded or refused stays so, whether the legacy rows or the artist
 identity answer first. A recovery that finds nothing, fails or
 runs out of time leaves the first answer.
+
+QQ's legacy search can fail or stall while Smartbox answers (on 2026-12-10 it
+answered HTTP 500 after about 5.7 s to every query, which used the whole 6 s
+deadline before 紅日's recovery could start). So when the first search's
+Smartbox rows hold nothing it could select or refuse (no compatible row, and no
+row an observed artist ID could admit), its legacy search no longer stands
+between it and the recovery:
+
+- a legacy search that fails (an HTTP or transport error, a malformed answer)
+  found no row and refused none, so it is a discovery miss and the recovery
+  runs at once;
+- one that has not answered 1 s after it was sent has the recovery started
+  beside it, from what the first search has learned so far;
+- one that has still not answered at QQ's optional-work margin, once that
+  recovery has selected a row, is a discovery miss too.
+
+Legacy rows that arrive in time keep their precedence: the first search
+continues as before, and its selection or refusal (equal rows with conflicting
+sheets, conflicting duplicate rows) is final. When it then finds nothing, the
+recovery that started beside it answers only if the first search learned
+nothing more per ID after it started; otherwise the recovery runs again, as
+before. A recovery that finds nothing leaves main's answer, including the
+legacy search's provider failure. A legacy search that answers within 1 s sends
+exactly the requests it did before, and no other search (Apple Music, a title
+without a theme description, the recovery itself, or a first search that holds
+a candidate) changes. A healthy legacy search slower than 1 s (one measured 紅日
+search took 1.16 s) also has the recovery started beside it: its outcome is the
+same as before, but QQ sends that recovery's extra requests.
