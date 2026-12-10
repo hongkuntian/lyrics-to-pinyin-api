@@ -1,0 +1,1159 @@
+{
+ "version": 1,
+ "kind": "reported-song-regressions",
+ "selection": "Every lyric problem the owner reported on a specific recording, one case per exact app request. Add cases with `node scripts/diagnose-song.mjs <link> --add-case`.",
+ "limitations": [
+  "Each case replays the provider responses its acquisition received on the recorded date. Upstream changes after that date need a live run (`diagnose-song <link>`) or a new recording (`--add-case` again, which replaces the row).",
+  "Performed words in recordings are permuted within the recording (scripts/lib/lyric-redaction.mjs); metadata, credits, timing and structure are verbatim. Unread lyric copies (LRCLIB lyricsfile, QQ detail intro) are dropped, and a recording in which any original row survives is refused. Lyric-content SHA-256 digests that production pins are mapped back to their live values (scripts/lib/content-digests.mjs).",
+  "A case whose redacted replay does not reproduce its live result is marked unfaithful and npm test does not replay it; diagnose it live.",
+  "No production cache, deployed authenticated request, playback or phone display is exercised."
+ ],
+ "cases": [
+  {
+   "caseID": "apple-1089186523-us",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/us/song/1089186523",
+   "report": {
+    "date": "2026-11-01",
+    "summary": "a 17-line LRCLIB excerpt instead of the full sheet; implausible Kugou timing"
+   },
+   "request": {
+    "catalog_id": "1089186523",
+    "artist": "Ikimonogakari",
+    "title": "Blue Bird",
+    "album": "Chou Ikimonobakari Tennen Kinen Members Best Selection",
+    "duration": 215.707,
+    "storefront": "us",
+    "account_storefront": "us",
+    "isrc": "JPES00801041"
+   },
+   "expect": {
+    "outcome": "readable",
+    "notSource": "lrclib:3872211",
+    "language": "ja",
+    "minRows": 32,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-1089186523-us.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:23:48.180Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×3"
+    ]
+   },
+   "note": "The 2026-11 fix served Kugou 468823329 with quarantined timing; providers now return the full 32-row LRCLIB 2695481 with line timing, which also meets the report."
+  },
+  {
+   "caseID": "spotify-5lz95PLZn2Bizj5EYEaSXH",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5lz95PLZn2Bizj5EYEaSXH",
+   "report": {
+    "date": "2026-11-01",
+    "summary": "romanized Cantonese (LRCLIB 9217531) instead of the Han text"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5lz95PLZn2Bizj5EYEaSXH",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "紅日 - 電視劇「他來自天堂」主題曲",
+      "artists": [
+       "Hacken Lee"
+      ],
+      "artist_ids": [
+       "3PV11RNUoGfX9tMN2wVljB"
+      ],
+      "album": "紅日",
+      "duration_ms": 287173,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "notSource": "lrclib:9217531",
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:24:20.477Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×4"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-7dIi9GxNOaCJ75ZDLIQo70",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/7dIi9GxNOaCJ75ZDLIQo70",
+   "report": {
+    "date": "2026-11-02",
+    "summary": "romanized plain lyrics instead of the Japanese text"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "7dIi9GxNOaCJ75ZDLIQo70",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "Butter-Fly (デジモンアドベンチャー)",
+      "artists": [
+       "Sho Oosawa"
+      ],
+      "artist_ids": [
+       "2CjRvmpvJbyoGeXA4OtSYp"
+      ],
+      "album": "JAPAN ANIMESONG COLLECTION VOL.7 [アニソン・ジャパン]",
+      "duration_ms": 257950,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "notSource": "lrclib:10923290",
+    "language": "ja",
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-7dIi9GxNOaCJ75ZDLIQo70.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:24:35.451Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×1"
+    ]
+   },
+   "note": "The 2026-11-02 fix served LRCLIB 9684459; LRCLIB 16449012 (Japanese, line-timed) now wins, which also meets the report."
+  },
+  {
+   "caseID": "apple-1455596862-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/1455596862",
+   "report": {
+    "date": "2026-11-03",
+    "summary": "measured lyrics hidden behind an empty NetEase duplicate"
+   },
+   "request": {
+    "catalog_id": "1455596862",
+    "artist": "Tay Kewei",
+    "title": "小幸运 (feat. 沈志豪)",
+    "album": "七年之氧 - EP",
+    "duration": 320.227,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "SGB241500052"
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:1875149452"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-1455596862-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:24:59.997Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-5pIcwtJYNJx93l420oR2Vm",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5pIcwtJYNJx93l420oR2Vm",
+   "report": {
+    "date": "2026-11-03",
+    "summary": "line timing only although QQ has word timing (agent's stand-in Spotify ID)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5pIcwtJYNJx93l420oR2Vm",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "晴天",
+      "artists": [
+       "Jay Chou"
+      ],
+      "artist_ids": [
+       "2elBjNSdBE2Y3f0j1mjrql"
+      ],
+      "album": "葉惠美",
+      "duration_ms": 269746,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:97773"
+   },
+   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, the QQ word-timed sheet was never reached, and production served LRCLIB 17787 with line timing. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5pIcwtJYNJx93l420oR2Vm.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:25:26.577Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-77jIEebt4z9WzaI6LsntDG",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/77jIEebt4z9WzaI6LsntDG",
+   "report": {
+    "date": "2026-11-03",
+    "summary": "line timing only although QQ has word timing (agent's stand-in Spotify ID)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "77jIEebt4z9WzaI6LsntDG",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "不能說的秘密",
+      "artists": [
+       "Jay Chou"
+      ],
+      "artist_ids": [
+       "2elBjNSdBE2Y3f0j1mjrql"
+      ],
+      "album": "不能說的秘密電影原聲帶",
+      "duration_ms": 296533,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:403778"
+   },
+   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, the QQ word-timed sheet was never reached, and production served LRCLIB 5708214 with line timing. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-77jIEebt4z9WzaI6LsntDG.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:25:48.080Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "apple-1443711905-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/1443711905",
+   "report": {
+    "date": "2026-11-06",
+    "summary": "standalone 男：/女： cue rows shown as lyrics"
+   },
+   "request": {
+    "catalog_id": "1443711905",
+    "artist": "Eason Chan & Faye Wong",
+    "title": "Because of Love",
+    "album": "Stranger Under My Skin",
+    "duration": 216.893,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "HKUM71100001"
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:804997:qrc"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-1443711905-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:26:07.169Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×1"
+    ]
+   }
+  },
+  {
+   "caseID": "apple-6763663750-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/6763663750",
+   "report": {
+    "date": "2026-11-06",
+    "summary": "no lyrics: the reviewed source failed validation after credit cleanup"
+   },
+   "request": {
+    "catalog_id": "6763663750",
+    "artist": "Eason Chan",
+    "title": "这样很好 (Isha’s Song) [from the series Arcane League of Legends]",
+    "album": "Arcane League of Legends: Season 2 (Soundtrack from the Animated Series)",
+    "duration": 264.68,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "USA2P2459596"
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "netease:2643800682"
+   },
+   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500 or stalled: its three searches took 2.7–6 s each and ended in HTTP 500 or the 6 s provider abort, the request deadline ran out, and production answered 504 provider_timeout although NetEase 2643800682 was already admitted and selected. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it. If it still answers 504 after that, a request deadline that discards a selected candidate is a separate bug.",
+   "cassette": "tests/fixtures/provider-cassettes/apple-6763663750-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:26:47.186Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "recorded",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×3"
+    ]
+   }
+  },
+  {
+   "caseID": "apple-6774677706-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/6774677706",
+   "report": {
+    "date": "2026-11-06",
+    "summary": "singer labels (Yumi:, 汪:) inside lyric lines"
+   },
+   "request": {
+    "catalog_id": "6774677706",
+    "artist": "Silence Wang & By2",
+    "title": "有点甜 (《萌三国》网游主题曲|《微微一笑很倾城》电视剧插曲)",
+    "album": "万有引力",
+    "duration": 235.201,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "FR10S1615770"
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "netease:165340"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-6774677706-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:36:51.413Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×4"
+    ]
+   }
+  },
+  {
+   "caseID": "apple-615959497-us",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/us/song/615959497",
+   "report": {
+    "date": "2026-11-10",
+    "summary": "title line and 光：/曹： labels shown, then 36 of 42 lines lost word timing (owner played Spotify; agent's Apple ID)"
+   },
+   "request": {
+    "catalog_id": "615959497",
+    "artist": "Michael Wong & Gary Chaw",
+    "title": "少年",
+    "album": "1996-2006 the Greatest Hits",
+    "duration": 253.24,
+    "storefront": "us",
+    "account_storefront": "us",
+    "isrc": "TWA450582104"
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:4932646"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-615959497-us.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:37:23.764Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "apple-1482174811-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/1482174811",
+   "report": {
+    "date": "2026-11-11",
+    "summary": "\"We couldn't verify this recording\" although word timing exists"
+   },
+   "request": {
+    "catalog_id": "1482174811",
+    "artist": "Faye Wong",
+    "title": "我和我的祖国 [电影《我和我的祖国》同名主题曲]",
+    "album": "我和我的祖国 [电影《我和我的祖国》同名主题曲] - Single",
+    "duration": 188.612,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "TWAN71990002"
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:1392990601"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-1482174811-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:37:38.277Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-0n7Ij8XEDfYYFRgBQjNjnf",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/0n7Ij8XEDfYYFRgBQjNjnf",
+   "report": {
+    "date": "2026-11-14",
+    "summary": "untimed lyrics"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "0n7Ij8XEDfYYFRgBQjNjnf",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "愛你",
+      "artists": [
+       "Kimberley Chen"
+      ],
+      "artist_ids": [
+       "1dVbVQZjRGDjQmHD8oiS8k"
+      ],
+      "album": "Kimberley首張同名專輯",
+      "duration_ms": 207840,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "lrclib:9994728"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-0n7Ij8XEDfYYFRgBQjNjnf.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:38:03.682Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-5bcbAT32LJS87hklgOxUqM",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5bcbAT32LJS87hklgOxUqM",
+   "report": {
+    "date": "2026-11-14",
+    "summary": "verification failure (409) for the 19-artist ensemble"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5bcbAT32LJS87hklgOxUqM",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "明天會更好",
+      "artists": [
+       "Tsai Chin",
+       "余天",
+       "Julie Sue",
+       "潘越雲",
+       "Jenny Tseng",
+       "李建復",
+       "林慧萍",
+       "Wang Zhi Lei",
+       "Tracy Huang",
+       "Hong Ronghong",
+       "Sarah Chen",
+       "金智娟",
+       "王夢麟",
+       "李佩菁",
+       "Fei Yu-ching",
+       "Chyi Yu",
+       "鄭怡",
+       "Jody Chiang",
+       "Diana Yang"
+      ],
+      "artist_ids": [
+       "0hXEo26JJ0u5lD763cTvRW",
+       "3gQWDP6vxNhpyRfeOI7qV4",
+       "0B2g2ZF6jP0WkaZb33iPhX",
+       "1WsPqhf56l3IglxXHiCUAp",
+       "6U7CvLXWSS3t3a9iwY52oA",
+       "5FrM2NnaSCUs7aO6OtxYip",
+       "5ATA3evVBAprwGeePIh72S",
+       "2yzqQnqgW2vrgYOzAX5LWJ",
+       "2P0OwKbtNXwKNEVLh4enPA",
+       "21GU61itsJIOXs64dkcwzZ",
+       "19tf1og71pOYoYOdqyozs2",
+       "0Oe6kKSGCaG2gzHpF0fxWJ",
+       "388Qv4wXUnoVfxwOyGBgAE",
+       "45JVMzMI8ak7YSbdzCXuwo",
+       "6aSJ9LaNaHOKiPchLDYGYl",
+       "5E94Yc9O9D4N3oTr4SzJLx",
+       "0XhauxEnCMq0tv24DjX5Gp",
+       "3jPL2UtbCi2DuvuK2dolR6",
+       "2akngaSc3QswOEJUentus9"
+      ],
+      "album": "明天會更好",
+      "duration_ms": 320720
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:5276925"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5bcbAT32LJS87hklgOxUqM.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:38:13.406Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true
+   },
+   "note": "Spotify's public pages list only 10 of this track's 19 artists, so the case uses the exact Web API request captured on 2026-11-14 (measured-discovery corpus)."
+  },
+  {
+   "caseID": "spotify-6dMFbxf7TdjTy4KxnZJl7w",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/6dMFbxf7TdjTy4KxnZJl7w",
+   "report": {
+    "date": "2026-11-14",
+    "summary": "duet lines did not fill with word timing; NetEase YRC existed"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "6dMFbxf7TdjTy4KxnZJl7w",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "梁山伯與茱麗葉",
+      "artists": [
+       "卓文萱",
+       "Gary Chaw"
+      ],
+      "artist_ids": [
+       "5XHBjJm3bCgQCjpnInCxfT",
+       "1mfzcypCggFwpCJ1gmi8BK"
+      ],
+      "album": "習慣",
+      "duration_ms": 232896,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:327736"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-6dMFbxf7TdjTy4KxnZJl7w.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:38:20.232Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-0IWeil6nmTB1YjEksoOHvW",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/0IWeil6nmTB1YjEksoOHvW",
+   "report": {
+    "date": "2026-11-17",
+    "summary": "lyrics did not follow playback: untimed promotional footer rows"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "0IWeil6nmTB1YjEksoOHvW",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "丢了你",
+      "artists": [
+       "井朧"
+      ],
+      "artist_ids": [
+       "4tz3iHSl8lR9ry1BOiF0N8"
+      ],
+      "album": "丢了你",
+      "duration_ms": 277612,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "netease:1442508316"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-0IWeil6nmTB1YjEksoOHvW.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:38:37.907Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×1"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-6h9km3YJWVABKCV6SVF9LS-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/6h9km3YJWVABKCV6SVF9LS",
+   "report": {
+    "date": "2026-11-17",
+    "summary": "no lyrics: App Remote sent only Kevin Lin (409 recording_mismatch)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "6h9km3YJWVABKCV6SVF9LS",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "你那麼愛她",
+      "artists": [
+       "Kevin Lin"
+      ],
+      "artist_ids": [
+       "69P1UFKEnZf2kt5F07Kp1a"
+      ],
+      "album": "Men's Talk About Love新歌+1992~2005精選",
+      "duration_ms": 261880
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:116513"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-6h9km3YJWVABKCV6SVF9LS-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:38:50.281Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "apple-6822884207-us",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/us/song/6822884207",
+   "report": {
+    "date": "2026-12-04",
+    "summary": "asked whether any provider has lyrics; a Kugou word-timed sheet exists (agent's Apple ID)"
+   },
+   "request": {
+    "catalog_id": "6822884207",
+    "artist": "Li Chang Chao",
+    "title": "何妨 (《玉簟秋》电视剧烽火浮沉曲)",
+    "album": "何妨 (《玉簟秋》电视剧烽火浮沉曲) - Single",
+    "duration": 239.474,
+    "storefront": "us",
+    "account_storefront": "us",
+    "isrc": "HKD013003519"
+   },
+   "expect": {
+    "outcome": "word-timed"
+   },
+   "open": "No provider sheet is admitted on 2026-12-10; the report (a Kugou word-timed sheet exists) was answered in its thread but never fixed. It was recorded on backend 7a9cab1 during a QQ outage, when QQ's stalled legacy searches also ran out the request deadline (504 provider_timeout); re-record it with the every-search QQ fix (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md). It stays open until a Kugou word-timed sheet is admitted.",
+   "cassette": "tests/fixtures/provider-cassettes/apple-6822884207-us.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:39:31.371Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "recorded",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×3"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-1pzWTdNiR4m93WR3YaGhnB-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/1pzWTdNiR4m93WR3YaGhnB",
+   "report": {
+    "date": "2026-12-04",
+    "summary": "Default Spotify (App Remote) found no lyrics (bilingual title)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "1pzWTdNiR4m93WR3YaGhnB",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "Beautiful Myth (美麗的神話)",
+      "artists": [
+       "孫楠"
+      ],
+      "artist_ids": [
+       "0CxNT2689kPeISWh2eLMZO"
+      ],
+      "album": "Myth (神話)",
+      "duration_ms": 292000
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:97162"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-1pzWTdNiR4m93WR3YaGhnB-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:39:53.807Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-20JBo7uOYHUbCAq2D7DDEf",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/20JBo7uOYHUbCAq2D7DDEf",
+   "report": {
+    "date": "2026-12-04",
+    "summary": "source typo 歲月如小倫 made the translation show [unclear source]"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "20JBo7uOYHUbCAq2D7DDEf",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "花开忘忧",
+      "artists": [
+       "Zhou Shen"
+      ],
+      "artist_ids": [
+       "0BezPR1Hn38i8qShQKunSD"
+      ],
+      "album": "花开忘忧",
+      "duration_ms": 252668,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:374725336"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-20JBo7uOYHUbCAq2D7DDEf.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:40:01.724Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "recorded",
+    "faithful": true
+   },
+   "note": "The report was a translation of LRCLIB 9164818's typo; QQ 374725336 now wins, so the case only checks the song keeps word-timed lyrics. Translation repair is not covered here."
+  },
+  {
+   "caseID": "spotify-2b3xiEbYupj2QpQPNP9o1R-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2b3xiEbYupj2QpQPNP9o1R",
+   "report": {
+    "date": "2026-12-04",
+    "summary": "Default Spotify (App Remote) chose a pinyin-only LRCLIB sheet (8102142)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "2b3xiEbYupj2QpQPNP9o1R",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "三寸天堂 - 《步步驚心》電視劇片尾曲",
+      "artists": [
+       "Ivyan"
+      ],
+      "artist_ids": [
+       "1Z7VMoFxsMu5ZbPJBq5zO8"
+      ],
+      "album": "無·果",
+      "duration_ms": 288046
+     }
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "lrclib:26135191",
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-2b3xiEbYupj2QpQPNP9o1R-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:40:22.303Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-2rTpQlobAboACLfHJQgPtr-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2rTpQlobAboACLfHJQgPtr",
+   "report": {
+    "date": "2026-12-04",
+    "summary": "Default Spotify (App Remote) found no lyrics for the live duet"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "2rTpQlobAboACLfHJQgPtr",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "一路生花 - Live",
+      "artists": [
+       "Angela Chang"
+      ],
+      "artist_ids": [
+       "4txug0T3vYc9p20tuhfCUa"
+      ],
+      "album": "天赐的声音第三季 (第12期Live)",
+      "duration_ms": 303815
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:358725565"
+   },
+   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500 to both searches, no other provider had the song, and production answered 502 provider_unavailable (no lyrics). Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-2rTpQlobAboACLfHJQgPtr-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:40:49.817Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-3W8F4cWZ63V5SZIRIyXSBi-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/3W8F4cWZ63V5SZIRIyXSBi",
+   "report": {
+    "date": "2026-12-04",
+    "summary": "Default Spotify (App Remote) found no lyrics"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "3W8F4cWZ63V5SZIRIyXSBi",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "红尘慌慌 (《百花杀》影视剧主题曲/片尾曲)",
+      "artists": [
+       "Zhou Shen"
+      ],
+      "artist_ids": [
+       "0BezPR1Hn38i8qShQKunSD"
+      ],
+      "album": "红尘慌慌 (《百花杀》影视剧主题曲/片尾曲)",
+      "duration_ms": 273000
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:705148995"
+   },
+   "open": "Recorded 2026-12-10 on backend 7a9cab1 during a QQ outage: QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, the QQ word-timed sheet was never reached, and production served LRCLIB 41776446 with line timing. Backend 7a9cab1 (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-qq-latency-brief.md) recovers only Spotify theme-title searches and did not recover this case. The every-search follow-up owned by the 紅日 dialect thread (brief: ~/lyrica-evidence/hongri-dialect/design/followup/backend-general-legacy-miss-brief.md) makes every QQ search recover when the legacy search fails or stalls; whoever lands it re-records this case (diagnose-song --request <this row's request> --add-case) and closes it.",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-3W8F4cWZ63V5SZIRIyXSBi-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:41:11.961Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   },
+   "note": "The 2026-12-04 fix served LRCLIB 36930561 (line timing); QQ 705148995 word timing now wins."
+  },
+  {
+   "caseID": "apple-1723398483-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/1723398483",
+   "report": {
+    "date": "2026-12-05",
+    "summary": "no timing: LRCLIB cues from the 6:58 recording overran the 5:33 release (agent's reproduction ID)"
+   },
+   "request": {
+    "catalog_id": "1723398483",
+    "artist": "Laskovy May",
+    "title": "Седая ночь",
+    "album": "Седая ночь - Single",
+    "duration": 333.3,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "QZZ662374352"
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "netease:2112702295"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-1723398483-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:41:39.215Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "apple-893291710-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/893291710",
+   "report": {
+    "date": "2026-12-05",
+    "summary": "no word timing for the Apple compilation; the NetEase sheet matched"
+   },
+   "request": {
+    "catalog_id": "893291710",
+    "artist": "Jeff Chang",
+    "title": "愛如潮水",
+    "album": "永恆金曲 (典藏精選)",
+    "duration": 272.64,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "TWA259300702"
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:28819834"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-893291710-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:41:54.942Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×1"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-5gYdQ3w6gpLGeHmvNsMH5A",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5gYdQ3w6gpLGeHmvNsMH5A",
+   "report": {
+    "date": "2026-12-05",
+    "summary": "no timing: LRCLIB cues from the 6:58 recording overran the 5:33 release (agent's reproduction ID)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5gYdQ3w6gpLGeHmvNsMH5A",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "web_api",
+      "artists_complete": true,
+      "title": "Седая ночь",
+      "artists": [
+       "Ласковый Май"
+      ],
+      "artist_ids": [
+       "4QfO1xtuQV52q2YlDSre3X"
+      ],
+      "album": "Седая ночь",
+      "duration_ms": 333299,
+      "explicit": false
+     }
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "source": "netease:2112702295"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5gYdQ3w6gpLGeHmvNsMH5A.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:44:36.748Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-5WD10VSuBAm2YxnaiqQ3eA-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5WD10VSuBAm2YxnaiqQ3eA",
+   "report": {
+    "date": "2026-12-09",
+    "summary": "Default Spotify (App Remote) showed LRCLIB line timing although NetEase has word timing"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5WD10VSuBAm2YxnaiqQ3eA",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "聽海",
+      "artists": [
+       "A-Mei Chang"
+      ],
+      "artist_ids": [
+       "6noxsCszBEEK04kCehugOp"
+      ],
+      "album": "BAD BOY",
+      "duration_ms": 318333
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:327584"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5WD10VSuBAm2YxnaiqQ3eA-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:43:26.059Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   }
+  },
+  {
+   "caseID": "spotify-5lz95PLZn2Bizj5EYEaSXH-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5lz95PLZn2Bizj5EYEaSXH",
+   "report": {
+    "date": "2026-12-09",
+    "summary": "Default Spotify (App Remote) showed Mandarin pinyin for a Cantonese song"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5lz95PLZn2Bizj5EYEaSXH",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "紅日 - 電視劇「他來自天堂」主題曲",
+      "artists": [
+       "Hacken Lee"
+      ],
+      "artist_ids": [
+       "3PV11RNUoGfX9tMN2wVljB"
+      ],
+      "album": "紅日",
+      "duration_ms": 287173
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:1829615",
+    "dialect": "yue"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-10T08:43:53.655Z",
+    "backendCommit": "7a9cab18365f1df5254157d5920f8779ac32a24f",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×4"
+    ]
+   },
+   "note": "Fixed by backend 39ebb03: the selected QQ source's own 粤语 label gives metadata.language_details.provider_dialect yue. song.language stays zh; the app reads the estimate from app main b6580095."
+  }
+ ],
+ "unrecorded": {
+  "why": "Owner reports from 2026-11-01 to 2026-12-09 that have no case: no catalog ID was ever recorded, or the fault was in the app, not in what the backend serves.",
+  "noCatalogID": [
+   "左手指月 (萨顶顶, Apple, 2026-11-01: credit rows shown)",
+   "倔強 (Mayday, Spotify, 2026-11-03: credit row)",
+   "从前说 (小阿七, Spotify, 2026-11-03: credit rows)",
+   "後來的我們 (Mayday, Spotify, 2026-11-10: credit rows)",
+   "我知道 (BY2, Spotify, 2026-11-15: singer labels)",
+   "冬眠 (司南, Spotify, 2026-11-15: rights-notice row)",
+   "全世界的雨 (周深 & Ella, Default Spotify, 2026-12-04: no lyrics)",
+   "石楠小札 (丞磊, Default Spotify, 2026-12-04: no lyrics)",
+   "借影 (黄诗扶, Default Spotify, 2026-12-04: no lyrics)",
+   "歪门的哲理 (未必, Default Spotify, 2026-12-04: no lyrics)"
+  ],
+  "appSide": [
+   "當你 睡不着 and 飞鸟和蝉 落下 readings (2026-11-14)",
+   "可不可以 还 reading (2026-11-23)",
+   "夜空中最亮的星 同行 reading (2026-12-09)",
+   "Hello (Adele) translation paraphrase (2026-11-11)",
+   "無限大 instrumental dots and 让梦冬眠 overlapping duet lines (render timing, 2026-11-24)"
+  ],
+  "howToAdd": "When a link turns up, run scripts/diagnose-song.mjs <link> --add-case (see AGENTS.md, Song reports)."
+ }
+}

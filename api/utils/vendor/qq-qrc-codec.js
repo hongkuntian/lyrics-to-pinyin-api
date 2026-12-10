@@ -1,7 +1,7 @@
 // QRC interoperability codec adapted from qrc-decoder 1.0.2 (MIT).
 // Copyright (c) 2025 apoint123. See LICENSE.qrc-decoder and NOTICE.qq-qrc.md.
 // Only the public format codec is retained. No app binary code or secret used.
-import {inflateSync} from 'node:zlib';
+import {deflateSync,inflateSync} from 'node:zlib';
 export const MAX_QRC_ENCRYPTED_BYTES=65536;
 export const MAX_QRC_DECOMPRESSED_BYTES=524288;
 //#region src/constants.ts
@@ -1131,4 +1131,20 @@ export function decryptQRC(hex) {
  if(!Number.isSafeInteger(used)||used<=0||used>compressed.length||compressed.length-used>7||compressed.subarray(used).some(n=>n!==0))invalid();
  const text=new TextDecoder('utf-8',{fatal:true}).decode(result.buffer);
  if(/\p{Surrogate}/u.test(text))invalid();return text;
+}
+// Inverse of decryptQRC. Production never encrypts; recorded-response tooling
+// uses it to store a redacted sheet in the provider's own envelope.
+// Built on first use, so production cold starts pay nothing for it.
+let encryptSchedule=null;
+export function encryptQRC(text) {
+ encryptSchedule??=[keySchedule(KEY_1,Mode.Encrypt),keySchedule(KEY_2,Mode.Decrypt),keySchedule(KEY_3,Mode.Encrypt)];
+ const compressed=deflateSync(Buffer.from(text,'utf8')),input=Buffer.alloc(Math.ceil(compressed.length/8)*8);
+ compressed.copy(input);
+ const output=Buffer.alloc(input.length),a=new Uint8Array(8),b=new Uint8Array(8);
+ for(let at=0;at<input.length;at+=8) {
+  desCrypt(input.subarray(at,at+8),a,encryptSchedule[0]);
+  desCrypt(a,b,encryptSchedule[1]);
+  desCrypt(b,output.subarray(at,at+8),encryptSchedule[2]);
+ }
+ return output.toString('hex').toUpperCase();
 }

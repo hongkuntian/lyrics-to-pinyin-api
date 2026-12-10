@@ -52,7 +52,7 @@ export function createMusicRomanizeService(dependencies={}) {
     getSupportedMusicAPIsFn=getSupportedCombinations,providerTimeoutMs=6000,reviewedTimeoutMs=providerTimeoutMs*2,hedgeDelayMs=350,untimedGraceMs=2500,wordTimingGraceMs=providerTimeoutMs,cacheTimeoutMs=300,
     applyTimingCorrectionFn=applyTimingCorrection,resolveCatalogAliasesFn=resolveCatalogAliases,lookupReviewedRecordingFn=lookupReviewedRecording,lookupListeningReviewedRecordingFn=lookupListeningReviewedRecording,lookupOfficialTranscriptionFn=lookupOfficialTranscription,readReviewedWordTimingFn=readReviewedNetEaseWordTiming,waitUntilFn=waitUntil,logger=console,
     responseCache=new BoundedCache(),analyzeLyricLanguageFn=analyzeLyricLanguage,
-    rejectRecordingLyricsFn=isRejectedRecordingLyrics,contextNow=Date.now,contextTTLms=21600000,sourceHintBudgetMs=800,neteaseSourceHintBudgetMs=2500,speculativeDiscovery=true
+    rejectRecordingLyricsFn=isRejectedRecordingLyrics,contextNow=Date.now,contextTTLms=21600000,sourceHintBudgetMs=800,neteaseSourceHintBudgetMs=2500,speculativeDiscovery=true,observeResponseKeyFn=null
   }=dependencies;
   const spotifyService=createSpotifyLyricsService(dependencies);
   const searchService=createLyricSearchService(dependencies);
@@ -109,6 +109,8 @@ export function createMusicRomanizeService(dependencies={}) {
       const wordTimingReview=!preferred&&reviewedWordTimingFor(request);
       const key=getCacheKeyFn(JSON.stringify({artist,title,album,duration,catalog_id,storefront,account_storefront,isrc,catalogVersionLanguage:CATALOG_VERSION_LANGUAGE_POLICY,requestedSource:music_platform || 'auto',sources:apis.map(api=>api.name),version:RESPONSE_VERSION,cachePolicy:2,selectionPolicy:SELECTION_REVISION,normalizationPolicy:LYRIC_NORMALIZATION_VERSION,providerCapability:NETEASE_ACQUISITION_CACHE_CAPABILITY,vocalSelection:VOCAL_SELECTION_CAPABILITY,languageEvidence:PROVIDER_LANGUAGE_EVIDENCE_VERSION,
         ...(wordTimingReview?{reviewedWordTiming:wordTimingReview.id,reviewedRevision:wordTimingReview.revision}:{})}),searchScript,searchSystem,stableOptions);
+      // diagnose-song reads this response's production cache entry by the same key.
+      observeResponseKeyFn?.(key);
       const rejectsCached=response=>(!preferred&&response.quality?.instrumental===true)||lyricSourceNeedsRefresh(response,request)
         ||(reviewedWordTimingMarker(response)&&!matchesReviewedWordTiming(response,request));
       const inflightKey=(options.refresh===true?key+':refresh':key)+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
