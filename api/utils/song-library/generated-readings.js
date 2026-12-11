@@ -103,7 +103,9 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       let bodies,reserved;
       try {
         bodies=generator.bodies(doc);reserved=bodies.reduce((sum,body)=>sum+reservationMicros(body),0);
-        if(reserved*2>Number(settings.emergency_daily_micros))throw new LibraryError('reading_reservation_too_large',422);
+        // A reservation no empty day could admit, or one that could hold half the emergency day, never runs.
+        if(reserved*2>Number(settings.emergency_daily_micros)||reserved>Number(settings.daily_micros)||reserved>Number(settings.monthly_micros))
+          throw new LibraryError('reading_reservation_too_large',422);
         checkBudget(settings,await budget(tx),reserved);
       } catch(error) {
         if(!(error instanceof LibraryError))throw error;
@@ -186,7 +188,7 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
 // hold from the provider's usage records, and retry a failed or reconciled job.
 export async function readingJobs(database) {
   return (await database.query(`SELECT j.id,j.document_id,j.source_hash,j.profile_id,j.engine_version,j.state,j.attempts,j.error_code,
-      j.created_at,j.eligible_at,o.id AS operation_id,o.state AS spend_state,o.reserved_micros,o.accounted_micros,o.provider_id,
+      j.created_at,j.eligible_at,o.id AS operation_id,o.state AS spend_state,o.submitted_at,o.reserved_micros,o.accounted_micros,o.provider_id,
       o.error_code AS spend_error,o.pronunciation_parts
     FROM pronunciation_jobs j LEFT JOIN LATERAL (SELECT * FROM library_spend_operations WHERE pronunciation_job_id=j.id
       ORDER BY (state='unknown') DESC,created_at DESC LIMIT 1) o ON true

@@ -93,10 +93,16 @@ test('daily caps, the library budget and ineligible songs admit no work',async t
   assert.deepEqual((await capped.call(capped.query)).body,{version:1,state:'unavailable'});
   assert.equal(capped.calls.length,0);
 
+  // A day already holding most of the budget defers the song; the song alone would fit.
   const broke=await setup(t);
-  await broke.db.query('UPDATE library_settings SET daily_micros=1');
+  await broke.db.query('UPDATE library_settings SET daily_micros=10000000,monthly_micros=100000000');
+  await broke.db.query(`INSERT INTO pronunciation_jobs(id,document_id,source_hash,profile_id,engine_version) VALUES('held',$1,'x','ar-latin','e')`,[broke.doc.id]);
+  await broke.db.query(`INSERT INTO library_spend_operations(id,operation_key,kind,pronunciation_job_id,state,reserved_micros,accounted_micros)
+    VALUES('00000000-0000-4000-8000-000000000002','pronunciation:held','pronunciation','held','reserved',1400000,1400000)`);
+  await broke.db.query('UPDATE library_settings SET daily_micros=1500000');
   assert.equal((await broke.call(broke.query)).code,202);await broke.settle();
-  assert.equal(broke.calls.length,0);assert.equal((await job(broke.db)).error_code,'budget_exhausted');
+  assert.equal(broke.calls.length,0);
+  assert.equal((await broke.db.query("SELECT error_code FROM pronunciation_jobs WHERE id<>'held'")).rows[0].error_code,'budget_exhausted');
   assert.equal((await broke.call(broke.query)).body.state,'unavailable');
 
   const latin=await setup(t,{lyrics:arabic(['keep it real','no cap'])});
@@ -153,7 +159,7 @@ test('unknown spend keeps every part’s evidence and waits for an operator to s
   assert.deepEqual(held.pronunciation_parts,parts);
   assert.deepEqual((await call(query)).body,{version:1,state:'unavailable'});
   const [listed]=await readingJobs(db);
-  assert.equal(listed.spend_state,'unknown');assert.deepEqual(listed.pronunciation_parts,parts);
+  assert.equal(listed.spend_state,'unknown');assert.deepEqual(listed.pronunciation_parts,parts);assert.ok(listed.submitted_at instanceof Date);
   await assert.rejects(requeueReading(db,listed.id),{code:'reading_not_retryable'});
   assert.deepEqual(await settleUnknownReadingSpend(db,held.id,1500),{id:held.id,actualMicros:1500,code:'reading_usage_reconciled'});
   await assert.rejects(settleUnknownReadingSpend(db,held.id,1500),{code:'reading_spend_not_unknown'});
@@ -189,13 +195,15 @@ test('the database switch stops new readings at once and keeps saved ones readab
   assert.equal((await call(query)).body.state,'ready');
 });
 
-test('a song whose reservation could take half the emergency day fails instead of waiting forever',async t=>{
-  const {db,query,call,calls,settle}=await setup(t);
-  await db.query('UPDATE library_settings SET emergency_daily_micros=1000');
-  assert.equal((await call(query)).code,202);await settle();
-  assert.deepEqual(await job(db),{state:'failed',attempts:0,error_code:'reading_reservation_too_large',operation_id:null});
-  assert.deepEqual((await call(query)).body,{version:1,state:'unavailable'});
-  assert.equal(calls.length,0);assert.deepEqual(await spend(db),[]);
+test('a song whose reservation no empty day could admit fails instead of waiting forever',async t=>{
+  for(const setting of ['emergency_daily_micros','daily_micros','monthly_micros']) {
+    const {db,query,call,calls,settle}=await setup(t);
+    await db.query(`UPDATE library_settings SET ${setting}=1000`);
+    assert.equal((await call(query)).code,202);await settle();
+    assert.deepEqual(await job(db),{state:'failed',attempts:0,error_code:'reading_reservation_too_large',operation_id:null},setting);
+    assert.deepEqual((await call(query)).body,{version:1,state:'unavailable'});
+    assert.equal(calls.length,0);assert.deepEqual(await spend(db),[]);
+  }
 });
 
 test('readings need an Arabic document and a listed profile, and the spend kind needs its job',async t=>{

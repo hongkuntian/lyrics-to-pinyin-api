@@ -30,7 +30,7 @@ The legacy romanize endpoints now use the same engines. Music response version 2
 
 Apply the additive migration before promotion. A production build with the one-shot build environment `LYRICA_LIBRARY_MIGRATE_ON_BUILD=1` applies and verifies migrations using the existing private database connection. Subsequent builds verify schema readiness. Do not put credentials in a request or repository.
 
-The default enabled set is all three beta profiles. `LYRICA_PRONUNCIATION_PROFILES` can contain a JSON array of profile IDs, including `[]` to stop new annotation requests. Disabled profiles are omitted from capabilities and return 422 even when cached on the server. Already downloaded app annotations remain usable offline. This switch controls the new artifact path; rolling back the deployment restores the previous legacy processors. Keep the additive table on rollback.
+The default enabled set is every profile in the table above. `LYRICA_PRONUNCIATION_PROFILES` can contain a JSON array of profile IDs, including `[]` to stop new annotation requests. Disabled profiles are omitted from capabilities and return 422 even when cached on the server. Already downloaded app annotations remain usable offline. This switch controls the new artifact path; rolling back the deployment restores the previous legacy processors. Keep the additive table on rollback.
 
 The iOS client validates exact text, profile/engine version and ranges, caches each profile independently and rejects stale responses after a song or preference change. Japanese offers Romaji/Kana/Off; Korean offers romanization on/off. Japanese requires a versioned profile; unversioned embedded readings, including saved selected-source bridges, cannot establish the current engine and must not bypass invalidation. Original lyrics remain readable when a current profile is unavailable. Korean retains its existing legacy whole-line fallback policy.
 
@@ -123,8 +123,9 @@ enough, over 350 lines or 600 distinct words), a closed budget or cap, the datab
 (`song-library-admin.js disable`), or a job that failed three times answers
 `200 {state:"unavailable"}`; the app then shows no reading line. A refused reply retries at
 once while the reader waits, later failures back off, and a refusal or a changed provider
-configuration is final. A provider error reply (a 429, say) is a retryable failure, never a
-configuration change; a refused request (4xx) is settled at no cost. Jobs record no reader.
+configuration is final. A provider error reply is settled at no cost when refused (4xx): a rejected
+key or a missing model (401, 403, 404) is a configuration change that switches paid work off, any other
+(a 429, say) a retryable failure. Jobs record no reader.
 
 Spend is the `pronunciation` kind in `library_spend_operations`, reserved from the request bodies
 (their bytes as an input-token bound, plus the output cap of 2,000 + 40 tokens a word per part)
@@ -132,15 +133,17 @@ and settled from usage, inside the Song Library budget. A reservation is about f
 spend: a 60-word song reserves about $0.40 and spends about $0.08; 300 words reserve about $2.20
 and spend about $0.40. Readings share the budget with translations and Study, so one reading runs
 at a time and a song whose reservation is more than half the emergency daily cap
-(`configure-emergency --daily-usd`) fails as `reading_reservation_too_large` instead of waiting:
+(`configure-emergency --daily-usd`), or more than the whole daily or monthly budget, fails as
+`reading_reservation_too_large` instead of waiting:
 with the $5 default that is about 300 distinct words; reading every song up to 600 words needs an
 emergency daily cap of about $10. `LYRICA_GENERATED_READINGS_DAILY` (default 20) and
 `LYRICA_GENERATED_READINGS_MONTHLY` (default 200) cap new jobs.
 
 Spend the provider may have charged without reporting it (a timeout, a server error, a worker
 that died and whose lease any later poll expires) stays held at its reservation and parks the job
-as `unknown`: nothing retries it automatically. Each attempt keeps every part's response id and
-spend in `pronunciation_parts`. An operator reconciles from the provider's usage records:
+as `unknown`: nothing retries it automatically. Each attempt whose parts came back keeps every part's
+response id and spend in `pronunciation_parts`; a worker that died leaves none, and `submitted_at` gives
+the window to look up in the provider's usage records. An operator reconciles from the provider's usage records:
 
 - `pronunciation-jobs` lists jobs that are not ready and unresolved spend, with the parts.
 - `settle-pronunciation-spend --apply --id <operation> --actual-usd <amount>` settles a hold.

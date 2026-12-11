@@ -147,6 +147,10 @@ test('a long song is read in parallel parts that each see the whole song; spend 
   // A rate-limited part is not a configuration change and was not billed; a server error may have been.
   await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{status:429}))}),
     e=>e.code==='provider_unavailable'&&e.actualMicros===6250&&e.parts[1].micros===0);
+  // A rejected key or a missing model is a configuration fault, settled at no cost.
+  for(const status of [401,403,404])
+    await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{status}))}),
+      e=>e.code==='provider_configuration_changed'&&e.actualMicros===6250);
   await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{status:500}))}),
     e=>e.code==='provider_unavailable'&&e.actualMicros===null&&e.parts[1].micros===null);
 });

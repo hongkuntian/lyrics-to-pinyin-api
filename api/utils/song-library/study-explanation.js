@@ -86,12 +86,13 @@ export async function requestStudy(body,{apiKey,fetchFn=fetch,parse}={}) {
   try {
     const result=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(240_000)});
     const raw=await result.text();if(Buffer.byteLength(raw)>1_000_000)throw new LibraryError('provider_response_too_large',502);
-    // An error reply (a 429 rate limit, say) names no model: it is not a configuration change.
-    // A refused request (4xx) generated nothing and is not billed; a server error may have been.
+    // An error reply names no model. A refused request (4xx) generated nothing and is not billed; a server
+    // error may have been. A rejected key or a missing model is a configuration fault that switches paid
+    // work off; anything else (a 429 rate limit, say) is a retryable failure.
     if(!result.ok) {
       try {response=JSON.parse(raw);} catch {response=null;}
       actualMicros=usageMicros(response?.usage,body.model)??(result.status>=400&&result.status<500?0:null);
-      throw new LibraryError('provider_unavailable',502);
+      throw new LibraryError([401,403,404].includes(result.status)?'provider_configuration_changed':'provider_unavailable',502);
     }
     response=JSON.parse(raw);
     if(response.model!==body.model||response.service_tier!==body.service_tier)throw new LibraryError('provider_configuration_changed',502);
