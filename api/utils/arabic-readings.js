@@ -9,7 +9,7 @@ import {MODEL,modelPolicy} from './song-library/model-policy.js';
 // model reads each song once, in the variety it is sung in; the server stores
 // and shares the result. Words are cut here, never by the model, so every
 // reading is aligned to an exact grapheme range of the source.
-export const ARABIC_READING_RECIPE='ar-sung-1';
+export const ARABIC_READING_RECIPE='ar-sung-2';
 export const ARABIC_READING_ENGINE=`${MODEL}-${ARABIC_READING_RECIPE}`;
 export const ARABIC_DIALECTS=Object.freeze(['egyptian','levantine','gulf','iraqi','maghrebi','sudanese','yemeni','msa']);
 // One song's words in one request. A long rap verse is about 800 words.
@@ -73,7 +73,7 @@ const instructions=`You write the Latin reading line that Lyrica shows under eac
 
 First decide from the whole song (its words, title and artist) which variety it is sung in: egyptian, levantine, gulf, iraqi, maghrebi, sudanese, yemeni, or msa for Modern Standard or classical Arabic. Write every word as a singer of that variety pronounces it in this song, not letter by letter and not in Modern Standard Arabic unless the song is sung in it. A line in another register, such as a quoted classical verse, is read as it is sung there.
 
-Each line lists its Arabic words in order under IDs. Return one reading for every word ID: how that whole word, with its attached prefixes and suffixes, sounds in this line. Words are unvowelled, so use the line and the rest of the song to choose between words that share a spelling, and read a name as a name.
+Each line gives its full text and, under IDs w1, w2 and so on, only its Arabic words in order. Return one reading for every word ID: how that whole word, with its attached prefixes and suffixes, sounds in this line. Latin-letter words in the text (English, French) have no ID and stay as written: never give one as the reading of an Arabic word, and never move a reading to a neighbouring ID. Words are unvowelled, so use the line and the rest of the song to choose between words that share a spelling, and read a name as a name.
 
 Spelling:
 - Lowercase Latin letters only, with ’ (U+2019), hyphen and space. No capitals, digits, accents or other marks, and never Arabizi numbers such as 3 or 7.
