@@ -124,15 +124,28 @@ test('Traditional Chinese states its script and name rule; other targets keep th
 });
 test('existing multilingual directions retain their reviewed Chinese script coverage',async()=>{
  const file=JSON.parse(await readFile(new URL('../../evaluation/multilingual/beta-policy.json',import.meta.url),'utf8')),policy=languagePolicy(file);
- for(const kind of ['translation','explanation'])for(const pair of file[kind].filter(p=>p.endsWith(':zh-Hans')&&!p.startsWith('zh-Han')&&!p.startsWith('ar:')))requireDirection(policy,kind,pair.split(':')[0],'zh-Hant');
+ for(const kind of ['translation','explanation'])for(const pair of file[kind].filter(p=>p.endsWith(':zh-Hans')&&!p.startsWith('zh-Han')&&!p.startsWith('ar:')&&!p.startsWith('ar-Latn:')))requireDirection(policy,kind,pair.split(':')[0],'zh-Hant');
  for(const [source,target] of [['zh-Hant','zh-Hant'],['zh-Hans','zh-Hant'],['zh-Hant','fr'],['zh-Hant','es'],['zh-Hant','en']])requireDirection(policy,'explanation',source,target);
  // One reviewed sample of a Traditional translation explained in Simplified came back in mixed, then Traditional, script.
  assert.throws(()=>requireDirection(policy,'explanation','zh-Hant','zh-Hans'),{code:'unsupported_direction'});
- assert.equal(file.translation.filter(p=>!p.startsWith('ar:')).length,61);
- assert.equal(file.explanation.filter(p=>!p.startsWith('ar:')).length,68);
+ assert.equal(file.translation.filter(p=>!p.startsWith('ar:')&&!p.startsWith('ar-Latn:')).length,61);
+ assert.equal(file.explanation.filter(p=>!p.startsWith('ar:')&&!p.startsWith('ar-Latn:')).length,68);
 });
 
 
+test('Arabic in Latin letters admits only its reviewed directions; the English wildcard never translates it',async()=>{
+ const file=JSON.parse(await readFile(new URL('../../evaluation/multilingual/beta-policy.json',import.meta.url),'utf8')),policy=languagePolicy(file);
+ assert.deepEqual(file.translation.filter(pair=>pair.startsWith('ar-Latn:')),['ar-Latn:es']);
+ requireDirection(policy,'translation','ar-Latn','es');
+ for(const target of ['en','fr','zh-Hans','zh-Hant'])assert.throws(()=>requireDirection(policy,'translation','ar-Latn',target),{code:'unsupported_direction'},target);
+ assert.deepEqual(file.explanation.filter(pair=>pair.startsWith('ar-Latn:')),['ar-Latn:fr','ar-Latn:es','ar-Latn:zh-Hans']);
+ for(const target of ['en','fr','es','zh-Hans'])requireDirection(policy,'explanation','ar-Latn',target);
+ assert.throws(()=>requireDirection(policy,'explanation','ar-Latn','zh-Hant'),{code:'unsupported_direction'});
+ // The hold binds the wildcard only, in any policy: the default, and an explicit entry still decides.
+ assert.throws(()=>requireDirection(languagePolicy(),'translation','ar-Latn','en'),{code:'unsupported_direction'});
+ requireDirection(languagePolicy({translation:['*:en','ar-Latn:en']}),'translation','ar-Latn','en');
+ for(const source of ['ar','hi-Latn','id','und'])requireDirection(policy,'translation',source,'en');
+});
 test('Arabic admissions match translation and both Study request reviews',async()=>{
  const file=JSON.parse(await readFile(new URL('../../evaluation/multilingual/beta-policy.json',import.meta.url),'utf8')),policy=languagePolicy(file);
  assert.deepEqual(file.translation.filter(pair=>pair.startsWith('ar:')),['ar:fr','ar:es','ar:zh-Hans','ar:zh-Hant']);

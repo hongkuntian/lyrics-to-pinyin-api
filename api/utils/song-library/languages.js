@@ -42,8 +42,12 @@ export function environmentLanguagePolicy(env=process.env) {
     explanation:env.LYRICA_EXPLANATION_DIRECTIONS===undefined?undefined:JSON.parse(env.LYRICA_EXPLANATION_DIRECTIONS)});}
   catch {throw new LibraryError('invalid_language_policy',503);}
 }
+// Directions a blind review held back. A wildcard never admits them; only their own entry can.
+// Arabic in Latin letters failed translation into English (app evaluation/translation/ARABIC_RESULTS.md).
+const REVIEWED_HOLDS=Object.freeze({translation:Object.freeze(['ar-Latn:en']),explanation:Object.freeze([])});
 export function requireDirection(policy,kind,source,target) {
-  if(!policy[kind]?.some(pair=>pair===`*:${target}`||pair===`${sourceTag(source)}:${target}`))
+  const pair=`${sourceTag(source)}:${target}`,held=REVIEWED_HOLDS[kind]?.includes(pair);
+  if(!policy[kind]?.some(entry=>entry===pair||(!held&&entry===`*:${target}`)))
     throw new LibraryError('unsupported_direction',422);
 }
 export function capabilities(policy) {

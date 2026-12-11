@@ -38,6 +38,30 @@ test('Hindi in Latin letters is labelled hi-Latn without catching other Latin-sc
   assert.notEqual(analyzeLyricLanguage(lines).primary,'hi-Latn');
  assert.notEqual(analyzeLyricLanguage(['मैं तुमसे रुकने को नहीं कहता','Main tumse rukne ko nahin kehta hoon aur kya']).primary,'hi-Latn');
 });
+test('Arabic in Latin letters is labelled ar-Latn, digits for letters included, without catching other Latin-script lyrics',()=>{
+ // Authored lines, not taken from any song: Egyptian, then Moroccan Darija.
+ const egyptian=['Ya habibi ya nour el ain','Enta 3omri w enta albi','Ana bahebak awi ya rohi','Khalas ma3ak delwa2ti'];
+ const darija=['Kanbghik bezzaf ya hbiba','Nti dyali w ana dyalek','Kifach nensa 3inik','Mzyan ya galbi'];
+ for(const lines of [egyptian,darija]) {
+  const result=analyzeLyricLanguage(lines);
+  assert.equal(result.primary,'ar-Latn',lines[0]);assert.equal(result.mixed,false);assert.equal(result.pronunciation_language,null);
+  assert.deepEqual([...new Set(result.lines.map(l=>l.language))],['ar-Latn']);
+ }
+ // An English line in such a song keeps its own label; one loanword does not make it Arabic.
+ const rap=analyzeLyricLanguage(['Ya leil ya 3ein','Ana mesh 3arfa leh','Inta 7ayati w nour 3eini','Ba2a keda ya albi','I miss you every night','Come back to me habibi']);
+ assert.equal(rap.primary,'ar-Latn');assert.deepEqual(rap.lines.map(l=>l.language).slice(4),['und','und']);
+ // Times, ordinals, slang and loanwords in other languages are not Arabic.
+ for(const lines of [["It's 3am and I can't sleep",'Party 2night with my crew','Wallah habibi you know my name','I was born in the 2nd district'],
+  ["Wesh khey wallah j'te jure",'On est là depuis le 3e étage','Habibi viens on y va','Inchallah demain sera meilleur'],
+  ['Bugün hala seni seviyorum','Yani sen benim her şeyimsin','Bir gün dönersen bana','Ya sabır ya sabır'],
+  ['Ya no quiero verte más','El amor se fue con la noche','Ana dice que mañana vuelve','Bas y alto, todo cambia'],
+  ['Aku cinta padamu selamanya','Jangan pergi tinggalkan diriku','Kau bintang di langit malam','Dunia ini milik kita'],
+  ['Main tumse rukne ko nahin kehta','Khidki subah tak khuli hai','Mera dil tere bina adhoora hai','Aaja ab saath chalo']])
+  assert.notEqual(analyzeLyricLanguage(lines).primary,'ar-Latn',lines[0]);
+ // Arabic script is never relabelled; one short line is too little evidence.
+ assert.notEqual(analyzeLyricLanguage(['يا حبيبي يا نور العين','Ya habibi ya nour el ain enta 3omri w albi']).primary,'ar-Latn');
+ assert.notEqual(analyzeLyricLanguage(['habibi ya nour el ain']).primary,'ar-Latn');
+});
 test('Indonesian and Malay near-ties resolve by marker words, defaulting to Indonesian',()=>{
  // Original authored lines, not taken from any song.
  const indonesianPoetic=['Bila malam datang aku takkan pergi','Kau bilang rindu ini cuma sementara','Tapi hatiku tak bisa melupakanmu','Biar bintang menjaga mimpi kita','Aku masih menunggu kabar darimu','Karena hanya kamu yang kucari','Jangan biarkan aku sendiri lagi','Kapan kau kembali ke kota ini'];

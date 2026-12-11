@@ -21,6 +21,34 @@ export function romanizedHindi(text,{line=false}={}) {
  const core=words.filter(w=>hindiCore.has(w)),covered=words.filter(w=>hindiCore.has(w)||hindiFunction.has(w)).length;
  return line?core.length>=1&&covered/words.length>=0.25:words.length>=6&&new Set(core).size>=3&&covered/words.length>=0.3;
 }
+// Arabic as singers and fans write it in Latin letters (Arabizi), digits standing for
+// letters Latin lacks: 3 ع, 7 ح, 2 ء, 5 خ, 9 ق. franc and Apple's recognizer call it
+// Indonesian or worse. A conservative check mirrors the app's (RomanizedArabic): words
+// common in Egyptian, Levantine, Gulf and Maghrebi lyrics and rare as standalone words in
+// other Latin-script languages, plus words with one of those digits beside a letter.
+// Loanwords other languages' lyrics use (habibi aside: wallah, yalla, inshallah) and
+// short words shared with Spanish, French or English (ya, el, la, ana, bas, mesh) only
+// count toward coverage. No Arabic script is inferred.
+const arabicCore=new Set(('habibi habibti habiby habibty albi alby albe omri omry enta inta ezay ezzay izzay keda kida awi awy '+
+ 'delwaati leih leeh ayez ayza aref arfa bahebak bahebek bahibak bahibik bhebak bhebek bhebbak bhebbik eineik einek eyneyk '+
+ 'enaya oyoun eyoun aywa aiwa bokra bukra emta imta ashan alashan hayati hayaty rohi helw helwa gamil gamila gameel wayak '+
+ 'wayaki ahwa khalas nour kteer ktir baddi biddi badde heik shway shwaya shwaye shwayye mafi wlek walak yalli lesh '+
+ 'leysh mnih tfadal wayed wayid shlonak shlonich shlon galbi gelbi qalbi abeek yaani bghit nbghik kanbghik bghitek bezzaf '+
+ 'bzaf bzzaf dyali dyal dyalek kifach kifash kifesh mzyan mezyan mzyana khoya khouya hbiba hbibi nta nti zwin zwina '+
+ 'hobbi hubbi ghali layali layaly wahshtini leil ehna dayman mafeesh mafish tayeb').split(' '));
+const arabicFunction=new Set('ya el il al wa w we fi min men ana ma la bas mesh mish msh law lama ala enti howa hiya heya ah habib wallah wallahi yalla yallah inshallah mashallah shu sho'.split(' '));
+// Times, ordinals and counts in other languages (3am, 2e, 5h, 3x), and a few names and slang spellings.
+const notArabizi=/^\d+(?:am|pm|h|min|s|st|nd|rd|th|e|er|re|ere|ère|eme|ème|ieme|ième|nde|o|a|k|x|d|g|m)$/u;
+const notArabiziWords=new Set('mp3 h2o 2pac 2night 2nite 2day 2gether 2moro 2morrow b2b p2p'.split(' '));
+const arabiziDigits=/(?:\p{L}[23579]|[23579]\p{L})/u;
+const arabiziWords=text=>text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w=>/\p{L}/u.test(w));
+const arabiziCore=word=>arabicCore.has(word)||(arabiziDigits.test(word)&&!notArabizi.test(word)&&!notArabiziWords.has(word));
+export function romanizedArabic(text,{line=false}={}) {
+ if(!latinOnly(text))return false;
+ const words=arabiziWords(text);if(!words.length)return line;
+ const core=words.filter(arabiziCore),covered=words.filter(w=>arabiziCore(w)||arabicFunction.has(w)).length;
+ return line?core.length>=1&&covered/words.length>=0.25:words.length>=6&&new Set(core).size>=3&&covered/words.length>=0.3;
+}
 // Indonesian and Malay share most of their vocabulary, and franc's choice between
 // them follows the topic of the text, not the standard: authored Indonesian and
 // Malay versions of the same lines score the same way. So the detector only
@@ -49,6 +77,7 @@ function classify(text,malayicHint=null) {
  if(scripts.includes('Kore'))return {language:'ko',confidence:'script',scripts};
  if(scripts.includes('Hani'))return {language:'zh',confidence:'script_only',scripts};
  if(romanizedHindi(text))return {language:'hi-Latn',confidence:'estimated',scripts};
+ if(romanizedArabic(text))return {language:'ar-Latn',confidence:'estimated',scripts};
  const ranked=francAll(text,{minLength:80});
  const [best,score]=ranked[0]??['und',0],second=ranked[1]?.[1]??0;
  // Long lyrics can have close normalized scores between related languages.
@@ -74,10 +103,11 @@ function classify(text,malayicHint=null) {
 export function analyzeLyricLanguage(lines,{genres=[],verified=false,versionLanguage,providerEvidence,providerSource}={}) {
  const malayicHint=verified?malayicCategory(genres.join(' ').toLowerCase()):null;
  const text=lines.join('\n'),overall=classify(text,malayicHint),scripts=[...new Set(lines.flatMap(scriptsOf))];
- // Within a romanized-Hindi song, a short Hindi line keeps the song's label.
+ // Within a romanized-Hindi or romanized-Arabic song, a short line in that language keeps the song's label.
  // Within an Indonesian or Malay song, a line classified as either keeps the song's label.
  const rows=lines.map(line=>{
   if(overall.language==='hi-Latn'&&romanizedHindi(line,{line:true}))return {language:'hi-Latn',confidence:'estimated',scripts:scriptsOf(line)};
+  if(overall.language==='ar-Latn'&&romanizedArabic(line,{line:true}))return {language:'ar-Latn',confidence:'estimated',scripts:scriptsOf(line)};
   const row=classify(line,malayicHint);
   return ['id','ms'].includes(overall.language)&&['id','ms'].includes(row.language)?{...row,language:overall.language}:row;
  });

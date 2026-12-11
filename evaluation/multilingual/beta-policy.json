@@ -64,7 +64,8 @@
     "ar:fr",
     "ar:es",
     "ar:zh-Hans",
-    "ar:zh-Hant"
+    "ar:zh-Hant",
+    "ar-Latn:es"
   ],
   "explanation": [
     "*:en",
@@ -136,6 +137,9 @@
     "zh-Hant:fr",
     "zh-Hant:es",
     "ar:es",
-    "ar:zh-Hans"
+    "ar:zh-Hans",
+    "ar-Latn:fr",
+    "ar-Latn:es",
+    "ar-Latn:zh-Hans"
   ]
 }
