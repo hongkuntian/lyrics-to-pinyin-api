@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {upsertCase} from '../../scripts/lib/reported-songs.mjs';
+import {upsertCase,checkExpectation,expectationFrom} from '../../scripts/lib/reported-songs.mjs';
 
 async function corpusWith(cases,run) {
  const dir=await mkdtemp(join(tmpdir(),'reported-corpus-'));
@@ -36,4 +36,13 @@ test('a generated open reason is replaced by the new live result',async()=>{
   await upsertCase({corpusPath:path,row:{caseID:'c1',open:'live result on 2026-12-10: expected word-timed, got line-timed'}});
   assert.deepEqual(await cases(),[{caseID:'c1',open:'live result on 2026-12-10: expected word-timed, got line-timed'}]);
  });
+});
+
+test('a row ceiling fails a sheet that kept credit rows among its lyrics',()=>{
+ const live={outcome:'word-timed',source:'qq:433696029',rows:41};
+ const expect=expectationFrom({expect:'word-timed','expect-source':'qq:433696029','expect-max-rows':'41'},live);
+ assert.deepEqual(expect,{outcome:'word-timed',source:'qq:433696029',maxRows:41});
+ assert.deepEqual(checkExpectation(expect,live),{met:true,problems:[]});
+ assert.deepEqual(checkExpectation(expect,{...live,rows:47}).problems,['expected at most 41 rows, got 47']);
+ for(const value of ['0','-1','4.5','x'])assert.throws(()=>expectationFrom({'expect-max-rows':value},live),/--expect-max-rows must be a positive whole number/);
 });

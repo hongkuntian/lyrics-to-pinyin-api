@@ -70,6 +70,8 @@ export function checkExpectation(expect,facts) {
  if(expect.language&&facts.language!==expect.language)problems.push(`expected language ${expect.language}, got ${facts.language}`);
  if(expect.dialect&&facts.dialect!==expect.dialect)problems.push(`expected provider dialect ${expect.dialect}, got ${facts.dialect}`);
  if(expect.minRows&&facts.rows<expect.minRows)problems.push(`expected at least ${expect.minRows} rows, got ${facts.rows}`);
+ // A ceiling catches credit, notice or cue rows left among the lyrics.
+ if(expect.maxRows&&facts.rows>expect.maxRows)problems.push(`expected at most ${expect.maxRows} rows, got ${facts.rows}`);
  // Not a romanized or Latin fallback sheet (lyricScriptFit -1) for a song in another script.
  if(expect.nativeScript&&facts.scriptFit===-1)problems.push('expected lyrics in the song\'s own script, got a romanized (Latin) fallback sheet');
  return {met:!problems.length,problems};
@@ -114,7 +116,11 @@ export async function upsertCase({corpusPath=DEFAULT_CORPUS,row}) {
  return at>=0?'updated':'added';
 }
 
-function expectationFrom(options,liveFacts) {
+const rowCount=(value,flag)=>{
+ if(!/^[1-9]\d*$/.test(value))throw new Error(`${flag} must be a positive whole number`);
+ return Number(value);
+};
+export function expectationFrom(options,liveFacts) {
  if(options.expect&&!EXPECTED_OUTCOMES.includes(options.expect))throw new Error(`--expect must be one of ${EXPECTED_OUTCOMES.join(', ')}`);
  return {outcome:options.expect??liveFacts.outcome,
   ...(options['expect-source']?{source:options['expect-source']}:!options.expect&&liveFacts.outcome!=='none'?{source:liveFacts.source}:{}),
@@ -122,6 +128,7 @@ function expectationFrom(options,liveFacts) {
   ...(options['expect-language']?{language:options['expect-language']}:{}),
   ...(options['expect-dialect']?{dialect:options['expect-dialect']}:{}),
   ...(options['expect-rows']?{minRows:Number(options['expect-rows'])}:{}),
+  ...(options['expect-max-rows']?{maxRows:rowCount(options['expect-max-rows'],'--expect-max-rows')}:{}),
   ...(options['expect-native-script']?{nativeScript:true}:{})};
 }
 
