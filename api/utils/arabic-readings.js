@@ -116,8 +116,10 @@ const SCHOLARLY={ā:'aa',â:'aa',ī:'ii',î:'ii',ū:'uu',û:'uu',ē:'ee',ō:'oo'
   ḫ:'kh',ġ:'gh',š:'sh',ǧ:'j',ž:'zh',č:'ch'};
 export function normalizeReading(value) {
   if(typeof value!=='string')return null;
+  // Long-vowel and dotted letters first; then any other accent (é, ə) is dropped to its plain letter.
   const text=value.normalize('NFC').toLowerCase().replace(/['‘ʼʿʾʔʕ`´ʹ]/gu,'’')
-    .replace(/[āâīîūûēōḥṣḍṭẓḏṯḫġšǧžč]/gu,c=>SCHOLARLY[c]).replace(/\s+/gu,' ').trim();
+    .replace(/[āâīîūûēōḥṣḍṭẓḏṯḫġšǧžč]/gu,c=>SCHOLARLY[c]).replace(/[əɛ]/gu,'e').replace(/ɔ/gu,'o').replace(/ı/gu,'i')
+    .normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/gu,' ').trim();
   return text.length<=64&&/^(?=[^ ]*[a-z])[a-z’-]+(?: [a-z’-]+)*$/u.test(text)?text:null;
 }
 
@@ -132,7 +134,7 @@ export function parseReadings(text,doc) {
   for(const unit of units) {
     const ids=unit.words.map((_,i)=>`w${i+1}`),row=value.lines[unit.id];
     if(!exact(row,ids))fail(`${unit.id} word ids`);
-    readings[unit.id]=ids.map(id=>normalizeReading(row[id])??fail(`${unit.id}.${id} spelling`));
+    readings[unit.id]=ids.map(id=>normalizeReading(row[id])??fail(`${unit.id}.${id} spelling ${JSON.stringify(row[id])?.slice(0,80)}`));
   }
   return {dialect:value.dialect,readings};
 }

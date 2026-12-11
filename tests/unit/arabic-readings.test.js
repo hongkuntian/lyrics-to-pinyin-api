@@ -55,8 +55,8 @@ test('a reply must give exactly one Latin reading per word',()=>{
   // Other apostrophes and capitals are normalized; the stored reading uses ’.
   assert.equal(normalizeReading(" 'Omri "),'’omri');assert.equal(normalizeReading('wi  lamma'),'wi lamma');
   assert.equal(normalizeReading('inṭafaʾ'),'intafa’');assert.equal(normalizeReading('Ḥabībī'),'habiibii');
-  assert.equal(normalizeReading('ʕašaq'),'’ashaq');
-  for(const bad of ['3omri','عمري','ʿomri!','','  ','omri.','x'.repeat(65),'é',null])assert.equal(normalizeReading(bad),null,bad);
+  assert.equal(normalizeReading('ʕašaq'),'’ashaq');assert.equal(normalizeReading('bḥəbbək'),'bhebbek');assert.equal(normalizeReading('café'),'cafe');
+  for(const bad of ['3omri','عمري','ʿomri!','','  ','omri.','x'.repeat(65),'ß',null])assert.equal(normalizeReading(bad),null,bad);
   const fails=[
     reply(doc,'tunisian',readings),
     reply(doc,'egyptian',{...readings,u2:['inta','3omri','ya']}),
