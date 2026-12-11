@@ -1,5 +1,6 @@
 // Build-only administration: no HTTP endpoint and no exported credentials.
 import {open} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {runEvaluation} from './evaluate-multilingual.js';
 import {evaluateContentInBuild} from './content-quality-build.mjs';
 import {pathToFileURL} from 'node:url';
@@ -8,6 +9,12 @@ import {database} from '../api/utils/song-library/database.js';
 import {migrateLibrary,migrationNames} from './library-migrations.js';
 import {migrateSourceContent} from './migrate-source-content.js';
 import {repairTranslationReuse} from './repair-translation-reuse.js';
+
+export function languagePolicyFingerprint(env=process.env) {
+  const policy=environmentLanguagePolicy(env);
+  const fingerprint=list=>({count:list.length,sha256:createHash('sha256').update(JSON.stringify(list)).digest('hex')});
+  return {event:'language_policy_fingerprint',translation:fingerprint(policy.translation),explanation:fingerprint(policy.explanation)};
+}
 
 export function buildFailureCode(error) {
   const allowed=new Set(['migration_changed','library_schema_migration_required','invalid_language_policy',
@@ -56,15 +63,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
       const claim=await open('/tmp/lyrica-multilingual-evaluation.lock','wx').catch(error=>{if(error.code!=='EEXIST')throw error;});
       if(claim){await claim.close();await runEvaluation(process.env,log);}
     }
-    if(evaluationOnly) {
-      // Secret policy values are redacted from build logs; fingerprints let an
-      // operator compare the live policy with a versioned admission file.
-      const {createHash}=await import('node:crypto'),policy=environmentLanguagePolicy(process.env);
-      const fingerprint=list=>({count:list.length,sha256:createHash('sha256').update(JSON.stringify(list)).digest('hex')});
-      log(JSON.stringify({event:'language_policy_fingerprint',translation:fingerprint(policy.translation),explanation:fingerprint(policy.explanation)}));
-      // An evaluation-only build must never become a promotable deployment.
-      throw new Error('evaluation_only_complete');
+    if(evaluationOnly||process.env.VERCEL==='1'&&process.env.VERCEL_ENV==='production') {
+      log(JSON.stringify(languagePolicyFingerprint()));
     }
+    // An evaluation-only build must never become a promotable deployment.
+    if(evaluationOnly)throw new Error('evaluation_only_complete');
   }
   catch(error) {console.error(JSON.stringify({event:'library_build_failed',code:buildFailureCode(error)}));process.exitCode=1;}
 }

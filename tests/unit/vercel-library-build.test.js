@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verifyBuildSchema,buildFailureCode} from '../../scripts/vercel-library-build.js';
+import {verifyBuildSchema,buildFailureCode,languagePolicyFingerprint} from '../../scripts/vercel-library-build.js';
 import {migrationNames} from '../../scripts/library-migrations.js';
 const production={VERCEL:'1',VERCEL_ENV:'production'};
 test('build failure classification reports schema codes without credential-bearing exception details',()=>{
@@ -42,4 +42,13 @@ test('production admission is validated before database access and recorded with
  assert.deepEqual(events[0].translationDirections,['*:en','en:fr']);
  assert.deepEqual(events[0].explanationDirections,['*:en']);
  assert.ok(!JSON.stringify(events).includes('never-log-this'));
+});
+
+test('policy fingerprint records the ordered production direction lists without their values',()=>{
+ const env={LYRICA_TRANSLATION_DIRECTIONS:' [ "*:en", "ar:fr" ] ',LYRICA_EXPLANATION_DIRECTIONS:'["*:en"]'};
+ assert.deepEqual(languagePolicyFingerprint(env),{
+  event:'language_policy_fingerprint',
+  translation:{count:2,sha256:'9a48e762228bc9cfca1ee95345db6f39c23a74cbcc3b9be5477fd2fee05e9728'},
+  explanation:{count:1,sha256:'e772162455f7a96ffc12445ef932da2b57b4783c31d0e987e1ffe6877458d91a'},
+ });
 });

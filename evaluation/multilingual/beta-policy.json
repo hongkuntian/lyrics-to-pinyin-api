@@ -60,7 +60,11 @@
     "hi-Latn:zh-Hant",
     "id:zh-Hant",
     "th:zh-Hant",
-    "ms:zh-Hant"
+    "ms:zh-Hant",
+    "ar:fr",
+    "ar:es",
+    "ar:zh-Hans",
+    "ar:zh-Hant"
   ],
   "explanation": [
     "*:en",
@@ -130,6 +134,8 @@
     "zh-Hans:zh-Hant",
     "zh-Hant:zh-Hant",
     "zh-Hant:fr",
-    "zh-Hant:es"
+    "zh-Hant:es",
+    "ar:es",
+    "ar:zh-Hans"
   ]
 }

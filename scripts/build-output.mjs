@@ -20,7 +20,12 @@ export const notFoundPath='/_lyrica-not-found.json';
 export function deploymentRoutes(routes){return [...routes,{src:'/.*',dest:notFoundPath,status:404}];}
 export async function packageFunctions({workPath=root,output=path.join(workPath,'.vercel/output'),preflight=true}={}){
  if(process.versions.node.split('.')[0]!=='24')throw new Error('node24_required');
- if(preflight)await execute(process.execPath,[path.join(workPath,'scripts/vercel-library-build.js')],{cwd:workPath});
+ if(preflight){
+  const {stdout}=await execute(process.execPath,[path.join(workPath,'scripts/vercel-library-build.js')],{cwd:workPath});
+  for(const line of stdout.split('\n')){
+   if(line.startsWith('{"event":"language_policy_fingerprint",'))console.log(line);
+  }
+ }
  await fs.mkdir(path.join(workPath,'.vercel'),{recursive:true});
  const stage=await fs.mkdtemp(path.join(workPath,'.vercel','build-stage-'));
  try{

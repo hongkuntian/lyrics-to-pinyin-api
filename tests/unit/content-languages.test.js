@@ -122,11 +122,22 @@ test('Traditional Chinese states its script and name rule; other targets keep th
  assert.match(explanationBody(doc,null,selection,'zh-Hant').instructions,script);assert.match(lineBody(doc,null,selections,{language:'zh-Hant'}).instructions,script);
  for(const language of ['en','fr','es','zh-Hans']){assert.doesNotMatch(explanationBody(doc,null,selection,language).instructions,script);assert.doesNotMatch(lineBody(doc,null,selections,{language}).instructions,script);}
 });
-test('the admission file offers Traditional Chinese wherever Simplified is, except explaining it in Simplified',async()=>{
+test('existing multilingual directions retain their reviewed Chinese script coverage',async()=>{
  const file=JSON.parse(await readFile(new URL('../../evaluation/multilingual/beta-policy.json',import.meta.url),'utf8')),policy=languagePolicy(file);
- for(const kind of ['translation','explanation'])for(const pair of file[kind].filter(p=>p.endsWith(':zh-Hans')&&!p.startsWith('zh-Han')))requireDirection(policy,kind,pair.split(':')[0],'zh-Hant');
+ for(const kind of ['translation','explanation'])for(const pair of file[kind].filter(p=>p.endsWith(':zh-Hans')&&!p.startsWith('zh-Han')&&!p.startsWith('ar:')))requireDirection(policy,kind,pair.split(':')[0],'zh-Hant');
  for(const [source,target] of [['zh-Hant','zh-Hant'],['zh-Hans','zh-Hant'],['zh-Hant','fr'],['zh-Hant','es'],['zh-Hant','en']])requireDirection(policy,'explanation',source,target);
  // One reviewed sample of a Traditional translation explained in Simplified came back in mixed, then Traditional, script.
  assert.throws(()=>requireDirection(policy,'explanation','zh-Hant','zh-Hans'),{code:'unsupported_direction'});
- assert.equal(file.translation.length,61);assert.equal(file.explanation.length,68);
+ assert.equal(file.translation.filter(p=>!p.startsWith('ar:')).length,61);
+ assert.equal(file.explanation.filter(p=>!p.startsWith('ar:')).length,68);
+});
+
+
+test('Arabic admissions match translation and both Study request reviews',async()=>{
+ const file=JSON.parse(await readFile(new URL('../../evaluation/multilingual/beta-policy.json',import.meta.url),'utf8')),policy=languagePolicy(file);
+ assert.deepEqual(file.translation.filter(pair=>pair.startsWith('ar:')),['ar:fr','ar:es','ar:zh-Hans','ar:zh-Hant']);
+ for(const target of ['en','fr','es','zh-Hans','zh-Hant'])requireDirection(policy,'translation','ar',target);
+ assert.deepEqual(file.explanation.filter(pair=>pair.startsWith('ar:')),['ar:es','ar:zh-Hans']);
+ for(const target of ['en','es','zh-Hans'])requireDirection(policy,'explanation','ar',target);
+ for(const target of ['fr','zh-Hant'])assert.throws(()=>requireDirection(policy,'explanation','ar',target),{code:'unsupported_direction'});
 });
