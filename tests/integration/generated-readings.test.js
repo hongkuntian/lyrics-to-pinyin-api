@@ -6,9 +6,10 @@ import {createSongLibraryService as createSongLibraryHandler} from '../../api/so
 import {generatedReadingService,readingJobs,requeueReading,settleUnknownReadingSpend} from '../../api/utils/song-library/generated-readings.js';
 import {generateArabicReadings,readingUnits} from '../../api/utils/arabic-readings.js';
 import {LibraryError} from '../../api/utils/song-library/store.js';
+import {analyzeLyricLanguage} from '../../api/utils/lyric-language.js';
 
 const recording={catalog_id:'321',artist:'Lyrica test',title:'قلبي معاك',duration:180};
-const arabic=lines=>({song:{id:'source-ar',title:{original:'قلبي معاك'},artist:{original:'Lyrica test'},language:'ar'},
+const arabic=(lines,language='ar')=>({song:{id:'source-ar',title:{original:'قلبي معاك'},artist:{original:'Lyrica test'},language},
   lines:lines.map((original,i)=>({original,romanized:'',timestamp:i*4})),metadata:{source:'test',selection_revision:'test'},
   quality:{synced:true,partial:false,instrumental:false}});
 const song=arabic(['قلبي معاك في كل مكان','إنت عمري يا baby','قلبي معاك في كل مكان']);
@@ -42,6 +43,7 @@ const job=async db=>(await db.query('SELECT state,attempts,error_code,operation_
 test('the first reader starts one shared generation; every later reader gets the stored Latin line',async t=>{
   const {db,query,call,calls,settle}=await setup(t);
   const [first,second]=await Promise.all([call(query),call(query,'token-b')]);
+  assert.equal(calls.length,0,'nothing is sent before the reply');
   for(const reply of [first,second]) {assert.equal(reply.code,202);assert.equal(reply.body.state,'running');assert.equal(reply.headers['Retry-After'],'5');}
   await settle();
   const ready=await call(query);
@@ -204,6 +206,62 @@ test('a song whose reservation no empty day could admit fails instead of waiting
     assert.deepEqual((await call(query)).body,{version:1,state:'unavailable'});
     assert.equal(calls.length,0);assert.deepEqual(await spend(db),[]);
   }
+});
+
+test('the detector’s own Arabic tag (arb) gets a reading; Arabic in Latin letters (ar-Latn) does not',async t=>{
+  const script=['يا ضوّ الميناء خلّي النور معنا','من آخر الشارع نسمع صوت البحر ونعدّ نجوم الليل','قبل ما يطلع الصبح نغنّي من جديد على بابنا','وينك يا حبيبي؟ ثلاث سنين وأنا ناطر'];
+  const latin=['ya habibi 3omri enta, ana ba7ebak ktir','w enti ya albi 5aliki ma3aya kol el wa2t','ma ba2dar a3ish min gheirak ya rou7i','enta el donya w kol el7aya'];
+  assert.equal(analyzeLyricLanguage(script).primary,'arb');assert.equal(analyzeLyricLanguage(latin).primary,'ar-Latn');
+  const any=async doc=>({content:{dialect:'levantine',readings:Object.fromEntries(readingUnits(doc).units.map(u=>[u.id,u.words.map(()=>'kalima')]))},
+    actualMicros:1200,response:{id:'r'}});
+  const arb=await setup(t,{lyrics:arabic(script,analyzeLyricLanguage(script).primary),generate:any});
+  assert.equal((await arb.call(arb.query)).code,202);await arb.settle();
+  const ready=await arb.call(arb.query);
+  assert.equal(ready.body.state,'ready');assert.equal(ready.body.pronunciation.lines[3].text,'kalima kalima kalima? kalima kalima kalima kalima');
+  const arabizi=await setup(t,{lyrics:arabic(latin,analyzeLyricLanguage(latin).primary),generate:any});
+  const refused=await arabizi.call(arabizi.query);
+  assert.equal(refused.code,422);assert.equal(refused.body.code,'unsupported_pronunciation_direction');
+  assert.equal(arabizi.calls.length,0);
+});
+
+test('a dead worker leaves each part’s request id, and a late configuration change still switches paid work off',async t=>{
+  let release,calls=0,sent;const barrier=new Promise(resolve=>release=resolve);
+  const {db,query,call,settle}=await setup(t,{generate:async(doc,options)=>{
+    sent=options.clientRequestIDs;
+    if(++calls===1){await barrier;throw failure('provider_configuration_changed',null);}
+    return generated(doc);
+  }});
+  await db.query('UPDATE library_settings SET review_enabled=true');
+  await call(query);
+  const late=settle();
+  await new Promise(resolve=>setImmediate(resolve));
+  const [running]=await spend(db);
+  assert.deepEqual(running.pronunciation_parts,[{part:1,clientRequestID:`lyrica-reading-${running.id}-p1`,responseID:null,micros:null,code:null}]);
+  assert.deepEqual(sent,[`lyrica-reading-${running.id}-p1`]);
+  await db.query("UPDATE pronunciation_jobs SET started_at=now()-interval '7 minutes'");
+  assert.deepEqual((await call(query)).body,{version:1,state:'unavailable'});
+  // The parked hold keeps the request ids recorded before dispatch.
+  assert.equal((await spend(db))[0].pronunciation_parts[0].clientRequestID,`lyrica-reading-${running.id}-p1`);
+  assert.deepEqual(await switches(db),{enabled:true,review_enabled:true});
+  release();await late;
+  assert.deepEqual(await switches(db),{enabled:false,review_enabled:false});
+  const [held]=await spend(db);
+  assert.equal(held.state,'unknown');assert.equal(Number(held.accounted_micros),Number(held.reserved_micros));
+  assert.equal((await job(db)).state,'unknown');
+});
+
+test('readings held on unknown spend count toward the half of the emergency day readings may use',async t=>{
+  const {db,doc,query,call,calls,settle}=await setup(t);
+  await db.query('UPDATE library_settings SET daily_micros=10000000,monthly_micros=100000000');
+  await db.query(`INSERT INTO pronunciation_jobs(id,document_id,source_hash,profile_id,engine_version) VALUES('parked',$1,'x','ar-latin','e')`,[doc.id]);
+  await db.query(`INSERT INTO library_spend_operations(id,operation_key,kind,pronunciation_job_id,state,reserved_micros,accounted_micros)
+    VALUES('00000000-0000-4000-8000-000000000003','pronunciation:parked','pronunciation','parked','reserved',2400000,2400000)`);
+  await db.query(`UPDATE library_spend_operations SET state='submitted',submitted_at=now() WHERE id='00000000-0000-4000-8000-000000000003'`);
+  await db.query(`UPDATE library_spend_operations SET state='unknown' WHERE id='00000000-0000-4000-8000-000000000003'`);
+  assert.equal((await call(query)).code,202);await settle();
+  const own=(await db.query("SELECT state,error_code,eligible_at>now() AS later FROM pronunciation_jobs WHERE id<>'parked'")).rows[0];
+  assert.deepEqual(own,{state:'queued',error_code:'reading_holds_exhausted',later:true});
+  assert.equal(calls.length,0);
 });
 
 test('readings need an Arabic document and a listed profile, and the spend kind needs its job',async t=>{

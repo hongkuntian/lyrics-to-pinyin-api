@@ -3,6 +3,7 @@ import {modelNames} from './song-library/model-context.js';
 import {strictJSON} from './song-library/translation.js';
 import {requestStudy} from './song-library/study-explanation.js';
 import {modelPolicy} from './song-library/model-policy.js';
+import {canonicalLanguageTag} from './language-tag.js';
 
 // The Latin line under each Arabic lyric line (AR-D3-B). Unvowelled Arabic
 // cannot be read from its letters alone, and songs are sung in dialects, so a
@@ -62,7 +63,10 @@ export function readingUnits(doc) {
 }
 
 export function readingEligible(doc) {
-  if(doc.response?.song?.language!=='ar')return false;
+  // The detector tags Arabic script `arb`; Arabic in Latin letters (`ar-Latn`) gets no reading line.
+  if(canonicalLanguageTag(doc.response?.song?.language)!=='ar')return false;
+  // A privately registered source never starts paid work without its owner's consent (as annotations).
+  if(doc.selectedSource||doc.selectedSourceCapsule)return false;
   if(doc.response.quality?.instrumental)return false;
   const occurrences=doc.structure.occurrences;
   if(!occurrences.length||occurrences.length>MAX_ARABIC_LINES)return false;
@@ -203,21 +207,22 @@ const severity=error=>{const rank=SEVERITY.indexOf(error?.code);return rank<0?SE
 
 /**
  * Read every part in parallel and merge them. Spend is the sum of the parts, unknown if any part's is;
- * `parts` keeps each part's response id and spend so an operator can reconcile unknown spend.
+ * `parts` keeps each part's request id (sent as X-Client-Request-Id), response id and spend so an operator
+ * can reconcile unknown spend.
  * Every part decides the variety from the whole song; parts that disagree fail the song.
  */
-export async function generateArabicReadings(doc,{apiKey,fetchFn=fetch,bodies=readingRequests(doc)}={}) {
+export async function generateArabicReadings(doc,{apiKey,fetchFn=fetch,bodies=readingRequests(doc),clientRequestIDs=[]}={}) {
   if(!apiKey)throw new LibraryError('generation_not_configured',503);
   const {units}=readingUnits(doc),byID=new Map(units.map(u=>[u.id,u]));
-  const settled=await Promise.allSettled(bodies.map(body=>{
+  const settled=await Promise.allSettled(bodies.map((body,index)=>{
     const part=Object.keys(body.text.format.schema.properties.lines.properties).map(id=>byID.get(id));
-    return requestStudy(body,{apiKey,fetchFn,parse:text=>parseReadings(text,doc,part)});
+    return requestStudy(body,{apiKey,fetchFn,clientRequestID:clientRequestIDs[index]??null,parse:text=>parseReadings(text,doc,part)});
   }));
   const parts=settled.map((s,index)=>{
     const outcome=s.status==='fulfilled'?s.value:s.reason;
     const micros=Number.isSafeInteger(outcome.actualMicros)&&outcome.actualMicros>=0?outcome.actualMicros:null;
     const responseID=(s.status==='fulfilled'?s.value.response:s.reason.providerResponse)?.id;
-    return {part:index+1,responseID:typeof responseID==='string'&&responseID.length<=200?responseID:null,micros,
+    return {part:index+1,clientRequestID:clientRequestIDs[index]??null,responseID:typeof responseID==='string'&&responseID.length<=200?responseID:null,micros,
       code:s.status==='fulfilled'?null:String(s.reason.code??'reading_part_failed').slice(0,100)};
   });
   const actualMicros=parts.every(p=>p.micros!==null)?parts.reduce((sum,p)=>sum+p.micros,0):null;

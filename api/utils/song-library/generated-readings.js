@@ -106,6 +106,10 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
         // A reservation no empty day could admit, or one that could hold half the emergency day, never runs.
         if(reserved*2>Number(settings.emergency_daily_micros)||reserved>Number(settings.daily_micros)||reserved>Number(settings.monthly_micros))
           throw new LibraryError('reading_reservation_too_large',422);
+        // Together with readings still held (running, or parked on unknown spend), at most half the emergency day.
+        const held=await first(tx,`SELECT coalesce(sum(accounted_micros),0) AS micros FROM library_spend_operations
+          WHERE kind='pronunciation' AND state IN ('reserved','submitted','unknown')`);
+        if((Number(held.micros)+reserved)*2>Number(settings.emergency_daily_micros))throw new LibraryError('reading_holds_exhausted',429);
         checkBudget(settings,await budget(tx),reserved);
       } catch(error) {
         if(!(error instanceof LibraryError))throw error;
@@ -118,10 +122,15 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       const operation=randomUUID();
       await tx.query(`INSERT INTO library_spend_operations(id,operation_key,kind,pronunciation_job_id,state,reserved_micros,accounted_micros)
         VALUES($1,$2,'pronunciation',$3,'reserved',$4,$4)`,[operation,`pronunciation:${operation}`,key,reserved]);
-      await tx.query("UPDATE library_spend_operations SET state='submitted',submitted_at=clock_timestamp() WHERE id=$1",[operation]);
+      // Each part's request id is recorded before anything is sent, so even a worker that dies leaves
+      // ids the provider can look up.
+      const clientRequestIDs=bodies.map((_,index)=>`lyrica-reading-${operation}-p${index+1}`);
+      const parts=clientRequestIDs.map((clientRequestID,index)=>({part:index+1,clientRequestID,responseID:null,micros:null,code:null}));
+      await tx.query("UPDATE library_spend_operations SET state='submitted',submitted_at=clock_timestamp(),pronunciation_parts=$2 WHERE id=$1",
+        [operation,JSON.stringify(parts)]);
       await tx.query(`UPDATE pronunciation_jobs SET state='running',operation_id=$2,started_at=clock_timestamp(),
         attempts=attempts+1,error_code=NULL WHERE id=$1`,[key,operation]);
-      return {operation,attempts:row.attempts+1,bodies};
+      return {operation,attempts:row.attempts+1,bodies,clientRequestIDs};
     });
   }
 
@@ -132,13 +141,13 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
     if(!claimed)return 'deferred';
     const generator=generatorFor(profile);
     let result,error;
-    try {result=await (generate??generator.generate)(doc,{apiKey,bodies:claimed.bodies});}
+    try {result=await (generate??generator.generate)(doc,{apiKey,bodies:claimed.bodies,clientRequestIDs:claimed.clientRequestIDs});}
     catch(failure) {error=failure;}
     const micros=error?error.actualMicros:result.actualMicros;
     const charged=Number.isSafeInteger(micros)&&micros>=0?micros:null;
     const reason=error?(error.code??'reading_generation_failed'):charged===null?'reading_usage_unknown':null;
     const providerID=(error?.providerResponse??result?.response)?.id;
-    const parts=JSON.stringify(error?.parts??result?.parts??[]);
+    const parts=error?.parts??result?.parts;
     const store=async tx=>{
       const annotation=generator.annotate(doc,profile,key,result.content);
       await tx.query(`INSERT INTO pronunciation_aids(id,document_id,source_hash,profile_id,profile_version,engine_version,annotation)
@@ -150,9 +159,15 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       const row=await first(tx,'SELECT operation_id,state,attempts FROM pronunciation_jobs WHERE id=$1 FOR UPDATE',[key]);
       const matches=row?.operation_id===claimed.operation;
       const operation=await first(tx,'SELECT state FROM library_spend_operations WHERE id=$1 FOR UPDATE',[claimed.operation]);
-      // A late reply after its lease expired settles only its own spend.
-      if(!matches&&(operation?.state!=='unknown'||charged===null))return 'unknown';
-      await tx.query('UPDATE library_spend_operations SET pronunciation_parts=$2 WHERE id=$1',[claimed.operation,parts]);
+      const evidence=()=>parts?tx.query('UPDATE library_spend_operations SET pronunciation_parts=$2 WHERE id=$1',[claimed.operation,JSON.stringify(parts)]):null;
+      // A changed configuration switches paid work off whenever it arrives, even with its spend unknown.
+      if(!matches&&reason==='provider_configuration_changed')await tx.query('UPDATE library_settings SET enabled=false,review_enabled=false WHERE id=1');
+      // A late reply after its lease expired settles only its own spend; one without usage keeps its evidence.
+      if(!matches&&(operation?.state!=='unknown'||charged===null)) {
+        if(operation?.state==='unknown')await evidence();
+        return 'unknown';
+      }
+      await evidence();
       const code=await settleSubmittedOperation(tx,claimed.operation,{actualMicros:charged,
         providerID:typeof providerID==='string'&&providerID.length<=200?providerID:null,errorCode:reason});
       if(!matches) {

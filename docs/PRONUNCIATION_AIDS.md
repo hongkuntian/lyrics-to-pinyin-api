@@ -118,21 +118,27 @@ single-meaning Arabizi digits 2 3 5 6 7 into the scheme.
 The first request for a song queues one job (`pronunciation_jobs`, migration
 `045-generated-readings.sql`) and answers `202 {state:"running"}` with `Retry-After: 5`; the
 job runs after the response and stores the annotation in `pronunciation_aids`, where every
-later reader gets it with `200 {state:"ready"}`. A song that cannot be read (not Arabic
-enough, over 350 lines or 600 distinct words), a closed budget or cap, the database switch off
+later reader gets it with `200 {state:"ready"}`. The source language compares as BCP 47
+canonicalizes it, so the detector's `arb` (Arabic script) is `ar`; `ar-Latn` (Arabic in Latin letters)
+is refused as an unsupported direction. A song that cannot be read (not Arabic
+enough, over 350 lines or 600 distinct words, or a privately registered selected source, which starts
+no paid work without its owner's consent), a closed budget or cap, the database switch off
 (`song-library-admin.js disable`), or a job that failed three times answers
 `200 {state:"unavailable"}`; the app then shows no reading line. A refused reply retries at
 once while the reader waits, later failures back off, and a refusal or a changed provider
-configuration is final. A provider error reply is settled at no cost when refused (4xx): a rejected
-key or a missing model (401, 403, 404) is a configuration change that switches paid work off, any other
-(a 429, say) a retryable failure. Jobs record no reader.
+configuration is final. A provider error reply refused before any work (400, 401, 403, 404, 413, 422,
+429) is settled at no cost; a timeout (408) or a server error may have run and stays unknown. A rejected
+key or a missing model (401, 403, 404) is a configuration change that switches paid work off, also when
+it arrives after its lease expired; other errors retry. Jobs record no reader.
 
 Spend is the `pronunciation` kind in `library_spend_operations`, reserved from the request bodies
 (their bytes as an input-token bound, plus the output cap of 2,000 + 40 tokens a word per part)
 and settled from usage, inside the Song Library budget. A reservation is about five times the
 spend: a 60-word song reserves about $0.40 and spends about $0.08; 300 words reserve about $2.20
 and spend about $0.40. Readings share the budget with translations and Study, so one reading runs
-at a time and a song whose reservation is more than half the emergency daily cap
+at a time, readings still held (running, or parked on unknown spend) plus a new reservation may use at
+most half the emergency daily cap (else the song waits an hour, `reading_holds_exhausted`), and a song
+whose reservation alone is more than half the emergency daily cap
 (`configure-emergency --daily-usd`), or more than the whole daily or monthly budget, fails as
 `reading_reservation_too_large` instead of waiting:
 with the $5 default that is about 300 distinct words; reading every song up to 600 words needs an
@@ -141,9 +147,10 @@ emergency daily cap of about $10. `LYRICA_GENERATED_READINGS_DAILY` (default 20)
 
 Spend the provider may have charged without reporting it (a timeout, a server error, a worker
 that died and whose lease any later poll expires) stays held at its reservation and parks the job
-as `unknown`: nothing retries it automatically. Each attempt whose parts came back keeps every part's
-response id and spend in `pronunciation_parts`; a worker that died leaves none, and `submitted_at` gives
-the window to look up in the provider's usage records. An operator reconciles from the provider's usage records:
+as `unknown`: nothing retries it automatically. Before anything is sent, each part's request id
+(`lyrica-reading-<operation>-p<n>`, sent as `X-Client-Request-Id`) is written to `pronunciation_parts`;
+the parts that come back add their response id and spend. A worker that died leaves the request ids and
+`submitted_at`, which locate its calls in the provider's records. An operator reconciles from the provider's usage records:
 
 - `pronunciation-jobs` lists jobs that are not ready and unresolved spend, with the parts.
 - `settle-pronunciation-spend --apply --id <operation> --actual-usd <amount>` settles a hold.

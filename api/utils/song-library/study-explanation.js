@@ -81,17 +81,21 @@ export async function generateExplanation(doc,translation,selection,{apiKey,fetc
     outputTokens:body.max_output_tokens===PRIOR_EXPLANATION_OUTPUT_TOKENS?PRIOR_EXPLANATION_OUTPUT_TOKENS:EXPLANATION_OUTPUT_TOKENS})))throw new LibraryError('source_context_unavailable');
   return requestStudy(body,{apiKey,fetchFn,parse:text=>body.text?.format?.name===GROUNDING_FORMAT?parseGroundedExplanation(text,doc,translation,selection):parseExplanation(text,selection)});
 }
-export async function requestStudy(body,{apiKey,fetchFn=fetch,parse}={}) {
+// Refusals the provider makes before any work starts; they are not billed. A timeout (408) or a server
+// error may have run, so its spend stays unknown.
+const REFUSED_BEFORE_WORK=new Set([400,401,403,404,413,422,429]);
+/** `clientRequestID` (ASCII, at most 512) is sent as X-Client-Request-Id so the provider can find a call whose reply never came. */
+export async function requestStudy(body,{apiKey,fetchFn=fetch,parse,clientRequestID=null}={}) {
   let response=null,actualMicros=null;
   try {
-    const result=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(240_000)});
+    const headers={Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json',...(clientRequestID?{'X-Client-Request-Id':clientRequestID}:{})};
+    const result=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(240_000)});
     const raw=await result.text();if(Buffer.byteLength(raw)>1_000_000)throw new LibraryError('provider_response_too_large',502);
-    // An error reply names no model. A refused request (4xx) generated nothing and is not billed; a server
-    // error may have been. A rejected key or a missing model is a configuration fault that switches paid
-    // work off; anything else (a 429 rate limit, say) is a retryable failure.
+    // An error reply names no model. A rejected key or a missing model is a configuration fault that
+    // switches paid work off; anything else (a 429 rate limit, say) is a retryable failure.
     if(!result.ok) {
       try {response=JSON.parse(raw);} catch {response=null;}
-      actualMicros=usageMicros(response?.usage,body.model)??(result.status>=400&&result.status<500?0:null);
+      actualMicros=usageMicros(response?.usage,body.model)??(REFUSED_BEFORE_WORK.has(result.status)?0:null);
       throw new LibraryError([401,403,404].includes(result.status)?'provider_configuration_changed':'provider_unavailable',502);
     }
     response=JSON.parse(raw);

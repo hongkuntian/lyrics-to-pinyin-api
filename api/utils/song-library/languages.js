@@ -1,4 +1,5 @@
 import {LibraryError} from './store.js';
+import {canonicalLanguageTag as sourceTag} from '../language-tag.js';
 
 // Targets describe output text, never UI locale, storefront, or pronunciation.
 export const TARGETS=Object.freeze({
@@ -21,7 +22,6 @@ export function canonicalTarget(value='en') {
   if(!Object.hasOwn(TARGETS,tag))throw new LibraryError('unsupported_target',400);
   return tag;
 }
-const sourceTag=value=>{try{return Intl.getCanonicalLocales(value)[0]??'und';}catch{return 'und';}};
 function directions(value) {
   if(value===undefined)return ['*:en'];
   if(!Array.isArray(value))throw new LibraryError('invalid_language_policy',503);

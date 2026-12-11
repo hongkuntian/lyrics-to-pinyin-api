@@ -4,6 +4,7 @@ import {contextualJapaneseTokens} from './japanese-context-readings.js';
 import {koreanPronunciationInput} from './korean-context-readings.js';
 import {thaiSegments} from './thai-readings.js';
 import {ARABIC_READING_ENGINE} from './arabic-reading-engine.js';
+import {canonicalLanguageTag} from './language-tag.js';
 
 // A profile describes a notation, not a translation target or the UI language.
 // Future phonetic approximations must declare a readerLanguage and limitations;
@@ -123,7 +124,7 @@ export function renderReading(reading,profileID){
 }
 export const pronunciationKey=(doc,profileID)=>{
   const p=profileFor(profileID);
-  if(doc.response.song.language!==p.sourceLanguage)throw new LibraryError('unsupported_pronunciation_direction',422);
+  if(canonicalLanguageTag(doc.response.song.language)!==p.sourceLanguage)throw new LibraryError('unsupported_pronunciation_direction',422);
   return digest({documentID:doc.id,sourceHash:doc.sourceHash,profileID,version:p.version,engineVersion:p.engineVersion});
 };
 export async function annotationFor(doc,profileID){
