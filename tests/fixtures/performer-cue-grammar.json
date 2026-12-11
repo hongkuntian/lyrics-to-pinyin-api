@@ -39,5 +39,7 @@
   {"name":"part label between credits","rows":["词：Example","合：一起唱","编曲：Example","慢慢听"],"visible":[[1,"一起唱"],[3,"慢慢听"]]},
   {"name":"credited one-letter singer between credits","artist":"萧","rows":["词：Example","萧：一起唱","编曲：Example","慢慢听"],"visible":[[1,"一起唱"],[3,"慢慢听"]]},
   {"name":"surname letters in a duet stay singers","rows":["萧：第一段","杨：第二段","萧：第三段","杨：第四段"],"visible":[[0,"第一段"],[1,"第二段"],[2,"第三段"],[3,"第四段"]]},
-  {"name":"one-letter cue that is the only lyric body","rows":["词：Example","萧：一起唱","曲：Example"],"visible":[[1,"一起唱"]]}
+  {"name":"one-letter cue that is the only lyric body","rows":["词：Example","萧：一起唱","曲：Example"],"visible":[[1,"一起唱"]]},
+  {"name":"one-letter cue that is the only lyric body beside an unknown colon row","rows":["词：Example","萧：一起唱","Unknown：Example"],"visible":[[1,"一起唱"]]},
+  {"name":"one-letter cue before a sung colon row","rows":["词：甲乙","曲：丙丁","杰：我走过那条街","你说：别再回头","慢慢听","一起唱"],"visible":[[2,"我走过那条街"],[3,"你说：别再回头"],[4,"慢慢听"],[5,"一起唱"]]}
 ]
