@@ -25,7 +25,7 @@
 //     --report TEXT --reported-on YYYY-MM-DD --expect word-timed|line-timed|readable|none
 //     [--expect-source provider:id] [--expect-not-source provider:id] [--expect-language yue]
 //     [--expect-dialect yue]
-//     [--expect-rows N] [--expect-native-script] [--case-id ID] [--corpus PATH]
+//     [--expect-rows N] [--expect-max-rows N] [--expect-native-script] [--case-id ID] [--corpus PATH]
 import {installProviderHooks} from './lib/provider-hooks.mjs';
 installProviderHooks();
 import {parseArgs} from 'node:util';
@@ -41,7 +41,7 @@ const {values,positionals}=parseArgs({allowPositionals:true,options:{
  title:{type:'string'},artist:{type:'string'},album:{type:'string'},duration:{type:'string'},
  json:{type:'boolean'},'no-cache':{type:'boolean'},'env-file':{type:'string'},replay:{type:'string'},latency:{type:'string'},
  refresh:{type:'boolean'},'add-case':{type:'boolean'},report:{type:'string'},'reported-on':{type:'string'},expect:{type:'string'},
- 'expect-source':{type:'string'},'expect-not-source':{type:'string'},'expect-language':{type:'string'},'expect-dialect':{type:'string'},'expect-rows':{type:'string'},'expect-native-script':{type:'boolean'},'case-id':{type:'string'},corpus:{type:'string'},help:{type:'boolean',short:'h'}}});
+ 'expect-source':{type:'string'},'expect-not-source':{type:'string'},'expect-language':{type:'string'},'expect-dialect':{type:'string'},'expect-rows':{type:'string'},'expect-max-rows':{type:'string'},'expect-native-script':{type:'boolean'},'case-id':{type:'string'},corpus:{type:'string'},help:{type:'boolean',short:'h'}}});
 if(values.help||(!positionals.length&&!values.title&&!values.replay&&!values.request)) {
  console.log((await readFile(fileURLToPath(import.meta.url),'utf8')).split('\n').slice(1).join('\n').split(/\n(?!\/\/)/)[0].split('\n').map(l=>l.replace(/^\/\/ ?/,'')).join('\n'));
  process.exit(values.help?0:2);
