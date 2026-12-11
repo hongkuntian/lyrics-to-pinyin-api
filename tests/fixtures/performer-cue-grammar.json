@@ -29,5 +29,15 @@
   {"name":"sparse bracketed verse starts with final inline turn","rows":["[Mira] First verse","Keep singing","(Noel) Second verse","Keep listening","[Mira] Third verse","Carry on","(Noel) Last verse"],"visible":[[0,"First verse"],[1,"Keep singing"],[2,"Second verse"],[3,"Keep listening"],[4,"Third verse"],[5,"Carry on"],[6,"Last verse"]]},
   {"name":"one continued alias does not prove a sparse roster","rows":["开场","Mira:第一段","Noel:第二段","一","二","三","Mira:第三段","Noel:第四段","四","五","六","落幕"],"visible":[[0,"开场"],[1,"Mira:第一段"],[2,"Noel:第二段"],[3,"一"],[4,"二"],[5,"三"],[6,"Mira:第三段"],[7,"Noel:第四段"],[8,"四"],[9,"五"],[10,"六"],[11,"落幕"]]},
   {"name":"repeated sparse refrains are not independent turns","rows":["开场","Mira:第一段","一","二","Noel:第二段","三","四","Mira:第一段","五","六","Noel:第二段","七","落幕"],"visible":[[0,"开场"],[1,"Mira:第一段"],[2,"一"],[3,"二"],[4,"Noel:第二段"],[5,"三"],[6,"四"],[7,"Mira:第一段"],[8,"五"],[9,"六"],[10,"Noel:第二段"],[11,"七"],[12,"落幕"]]},
-  {"name":"sparse spoken phrases stay sung","rows":["开场","我说：第一段","一","二","你说：第二段","三","四","我说：第三段","五","六","你说：第四段","七","落幕"],"visible":[[0,"开场"],[1,"我说：第一段"],[2,"一"],[3,"二"],[4,"你说：第二段"],[5,"三"],[6,"四"],[7,"我说：第三段"],[8,"五"],[9,"六"],[10,"你说：第四段"],[11,"七"],[12,"落幕"]]}
+  {"name":"sparse spoken phrases stay sung","rows":["开场","我说：第一段","一","二","你说：第二段","三","四","我说：第三段","五","六","你说：第四段","七","落幕"],"visible":[[0,"开场"],[1,"我说：第一段"],[2,"一"],[3,"二"],[4,"你说：第二段"],[5,"三"],[6,"四"],[7,"我说：第三段"],[8,"五"],[9,"六"],[10,"你说：第四段"],[11,"七"],[12,"落幕"]]},
+  {"name":"one-letter instrument credit inside an opening credit block (云之羽, QQ 433696029)","rows":["词：顾晓声","琵琶：孙莹","萧：丁晓逵","弦乐：国际首席爱乐乐团","总监制：王锋","音乐出品发行：韶愔音乐娱乐（北京）有限公司","「未经著作权人许可 不得翻唱 翻录或使用」","一起唱","慢慢听"],"visible":[[7,"一起唱"],[8,"慢慢听"]]},
+  {"name":"one-letter credit inside a closing credit block","rows":["一起唱","慢慢听","混音：Example","笙：Example","母带：Example"],"visible":[[0,"一起唱"],[1,"慢慢听"]]},
+  {"name":"adjacent one-letter credits closed by a credit","rows":["词：Example","萧：甲乙","笙：丙丁","弦乐：Example","一起唱"],"visible":[[4,"一起唱"]]},
+  {"name":"one-letter cue on the first sung row after credits","rows":["词：管启源","萧：你又想起某个夏天","热闹海岸线"],"visible":[[1,"你又想起某个夏天"],[2,"热闹海岸线"]]},
+  {"name":"one-letter cue on the last sung row before credits","rows":["一起唱","萧：慢慢听","混音：Example"],"visible":[[0,"一起唱"],[1,"慢慢听"]]},
+  {"name":"recurring one-letter cue between credits","rows":["词：Example","萧：第一段","编曲：Example","一起唱","萧：第二段"],"visible":[[1,"第一段"],[3,"一起唱"],[4,"第二段"]]},
+  {"name":"part label between credits","rows":["词：Example","合：一起唱","编曲：Example","慢慢听"],"visible":[[1,"一起唱"],[3,"慢慢听"]]},
+  {"name":"credited one-letter singer between credits","artist":"萧","rows":["词：Example","萧：一起唱","编曲：Example","慢慢听"],"visible":[[1,"一起唱"],[3,"慢慢听"]]},
+  {"name":"surname letters in a duet stay singers","rows":["萧：第一段","杨：第二段","萧：第三段","杨：第四段"],"visible":[[0,"第一段"],[1,"第二段"],[2,"第三段"],[3,"第四段"]]},
+  {"name":"one-letter cue that is the only lyric body","rows":["词：Example","萧：一起唱","曲：Example"],"visible":[[1,"一起唱"]]}
 ]

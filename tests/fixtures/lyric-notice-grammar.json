@@ -51,6 +51,34 @@
     {
       "text": "[未经著作权人书面许可，严禁以任何方式(包括翻唱，翻录，混音等)使用或发布。未经授权，本作品禁止用于人工智能(AI)的训练、模仿、学习、生成等相关活动。违者必究!]",
       "provenance": "QQ 733310197 lrc for 借名入局 / 刘宇宁 (row at 00:18.53, after the credits) and QQ 733320039 for 借影 (row at 00:13.05), fetched 2026-12-10. 混音, 使用或发布 and the exact AI-training sentence ending 违者必究 joined the grammar for it (owner decision BC-D3)."
+    },
+    {
+      "text": "「未经著作权人许可 不得翻唱 翻录或使用」",
+      "provenance": "Owner screenshot 2026-12-10: 云之羽 / 张杰 on Spotify 4BIday5gdHWGTfALlisMZj (Default player, iPhone Duo), served from QQ 433696029 qrc, last row of the opening credit block at 19.421 s. Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c) also finds it opening QQ 573912867 (无忧·念) and Kugou 473411228 (一笑随歌)."
+    },
+    {
+      "text": "「未经著作权人许可不得翻唱翻录或使用」",
+      "provenance": "Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c): first row of QQ 666789358 (一诺成川) and QQ 706233557 (炙光)."
+    },
+    {
+      "text": "「未经著作权人许可，不得翻唱，翻录或使用」",
+      "provenance": "Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c): first row of QQ 588162785 (别叹)."
+    },
+    {
+      "text": "『酷狗音乐人•星曜计划』",
+      "provenance": "Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c): Kugou musician campaign, first row of QQ 396112160 (忘了), 378335921 (乌鸦说情话), 267131078 (都怪我) and 439813951 (亲爱的不要哭)."
+    },
+    {
+      "text": "【酷狗音乐人•星曜计划】",
+      "provenance": "Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c): second row of QQ 403408268 (会开花的云), after its rights notice."
+    },
+    {
+      "text": "『听歌就在中国酷狗*星曜计划』",
+      "provenance": "Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c): first row of QQ 548731076 (都怪我太贪心); last row of QQ 688441420 (街角的晚风1997), where it stopped the closing credit scan before eleven credit rows."
+    },
+    {
+      "text": "网易云音乐特别企划“星辰集”",
+      "provenance": "Read-only scan of the 1,152 current production library documents on 2026-12-11 (lyrics-to-pinyin-api 6077a4c): last row of NetEase 1359356908 (晚安 / 颜人中), where it stopped the closing credit scan before three credit rows."
     }
   ],
   "hidden": [
@@ -94,7 +122,17 @@
     "(未經許可，不得翻唱或使用)",
     "（未经许可，不得翻唱或使用。）",
     "（未经版权方书面授权，禁止复制、转载）",
-    "【未经著作人许可，不得翻唱或使用】"
+    "【未经著作人许可，不得翻唱或使用】",
+    "「未经著作权人许可不得使用」",
+    "『未经著作权人许可不得翻唱或使用』",
+    "「 未經著作權人許可，不得翻唱、翻錄或使用 」",
+    "「銀河計劃X星斗推」",
+    "酷狗音乐人•星曜计划",
+    "酷狗音乐人·星曜计划",
+    "酷狗音乐人・星曜计划",
+    "【聽歌就在中國酷狗*星曜計劃】",
+    "網易雲音樂特別企劃“星辰集”",
+    "[网易云音乐特别企划“另一个系列”]"
   ],
   "preserved": [
     "本作品声明，著作权是我写的歌，权利保留在你的心里",
@@ -116,7 +154,6 @@
     "未经著作权人许可不得使用【今晚】",
     "未经著作权人许可不得使用（今晚）",
     "(银河计划X星斗推)",
-    "「未经著作权人许可不得使用」",
     "他说：未经著作权人许可不得使用",
     "“未经著作权人许可不得使用”",
     "我唱未经著作权人许可不得使用",
@@ -207,6 +244,27 @@
     "未经许可。不得翻唱或使用",
     "未经许可，不得翻唱或使用。违者必究",
     "（未经许可，不得混音你的心）",
-    "[未经著作权人书面许可，严禁以任何方式(包括翻唱，翻录，混音等)使用或发布。未经授权，本作品禁止用于人工智能(AI)的训练。违者必究!]"
+    "[未经著作权人书面许可，严禁以任何方式(包括翻唱，翻录，混音等)使用或发布。未经授权，本作品禁止用于人工智能(AI)的训练。违者必究!]",
+    "「我只能 错过你」",
+    "「とても綺麗だ」",
+    "「さよなら」だけだった",
+    "「未经著作权人许可不得使用」今晚",
+    "「未经著作权人许可不得使用』",
+    "『未经著作权人许可不得使用】",
+    "「「未经著作权人许可不得使用」」",
+    "「『未经著作权人许可不得使用』」",
+    "‘未经著作权人许可不得使用’",
+    "未经「著作权人」许可不得使用",
+    "星曜计划",
+    "酷狗音乐人",
+    "我在酷狗音乐人•星曜计划里唱歌",
+    "酷狗音乐人•星曜计划 今晚唱",
+    "听歌就在中国酷狗",
+    "网易云音乐特别企划",
+    "网易云音乐特别企划“”",
+    "网易云音乐特别企划“星辰集”今晚",
+    "网易云音乐特别企划“一二三四五六七八九十十一十二十三”",
+    "网易云音乐特别企划星辰集",
+    "“网易云音乐特别企划“星辰集””"
   ]
 }
