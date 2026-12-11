@@ -214,8 +214,9 @@ found: the whole row may sit in one balanced pair of round parentheses
 (`（未经许可，不得翻唱或使用）`, 烟火人间 QQ 419547411), `著作人` is a holder
 (会开花的云 QQ 403408268), a full stop may separate the two clauses (请先说你好
 QQ 216124830), and `混音` is a use action. `使用或发布` may close the
-parenthesized enumeration, followed by the exact AI-training sentence ending
-`违者必究` (借名入局 QQ 733310197). Doubled or unbalanced parentheses, a sung
+parenthesized enumeration. The exact AI-training sentence ending `违者必究`
+(借名入局 QQ 733310197) may follow any complete permission/use clause, with or
+without a full stop before it. Doubled or unbalanced parentheses, a sung
 suffix, `。` between the clauses, other AI wording and `违者必究` alone keep the
 row. The
 longer declaration form consumes the rights-reservation clause, the same
@@ -228,13 +229,16 @@ template with normalized X/×, script, width and spacing. Unknown A×B rows rema
 lyrics. Production-role credits continue to use their separate complete-label
 grammar, including English role labels.
 
-`tests/fixtures/lyric-notice-grammar.json` separates three observed rows from
-synthetic regression variants and adversarial preserved rows. The two screenshot
-rows are from a screenshot headed 五十年以后 / 海来阿木; its raw provider ID and
+`tests/fixtures/lyric-notice-grammar.json` separates observed rows, each with
+its provenance, from synthetic regression variants (`hidden`) and adversarial
+preserved rows (`preserved`). The two screenshot rows are from a screenshot
+headed 五十年以后 / 海来阿木; its raw provider ID and
 duration were not verified. The longer rights row was printed from the
 [NetEase item 3425563499 lyric endpoint](https://music.163.com/api/song/lyric?id=3425563499&lv=-1&kv=-1&tv=-1)
-at 4.99 seconds on 2026-10-22. Only that printed notice is retained here, not a
-full raw source payload or song lyrics. Other grammar variants are synthetic.
+at 4.99 seconds on 2026-10-22. The BC-D2 and BC-D3 rows come from the QQ
+items and the stored Kugou document their provenance names. Only the printed
+notices are retained here, not raw source payloads or song lyrics. Every
+unobserved variant is synthetic.
 
 The same classifier removes notices from visible lines and canonical source
 rows before romanization, source hashing and model input, and detects stale
