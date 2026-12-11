@@ -208,7 +208,16 @@ permission or authorization, a prohibition and a bounded list of explicit use
 actions. The holder became optional for QQ's 全世界的雨 (707587181), which opens
 with the bare `未经许可，不得翻唱或使用` (owner decision BC-D2, 2026-12-10);
 an informal holder (`未经你的许可不得使用`), another verb of consent (`未经允许`)
-or a sung object (`不得翻唱你的梦`) keeps the row. The
+or a sung object (`不得翻唱你的梦`) keeps the row. Owner decision BC-D3
+(2026-12-10) widened it to the forms a read-only scan of the stored library
+found: the whole row may sit in one balanced pair of round parentheses
+(`（未经许可，不得翻唱或使用）`, 烟火人间 QQ 419547411), `著作人` is a holder
+(会开花的云 QQ 403408268), a full stop may separate the two clauses (请先说你好
+QQ 216124830), and `混音` is a use action. `使用或发布` may close the
+parenthesized enumeration, followed by the exact AI-training sentence ending
+`违者必究` (借名入局 QQ 733310197). Doubled or unbalanced parentheses, a sung
+suffix, `。` between the clauses, other AI wording and `违者必究` alone keep the
+row. The
 longer declaration form consumes the rights-reservation clause, the same
 permission/use clause (including an optional parenthesized action enumeration),
 and an optional exact AI-training prohibition sentence. The existing complete

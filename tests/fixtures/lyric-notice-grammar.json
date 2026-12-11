@@ -27,6 +27,30 @@
     {
       "text": "未经许可，不得翻唱或使用",
       "provenance": "QQ 707587181 (songmid 000R5lKk0KJBgG) qrc for 全世界的雨 (《八仙！》电影主题曲) / 周深, Ella陈嘉桦, served for exact Spotify 12q8LH0H5fweYlJXmArgVC (248204 ms), fetched 2026-12-10. Untimed opening row at 13.22 s, before the first sung row; the reported-song corpus case spotify-12q8LH0H5fweYlJXmArgVC-app-remote replays it. Other holder-less variants are synthetic."
+    },
+    {
+      "text": "（未经许可，不得翻唱或使用）",
+      "provenance": "QQ 419547411 lrc for 烟火人间 (row at 00:20.98) and QQ 735094921 lrc for 蔷薇青竹 (row at 00:18.46), fetched 2026-12-10. Production also stored it for Mojito (QQ 268352018), whose QQ sheet now prints it as 【…】. Round brackets admitted by owner decision BC-D3 (2026-12-10)."
+    },
+    {
+      "text": "（未经著作权人许可不得翻录翻唱或使用）",
+      "provenance": "QQ 109360105 lrc for 水星记 (row at 00:13.50), fetched 2026-12-10. Owner decision BC-D3."
+    },
+    {
+      "text": "（未经著作权人许可 不得翻唱 翻录或使用）",
+      "provenance": "Kugou 456976700 for 一生相伴: stored production document 7d543c2a…, row 3, read-only library scan 2026-12-10. Owner decision BC-D3."
+    },
+    {
+      "text": "（未经著作人许可，不得翻唱、翻录或使用）",
+      "provenance": "QQ 403408268 lrc for 会开花的云 (row at 00:11.67), fetched 2026-12-10. The holder 著作人 joined the grammar for it (owner decision BC-D3)."
+    },
+    {
+      "text": "未经著作权人许可. 不得翻唱翻录或使用",
+      "provenance": "QQ 216124830 lrc for 请先说你好 (row at 00:15.45), fetched 2026-12-10. A full stop may separate the two clauses (owner decision BC-D3)."
+    },
+    {
+      "text": "[未经著作权人书面许可，严禁以任何方式(包括翻唱，翻录，混音等)使用或发布。未经授权，本作品禁止用于人工智能(AI)的训练、模仿、学习、生成等相关活动。违者必究!]",
+      "provenance": "QQ 733310197 lrc for 借名入局 / 刘宇宁 (row at 00:18.53, after the credits) and QQ 733320039 for 借影 (row at 00:13.05), fetched 2026-12-10. 混音, 使用或发布 and the exact AI-training sentence ending 违者必究 joined the grammar for it (owner decision BC-D3)."
     }
   ],
   "hidden": [
@@ -65,7 +89,12 @@
     "未经许可，不得翻唱或使用",
     "【未經許可，不得翻唱或使用】",
     "未经书面授权，禁止复制、转载。",
-    "未获许可不得翻唱翻录或使用"
+    "未获许可不得翻唱翻录或使用",
+    "（未经著作权人许可不得使用）",
+    "(未經許可，不得翻唱或使用)",
+    "（未经许可，不得翻唱或使用。）",
+    "（未经版权方书面授权，禁止复制、转载）",
+    "【未经著作人许可，不得翻唱或使用】"
   ],
   "preserved": [
     "本作品声明，著作权是我写的歌，权利保留在你的心里",
@@ -86,7 +115,6 @@
     "未经著作权人许可不得使用[今晚]",
     "未经著作权人许可不得使用【今晚】",
     "未经著作权人许可不得使用（今晚）",
-    "（未经著作权人许可不得使用）",
     "(银河计划X星斗推)",
     "「未经著作权人许可不得使用」",
     "他说：未经著作权人许可不得使用",
@@ -169,6 +197,16 @@
     "未经允许，不得翻唱或使用",
     "你未经许可不得使用",
     "未经的许可不得使用",
-    "未经许可，不得翻唱或使用今晚的歌"
+    "未经许可，不得翻唱或使用今晚的歌",
+    "（未经许可，不得翻唱你的梦）",
+    "（未经许可不得离开）",
+    "((未经许可，不得翻唱或使用))",
+    "（未经许可，不得翻唱或使用",
+    "（未经许可，不得翻唱或使用）今晚",
+    "（未经允许，不得翻唱或使用）",
+    "未经许可。不得翻唱或使用",
+    "未经许可，不得翻唱或使用。违者必究",
+    "（未经许可，不得混音你的心）",
+    "[未经著作权人书面许可，严禁以任何方式(包括翻唱，翻录，混音等)使用或发布。未经授权，本作品禁止用于人工智能(AI)的训练。违者必究!]"
   ]
 }
