@@ -27,6 +27,20 @@ export function readingLimits(env=process.env) {
 
 const generators={'ar-latin':{eligible:readingEligible,bodies:doc=>readingRequests(doc),generate:generateArabicReadings,annotate:arabicAnnotation}};
 
+/** Park expired leases (one job's, or every job's) on their unknown spend. Lock order: settings, jobs, operation. */
+async function expire(tx,key=null) {
+  await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
+  const stale=await tx.query(`SELECT id,operation_id FROM pronunciation_jobs
+    WHERE state='running' AND ${expired} AND ($1::text IS NULL OR id=$1) FOR UPDATE`,[key]);
+  for(const row of stale.rows) {
+    // The provider may still have charged: the reservation stays held as unknown spend.
+    await settleSubmittedOperation(tx,row.operation_id,{actualMicros:null,errorCode:'reading_worker_expired'});
+    await tx.query(`UPDATE pronunciation_jobs SET state='unknown',operation_id=NULL,error_code='reading_worker_expired'
+      WHERE id=$1`,[row.id]);
+  }
+  return stale.rows.length;
+}
+
 export function generatedReadingService(store,{apiKey,limits=readingLimits(),selectionRevision,generate,logger=console}={}) {
   const db=store.db;
   const enabled=Boolean(apiKey&&limits.daily&&limits.monthly);
@@ -53,19 +67,6 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       await tx.query(`INSERT INTO pronunciation_jobs(id,document_id,source_hash,profile_id,engine_version)
         VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO NOTHING`,[key,doc.id,doc.sourceHash,profile.id,profile.engineVersion]);
     });
-  }
-
-  async function expire(tx,key=null) {
-    await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
-    const stale=await tx.query(`SELECT id,operation_id FROM pronunciation_jobs
-      WHERE state='running' AND ${expired} AND ($1::text IS NULL OR id=$1) FOR UPDATE`,[key]);
-    for(const row of stale.rows) {
-      // The provider may still have charged: the reservation stays held as unknown spend.
-      await settleSubmittedOperation(tx,row.operation_id,{actualMicros:null,errorCode:'reading_worker_expired'});
-      await tx.query(`UPDATE pronunciation_jobs SET state='unknown',operation_id=NULL,error_code='reading_worker_expired'
-        WHERE id=$1`,[row.id]);
-    }
-    return stale.rows.length;
   }
 
   /** The reader's view: ready with the annotation, running while a job is queued or working, otherwise unavailable. */
@@ -104,7 +105,8 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       try {
         bodies=generator.bodies(doc);reserved=bodies.reduce((sum,body)=>sum+reservationMicros(body),0);
         // A reservation no empty day could admit, or one that could hold half the emergency day, never runs.
-        if(reserved*2>Number(settings.emergency_daily_micros)||reserved>Number(settings.daily_micros)||reserved>Number(settings.monthly_micros))
+        if(reserved*2>Number(settings.emergency_daily_micros)||reserved>Number(settings.emergency_monthly_micros)
+          ||reserved>Number(settings.daily_micros)||reserved>Number(settings.monthly_micros))
           throw new LibraryError('reading_reservation_too_large',422);
         // Together with readings still held (running, or parked on unknown spend), at most half the emergency day.
         const held=await first(tx,`SELECT coalesce(sum(accounted_micros),0) AS micros FROM library_spend_operations
@@ -201,7 +203,9 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
 
 // Operator reconciliation, mirroring the context-annotation commands: list jobs and holds, settle a
 // hold from the provider's usage records, and retry a failed or reconciled job.
+/** Parks every expired lease first, so a dead worker's hold is listed as unknown and can be settled. */
 export async function readingJobs(database) {
+  await database.transaction(tx=>expire(tx));
   return (await database.query(`SELECT j.id,j.document_id,j.source_hash,j.profile_id,j.engine_version,j.state,j.attempts,j.error_code,
       j.created_at,j.eligible_at,o.id AS operation_id,o.state AS spend_state,o.submitted_at,o.reserved_micros,o.accounted_micros,o.provider_id,
       o.error_code AS spend_error,o.pronunciation_parts
@@ -214,6 +218,9 @@ export async function settleUnknownReadingSpend(database,id,actualMicros) {
     throw new LibraryError('invalid_usage',400);
   return database.transaction(async tx=>{
     await tx.query('SELECT id FROM library_settings WHERE id=1 FOR UPDATE');
+    // A hold whose worker's lease expired is parked first, with nobody polling; a live one is refused below.
+    const owner=await first(tx,"SELECT pronunciation_job_id FROM library_spend_operations WHERE id=$1 AND kind='pronunciation'",[id]);
+    if(owner)await expire(tx,owner.pronunciation_job_id);
     const row=await first(tx,`SELECT provider_id,pronunciation_job_id FROM library_spend_operations
       WHERE id=$1 AND kind='pronunciation' AND state='unknown' FOR UPDATE`,[id]);
     if(!row)throw new LibraryError('reading_spend_not_unknown',409);

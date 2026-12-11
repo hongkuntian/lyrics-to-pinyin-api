@@ -139,7 +139,7 @@ and spend about $0.40. Readings share the budget with translations and Study, so
 at a time, readings still held (running, or parked on unknown spend) plus a new reservation may use at
 most half the emergency daily cap (else the song waits an hour, `reading_holds_exhausted`), and a song
 whose reservation alone is more than half the emergency daily cap
-(`configure-emergency --daily-usd`), or more than the whole daily or monthly budget, fails as
+(`configure-emergency --daily-usd`), or more than the whole emergency monthly, daily or monthly budget, fails as
 `reading_reservation_too_large` instead of waiting:
 with the $5 default that is about 300 distinct words; reading every song up to 600 words needs an
 emergency daily cap of about $10. `LYRICA_GENERATED_READINGS_DAILY` (default 20) and
@@ -152,8 +152,10 @@ as `unknown`: nothing retries it automatically. Before anything is sent, each pa
 the parts that come back add their response id and spend. A worker that died leaves the request ids and
 `submitted_at`, which locate its calls in the provider's records. An operator reconciles from the provider's usage records:
 
-- `pronunciation-jobs` lists jobs that are not ready and unresolved spend, with the parts.
-- `settle-pronunciation-spend --apply --id <operation> --actual-usd <amount>` settles a hold.
+- `pronunciation-jobs` parks every expired lease, then lists jobs that are not ready and unresolved
+  spend, with the parts and `submitted_at`.
+- `settle-pronunciation-spend --apply --id <operation> --actual-usd <amount>` settles a hold, parking
+  its lease first if it expired with nobody polling; a hold whose worker may still be running is refused.
 - `retry-pronunciation --apply --id <job>` requeues a failed job, or a parked one once its
   spend is settled.
 

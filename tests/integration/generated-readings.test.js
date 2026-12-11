@@ -198,7 +198,7 @@ test('the database switch stops new readings at once and keeps saved ones readab
 });
 
 test('a song whose reservation no empty day could admit fails instead of waiting forever',async t=>{
-  for(const setting of ['emergency_daily_micros','daily_micros','monthly_micros']) {
+  for(const setting of ['emergency_daily_micros','emergency_monthly_micros','daily_micros','monthly_micros']) {
     const {db,query,call,calls,settle}=await setup(t);
     await db.query(`UPDATE library_settings SET ${setting}=1000`);
     assert.equal((await call(query)).code,202);await settle();
@@ -228,7 +228,8 @@ test('a dead worker leaves each part’s request id, and a late configuration ch
   let release,calls=0,sent;const barrier=new Promise(resolve=>release=resolve);
   const {db,query,call,settle}=await setup(t,{generate:async(doc,options)=>{
     sent=options.clientRequestIDs;
-    if(++calls===1){await barrier;throw failure('provider_configuration_changed',null);}
+    if(++calls===1){await barrier;throw Object.assign(failure('provider_configuration_changed',null),
+      {parts:[{part:1,clientRequestID:sent[0],responseID:'resp_late',micros:null,code:'provider_configuration_changed'}]});}
     return generated(doc);
   }});
   await db.query('UPDATE library_settings SET review_enabled=true');
@@ -247,7 +248,40 @@ test('a dead worker leaves each part’s request id, and a late configuration ch
   assert.deepEqual(await switches(db),{enabled:false,review_enabled:false});
   const [held]=await spend(db);
   assert.equal(held.state,'unknown');assert.equal(Number(held.accounted_micros),Number(held.reserved_micros));
+  // The late reply's own evidence is kept on the parked hold.
+  assert.equal(held.pronunciation_parts[0].responseID,'resp_late');
   assert.equal((await job(db)).state,'unknown');
+});
+
+test('an operator can settle a dead worker’s hold with nobody polling; a live one is refused',async t=>{
+  let release;const barrier=new Promise(resolve=>release=resolve);
+  const {db,query,call,settle}=await setup(t,{generate:async doc=>{await barrier;return generated(doc);}});
+  await call(query);
+  const late=settle();
+  await new Promise(resolve=>setImmediate(resolve));
+  const [live]=await spend(db);
+  assert.equal(live.state,'submitted');
+  await assert.rejects(settleUnknownReadingSpend(db,live.id,900),{code:'reading_spend_not_unknown'});
+  await db.query("UPDATE pronunciation_jobs SET started_at=now()-interval '7 minutes'");
+  // No reader asks again: listing parks the expired lease, and settling it works.
+  const [listed]=await readingJobs(db);
+  assert.equal(listed.state,'unknown');assert.equal(listed.spend_state,'unknown');
+  assert.deepEqual(await settleUnknownReadingSpend(db,live.id,900),{id:live.id,actualMicros:900,code:'reading_usage_reconciled'});
+  release();await late;
+  assert.deepEqual((await spend(db)).map(o=>[o.state,Number(o.accounted_micros)]),[['settled',900]]);
+});
+
+test('settling parks an expired lease itself, without a listing first',async t=>{
+  let release;const barrier=new Promise(resolve=>release=resolve);
+  const {db,query,call,settle}=await setup(t,{generate:async doc=>{await barrier;return generated(doc);}});
+  await call(query);
+  const late=settle();
+  await new Promise(resolve=>setImmediate(resolve));
+  await db.query("UPDATE pronunciation_jobs SET started_at=now()-interval '7 minutes'");
+  const [held]=await spend(db);
+  assert.equal((await settleUnknownReadingSpend(db,held.id,700)).code,'reading_usage_reconciled');
+  assert.equal((await job(db)).state,'unknown');
+  release();await late;
 });
 
 test('readings held on unknown spend count toward the half of the emergency day readings may use',async t=>{
