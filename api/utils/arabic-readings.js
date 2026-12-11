@@ -113,14 +113,16 @@ export function normalizeReading(value) {
 
 /** Strictly parse a model reply: one valid reading for every word of every line. */
 export function parseReadings(text,doc) {
-  const value=strictJSON(text),{units}=readingUnits(doc),fail=()=>{throw new LibraryError('invalid_reading_response',502);};
+  const value=strictJSON(text),{units}=readingUnits(doc);
+  const fail=detail=>{throw Object.assign(new LibraryError('invalid_reading_response',502),{detail});};
   const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===[...keys].sort().join();
-  if(!exact(value,['dialect','lines'])||!ARABIC_DIALECTS.includes(value.dialect)||!exact(value.lines,units.map(u=>u.id)))fail();
+  if(!exact(value,['dialect','lines'])||!ARABIC_DIALECTS.includes(value.dialect))fail('shape');
+  if(!exact(value.lines,units.map(u=>u.id)))fail('line ids');
   const readings={};
   for(const unit of units) {
     const ids=unit.words.map((_,i)=>`w${i+1}`),row=value.lines[unit.id];
-    if(!exact(row,ids))fail();
-    readings[unit.id]=ids.map(id=>normalizeReading(row[id])??fail());
+    if(!exact(row,ids))fail(`${unit.id} word ids`);
+    readings[unit.id]=ids.map(id=>normalizeReading(row[id])??fail(`${unit.id}.${id} spelling`));
   }
   return {dialect:value.dialect,readings};
 }
