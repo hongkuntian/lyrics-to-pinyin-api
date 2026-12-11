@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {makeDocument} from '../../api/utils/song-library/document.js';
+import {profileFor} from '../../api/utils/pronunciation-aids.js';
+import {arabicSegments,latinPunctuation,readingUnits,readingEligible,readingRequest,parseReadings,normalizeReading,
+  arabicAnnotation,generateArabicReadings,ARABIC_READING_ENGINE,MAX_ARABIC_WORDS} from '../../api/utils/arabic-readings.js';
+import {validateSchema} from '../contracts/schema-validator.js';
+
+const schema=JSON.parse(await readFile(new URL('../../contracts/pronunciation-aid.schema.json',import.meta.url)));
+function arabicDoc(lines,language='ar') {
+  const request={catalog_id:'1',artist:'Lyrica test',title:'قلبي معاك',album:null,duration:180,storefront:null};
+  const response={song:{title:{original:request.title},artist:{original:request.artist},language,duration:180},
+    lines:lines.map(original=>({original,romanized:'',timestamp:null})),metadata:{},quality:{partial:false,instrumental:false}};
+  return makeDocument(request,response,'lyrica-test',{});
+}
+const reply=(doc,dialect,readings)=>JSON.stringify({dialect,lines:Object.fromEntries(readingUnits(doc).units.map(u=>[u.id,
+  Object.fromEntries(u.words.map((_,i)=>[`w${i+1}`,readings[u.id][i]]))]))});
+const lines=['قلبي معاك في كل مكان','إنت عمري يا baby','يا حبيبيييي، خليك جنبي','keep it','قلبي معاك في كل مكان'];
+const readings={u1:['’albi','ma’aak','fi','koll','makaan'],u2:['inta','’omri','ya'],u3:['ya','habiibi','khalliik','gambi']};
+
+test('Arabic words are letter runs; Latin words, punctuation, digits and spaces stay verbatim',()=>{
+  assert.deepEqual(arabicSegments('إنت عمري يا baby').map(s=>[s.lower,s.upper,s.source,s.word]),
+    [[0,3,'إنت',true],[3,4,' ',false],[4,8,'عمري',true],[8,9,' ',false],[9,11,'يا',true],[11,16,' baby',false]]);
+  // Tatweel and vowel marks stay inside their word; the Arabic comma ends it.
+  assert.deepEqual(arabicSegments('حبيـــبي، قَلْبي').map(s=>[s.source,s.word]),[['حبيـــبي',true],['، ',false],['قَلْبي',true]]);
+  // Clitics stay on the word, as the app's tokenizer keeps them.
+  assert.deepEqual(arabicSegments('وحبيبي بالقلب').filter(s=>s.word).map(s=>s.source),['وحبيبي','بالقلب']);
+  // Tatweel alone and Arabic-Indic digits are not words.
+  assert.deepEqual(arabicSegments('ـــ ٢٠٢٤').map(s=>s.word),[false,false]);
+});
+test('the Latin line shows Arabic punctuation and digits in Latin form and drops direction marks',()=>{
+  assert.equal(latinPunctuation('، ؟ ؛ ٢٠٢٤ ۴ ‏ـ'),', ? ; 2024 4 ');
+});
+test('a request reads each distinct Arabic line once, with words cut by the server',()=>{
+  const doc=arabicDoc(lines),{units}=readingUnits(doc);
+  assert.deepEqual(units.map(u=>[u.id,u.words]),[['u1',['قلبي','معاك','في','كل','مكان']],['u2',['إنت','عمري','يا']],['u3',['يا','حبيبيييي','خليك','جنبي']]]);
+  const body=readingRequest(doc);
+  assert.equal(body.model,'gpt-6-luna');assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
+  const schemaLines=body.text.format.schema.properties.lines;
+  assert.deepEqual(schemaLines.required,['u1','u2','u3']);
+  assert.deepEqual(schemaLines.properties.u2.required,['w1','w2','w3']);
+  const input=JSON.parse(body.input[0].content);
+  assert.equal(input.title,'قلبي معاك');assert.deepEqual(input.lines[1],{id:'u2',text:'إنت عمري يا baby',words:{w1:'إنت',w2:'عمري',w3:'يا'}});
+  assert.match(body.instructions,/Cairo g for ج/);
+  assert.ok(readingEligible(doc));
+  assert.equal(readingEligible(arabicDoc(['keep it'])),false);
+  assert.equal(readingEligible(arabicDoc(lines,'fa')),false);
+  const long=['قلب','حب','نور','ليل','عين'].map(word=>Array(400).fill(word).join(' '));
+  assert.ok(5*400>MAX_ARABIC_WORDS);assert.equal(readingEligible(arabicDoc(long)),false);assert.ok(readingEligible(arabicDoc(long.slice(0,4))));
+});
+test('a reply must give exactly one Latin reading per word',()=>{
+  const doc=arabicDoc(lines),good=reply(doc,'egyptian',readings);
+  assert.deepEqual(parseReadings(good,doc),{dialect:'egyptian',readings});
+  // Other apostrophes and capitals are normalized; the stored reading uses ’.
+  assert.equal(normalizeReading(" 'Omri "),'’omri');assert.equal(normalizeReading('wi  lamma'),'wi lamma');
+  for(const bad of ['3omri','عمري','ʿomri!','','  ','omri.','x'.repeat(65),'é',null])assert.equal(normalizeReading(bad),null,bad);
+  const fails=[
+    reply(doc,'tunisian',readings),
+    reply(doc,'egyptian',{...readings,u2:['inta','3omri','ya']}),
+    good.replace('"w3":"ya"}','"w3":"ya","w4":"x"}'),
+    JSON.stringify({dialect:'egyptian',lines:{u1:{w1:'x'}}}),
+    good.replace('{"dialect"','{"dialect":"gulf","dialect"'),
+  ];
+  for(const text of fails)assert.throws(()=>parseReadings(text,doc),/invalid_reading_response|duplicate_json_fields/,text);
+});
+test('the annotation covers every grapheme, joins word readings into the line and satisfies the contract',()=>{
+  const doc=arabicDoc(lines),profile=profileFor('ar-latin');
+  assert.equal(profile.engineVersion,ARABIC_READING_ENGINE);assert.equal(profile.generated,true);
+  const annotation=arabicAnnotation(doc,profile,'c'.repeat(64),{dialect:'egyptian',readings});
+  assert.deepEqual(validateSchema(schema,annotation),[]);
+  assert.deepEqual(annotation.lines.map(l=>l.text),['’albi ma’aak fi koll makaan','inta ’omri ya baby','ya habiibi, khalliik gambi','keep it','’albi ma’aak fi koll makaan']);
+  assert.equal(annotation.dialect,'egyptian');
+  for(const [line,occurrence] of annotation.lines.map((l,i)=>[l,doc.structure.occurrences[i]])) {
+    const parts=Array.from(new Intl.Segmenter('und',{granularity:'grapheme'}).segment(occurrence.lyricText),x=>x.segment);
+    assert.equal(line.segments.map(s=>s.source).join(''),occurrence.lyricText);
+    for(const s of line.segments)assert.equal(parts.slice(s.lower,s.upper).join(''),s.source);
+  }
+  // A tapped word has its own reading; a Latin-only line has none.
+  assert.deepEqual(annotation.lines[2].segments.find(s=>s.source==='حبيبيييي'),{lower:3,upper:11,source:'حبيبيييي',reading:'habiibi',aid:'habiibi',status:'resolved'});
+  assert.ok(annotation.lines[3].segments.every(s=>s.status==='verbatim'));
+  assert.equal(annotation.readingRevision,arabicAnnotation(doc,profile,'d'.repeat(64),{dialect:'egyptian',readings}).readingRevision);
+  assert.notEqual(annotation.readingRevision,arabicAnnotation(doc,profile,'c'.repeat(64),{dialect:'levantine',readings}).readingRevision);
+});
+test('generation sends the frozen request and parses the provider reply with the production parser',async()=>{
+  const doc=arabicDoc(lines),body=readingRequest(doc),sent=[];
+  const fetchFn=async(url,init)=>{sent.push(JSON.parse(init.body));return new Response(JSON.stringify({model:body.model,service_tier:'default',status:'completed',
+    usage:{input_tokens:1000,output_tokens:2000},output:[{type:'message',content:[{type:'output_text',text:reply(doc,'egyptian',readings)}]}]}));};
+  const result=await generateArabicReadings(doc,{apiKey:'test',fetchFn});
+  assert.deepEqual(sent[0],body);assert.equal(result.content.dialect,'egyptian');assert.equal(result.actualMicros,1125);
+  const broken=async()=>new Response(JSON.stringify({model:body.model,service_tier:'default',status:'completed',usage:{input_tokens:1,output_tokens:1},
+    output:[{type:'message',content:[{type:'output_text',text:'{"dialect":"egyptian","lines":{}}'}]}]}));
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:broken}),e=>e.code==='invalid_reading_response'&&e.actualMicros===1);
+  await assert.rejects(generateArabicReadings(doc,{fetchFn}),/generation_not_configured/);
+});
