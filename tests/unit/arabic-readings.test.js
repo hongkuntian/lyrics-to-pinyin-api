@@ -56,10 +56,11 @@ test('a reply must give exactly one Latin reading per word',()=>{
   assert.equal(normalizeReading(" 'Omri "),'’omri');assert.equal(normalizeReading('wi  lamma'),'wi lamma');
   assert.equal(normalizeReading('inṭafaʾ'),'intafa’');assert.equal(normalizeReading('Ḥabībī'),'habiibii');
   assert.equal(normalizeReading('ʕašaq'),'’ashaq');assert.equal(normalizeReading('bḥəbbək'),'bhebbek');assert.equal(normalizeReading('café'),'cafe');
-  for(const bad of ['3omri','عمري','ʿomri!','','  ','omri.','x'.repeat(65),'ß',null])assert.equal(normalizeReading(bad),null,bad);
+  assert.equal(normalizeReading('3and'),'’and');assert.equal(normalizeReading('7abiibi'),'habiibi');
+  for(const bad of ['9albi','8aal','عمري','ʿomri!','','  ','omri.','x'.repeat(65),'ß',null])assert.equal(normalizeReading(bad),null,bad);
   const fails=[
     reply(doc,'tunisian',readings),
-    reply(doc,'egyptian',{...readings,u2:['inta','3omri','ya']}),
+    reply(doc,'egyptian',{...readings,u2:['inta','9omri','ya']}),
     good.replace('"w3":"ya"}','"w3":"ya","w4":"x"}'),
     JSON.stringify({dialect:'egyptian',lines:{u1:{w1:'x'}}}),
     good.replace('{"dialect"','{"dialect":"gulf","dialect"'),

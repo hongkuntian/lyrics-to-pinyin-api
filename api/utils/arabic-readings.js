@@ -114,11 +114,14 @@ export function readingRequest(doc,{model=MODEL,effort='high'}={}) {
 // Scholarly transliteration letters a model sometimes writes for formal Arabic, in this scheme's spelling.
 const SCHOLARLY={ā:'aa',â:'aa',ī:'ii',î:'ii',ū:'uu',û:'uu',ē:'ee',ō:'oo',ḥ:'h',ṣ:'s',ḍ:'d',ṭ:'t',ẓ:'z',ḏ:'dh',ṯ:'th',
   ḫ:'kh',ġ:'gh',š:'sh',ǧ:'j',ž:'zh',č:'ch'};
+// Arabizi digits with one meaning each; 8 and 9 stand for different letters and are refused.
+const ARABIZI={2:'’',3:'’',5:'kh',6:'t',7:'h'};
 export function normalizeReading(value) {
   if(typeof value!=='string')return null;
   // Long-vowel and dotted letters first; then any other accent (é, ə) is dropped to its plain letter.
   const text=value.normalize('NFC').toLowerCase().replace(/['‘ʼʿʾʔʕ`´ʹ]/gu,'’')
     .replace(/[āâīîūûēōḥṣḍṭẓḏṯḫġšǧžč]/gu,c=>SCHOLARLY[c]).replace(/[əɛ]/gu,'e').replace(/ɔ/gu,'o').replace(/ı/gu,'i')
+    .replace(/[23567]/gu,d=>ARABIZI[d])
     .normalize('NFD').replace(/\p{M}/gu,'').replace(/\s+/gu,' ').trim();
   return text.length<=64&&/^(?=[^ ]*[a-z])[a-z’-]+(?: [a-z’-]+)*$/u.test(text)?text:null;
 }
