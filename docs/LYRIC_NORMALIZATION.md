@@ -203,8 +203,12 @@ unknown English/Japanese/Korean notices, quotations and sung copyright prose
 remain readable under the notice classifier. Notice recognition uses no
 row-position, timestamp or first-N heuristic; edge colon credits are separate.
 
-The Chinese rights grammar consumes a formal rights holder, missing permission
-or authorization, a prohibition and a bounded list of explicit use actions. The
+The Chinese rights grammar consumes an optional formal rights holder, missing
+permission or authorization, a prohibition and a bounded list of explicit use
+actions. The holder became optional for QQ's 全世界的雨 (707587181), which opens
+with the bare `未经许可，不得翻唱或使用` (owner decision BC-D2, 2026-12-10);
+an informal holder (`未经你的许可不得使用`), another verb of consent (`未经允许`)
+or a sung object (`不得翻唱你的梦`) keeps the row. The
 longer declaration form consumes the rights-reservation clause, the same
 permission/use clause (including an optional parenthesized action enumeration),
 and an optional exact AI-training prohibition sentence. The existing complete

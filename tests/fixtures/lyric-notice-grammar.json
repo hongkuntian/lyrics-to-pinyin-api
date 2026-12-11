@@ -23,6 +23,10 @@
     {
       "text": "10亿现金激励，千亿流量扶持！",
       "provenance": "NetEase /lyric/new?id=1442508316 fetched 2026-11-17. Out-of-duration footer at 99:00 follows 56 vocal rows for exact Spotify 0IWeil6nmTB1YjEksoOHvW (277612 ms). Untimed promotional rows disabled synchronization eligibility."
+    },
+    {
+      "text": "未经许可，不得翻唱或使用",
+      "provenance": "QQ 707587181 (songmid 000R5lKk0KJBgG) qrc for 全世界的雨 (《八仙！》电影主题曲) / 周深, Ella陈嘉桦, served for exact Spotify 12q8LH0H5fweYlJXmArgVC (248204 ms), fetched 2026-12-10. Untimed opening row at 13.22 s, before the first sung row; the reported-song corpus case spotify-12q8LH0H5fweYlJXmArgVC-app-remote replays it. Other holder-less variants are synthetic."
     }
   ],
   "hidden": [
@@ -57,7 +61,11 @@
     "10亿现金激励，千亿流量扶持！",
     "１０億現金激勵，千億流量扶持！",
     "5亿现金激励,100亿流量扶持",
-    "一百亿现金激励,千亿流量扶持！"
+    "一百亿现金激励,千亿流量扶持！",
+    "未经许可，不得翻唱或使用",
+    "【未經許可，不得翻唱或使用】",
+    "未经书面授权，禁止复制、转载。",
+    "未获许可不得翻唱翻录或使用"
   ],
   "preserved": [
     "本作品声明，著作权是我写的歌，权利保留在你的心里",
@@ -155,6 +163,12 @@
     "现金激励，流量扶持",
     "我唱10亿现金激励，千亿流量扶持！",
     "Unknown performer：本歌曲来自〖网易音乐人〗",
-    "本歌曲来自〖网易音乐人〗\n10亿现金激励，千亿流量扶持！"
+    "本歌曲来自〖网易音乐人〗\n10亿现金激励，千亿流量扶持！",
+    "未经许可不得离开",
+    "未经许可，不得翻唱你的梦",
+    "未经允许，不得翻唱或使用",
+    "你未经许可不得使用",
+    "未经的许可不得使用",
+    "未经许可，不得翻唱或使用今晚的歌"
   ]
 }
