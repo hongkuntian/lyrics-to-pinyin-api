@@ -368,9 +368,12 @@ character, no document alias (credited, roster, reviewed, inferred or generic)
 names it, the letter labels no other row (each `/`, `／`, `&` or `、` part counts),
 and the row has text on both sides of its colon. `lyricCreditRoles` takes a run
 of weak cues, with blanks, notices, instrumental markers and music notes between
-them, as credits only when the first row inward after the run is a credit or an
-unprotected colon row. Otherwise the scan stops as before. Weak cues are no lyric
-body for the all-colon guard, and canonical performed bodies stay protected.
+them, as credits only when the first row inward after the run is a recognized
+credit or the opening heading, and only when the sheet has another lyric body
+(music-note placeholders don't count). An unknown colon row past the run may be
+sung, so it does not close the run. Otherwise the scan stops as before; without a
+weak cue to demote, the edge scan decides exactly as before. Canonical performed
+bodies stay protected.
 `hasEmbeddedLyricCredits` uses the same sets, so a stored document asks for the
 targeted refresh. The app mirrors the rule in `LyricDisplayContent`.
 
@@ -383,7 +386,7 @@ Reach (offline replay, 2026-12-10): 17 of 1,152 stored documents change, 45 rows
 hide, none appear, and no sung row hides. All 17 ask for the targeted refresh;
 15 did not before. The shared `performer-cue-grammar.json` cases keep cues on the
 first and last sung rows, recurring letters, credited one-letter singers, `合`, a
-`萧`/`杨` duet and a cue that is the only body.
+`萧`/`杨` duet, a cue before an unknown colon row and a cue that is the only body.
 
 ## Singer cues and opening song titles
 

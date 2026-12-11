@@ -318,25 +318,29 @@ export function lyricCreditRoles(lines,options={},protectedIndices=new Set(),wea
   if(heading>=0)result.set(heading,'recording_heading');
   const transparent=(text,i)=>result.has(i)||!text||classifyLyricNotice(text)||isInstrumentalMarker(text)||isMusicNotePlaceholder(text);
   // Do not erase an all-colon dialogue when there is no identifiable lyric body.
-  // A weak cue is a colon row like any other here, so it is no body either.
-  const hasBody=lines.some((line,i)=>{
-    const text=(line.text??'').trim();
-    return text&&(protectedIndices.has(i)&&!weakCues.has(i)||(!transparent(text,i)&&!isEdgeColon(text)));
-  });
+  const body=(i,weak)=>{
+    const text=(lines[i].text??'').trim();
+    return Boolean(text)&&(protectedIndices.has(i)&&(weak||!weakCues.has(i))||(!transparent(text,i)&&!isEdgeColon(text)));
+  };
+  const hasBody=lines.some((_,i)=>body(i,true));
+  // A weak cue becomes a credit only beside another lyric body, so a sheet
+  // whose only sung row is that cue keeps it.
+  const hasOtherBody=lines.some((_,i)=>body(i,false));
   const filler=i=>{
     const text=(lines[i].text??'').trim();
     return !protectedIndices.has(i)&&(!text||classifyLyricNotice(text)||isInstrumentalMarker(text)||isMusicNotePlaceholder(text));
   };
-  const credit=i=>!protectedIndices.has(i)&&(result.has(i)||isEdgeColon((lines[i].text??'').trim()));
   const inside=i=>i>=0&&i<lines.length;
   for(const direction of hasBody?[1,-1]:[]) {
     for(let i=direction===1?0:lines.length-1;inside(i);i+=direction) {
       // A weak cue (and any beside it) continues the block only when the
-      // first row past them is a credit. Before a sung row it stays a cue.
+      // first row past them is a recognized credit or the opening heading.
+      // Before a sung row, or an unknown colon row that may be sung, it
+      // stays a cue.
       if(weakCues.has(i)) {
         let next=i;
         while(inside(next)&&(weakCues.has(next)||filler(next)))next+=direction;
-        if(!inside(next)||!credit(next))break;
+        if(!hasOtherBody||!inside(next)||protectedIndices.has(next)||!result.has(next))break;
         for(let k=i;k!==next;k+=direction)if(weakCues.has(k))result.set(k,'production_credit');
         i=next-direction;continue;
       }
