@@ -1260,7 +1260,7 @@
     "latency": "instant",
     "faithful": true
    },
-   "note": "Production still serves the stored QQ documents 1e32d9cb (request 679f5e19, 258625 ms) and 9270d3b0 (request c2323400, 258627 ms) with 47 rows and speaker 萧 until this backend deploys and both requests are refreshed. Before the fix the same sheet cleans to 47 rows, so the row ceiling fails without it."
+   "note": "Since backend a7c1659 deployed and both requests were refreshed on 2026-12-11, production serves QQ 433696029 documents 9cdcc586 (request 679f5e19, 258625 ms) and 11c88957 (request c2323400, 258627 ms): 41 word-timed rows and 23 credits, replacing 1e32d9cb and 9270d3b0 (47 rows, 18 credits). Before the fix the same sheet cleans to 47 rows, so the row ceiling fails without it."
   }
  ],
  "unrecorded": {
