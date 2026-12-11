@@ -551,3 +551,43 @@ test('a heading naming a cut or a style after its medium is another edition\'s, 
     assert.deepEqual(cleanLyrics(input,{title:'Synthetic',artist:'Test',artists:['Test']}).lines,kept?input.lines:input.lines.slice(1),heading);
   }
 });
+
+// QQ 433696029 (云之羽, served for Spotify 4BIday5gdHWGTfALlisMZj) opens with
+// 23 credit rows. `萧：丁晓逵` credits the bamboo flute's player (箫, spelled
+// with the surname), and it once read as a singer cue that stopped the
+// opening scan: the four unrecognized credits and the 「」 notice after it
+// stayed sung. Sung rows here are authored.
+const yunzhiyuHead=['云之羽 (《云之羽》影视剧主题曲) - 张杰','词：顾晓声','曲：栗锦@韶愔音乐','编曲：蔡文玺','制作人：栗锦@韶愔音乐',
+  '联合制作人：张杰','琵琶：孙莹','萧：丁晓逵','弦乐：国际首席爱乐乐团','弦乐监制：李朋','配唱制作人/人声编辑：顾晓声/吴身宝@Soundhub Studios',
+  '和声编写/和声：栗锦@韶愔音乐','vocal工程处理：陈聪','人声录音室：未来·福录音室 FUTURE·LIVE STUDIO','人声录音师：吴身宝@Soundhub Studios',
+  '录音室：九紫天诚/BLY Studios/金田录音棚','录音师：栗锦@韶愔音乐/岳艮/Frank Li/赵水琦','混音/母带工程师：郝昕','混音室：昕声音乐工作室 s.i.n studio',
+  '统筹：周智/聂新蕾','总监制：王锋','OP：韶愔音乐娱乐（北京）有限公司','音乐出品发行：韶愔音乐娱乐（北京）有限公司','「未经著作权人许可 不得翻唱 翻录或使用」'];
+test('an opening credit block takes a one-letter instrument credit that no singer evidence vouches for',()=>{
+  const context={title:'云之羽 (《云之羽》影视剧主题曲)',artist:'张杰',artists:['张杰']};
+  const data={source:'qq',lines:rows([...yunzhiyuHead,'一起唱','慢慢听','一起唱'])};
+  const result=cleanLyrics(data,context);
+  assert.deepEqual(result.lines.map(line=>line.text),['一起唱','慢慢听','一起唱']);
+  assert.deepEqual(result.lines.map(line=>line.timestamp),data.lines.slice(-3).map(line=>line.timestamp));
+  assert.deepEqual(result.lyricStructure.speakers,[]);
+  assert.deepEqual(result.lyricStructure.annotations,[]);
+  assert.ok(result.credits.some(c=>c.role==='萧'&&c.contributors.join()==='丁晓逵'));
+  assert.equal(result.credits.length,yunzhiyuHead.length-1);
+  assert.deepEqual(cleanLyrics(result,context),result);
+  assert.equal(hasEmbeddedLyricCredits({lines:data.lines.map(line=>({original:line.text}))},context),true);
+  assert.equal(hasEmbeddedLyricCredits({lines:result.lines.map(line=>({original:line.text})),song_details:{credits:result.credits},
+    metadata:{lyric_structure:result.lyricStructure}},context),false);
+});
+test('the stored 云之羽 document that kept the misread cue asks for a refresh',()=>{
+  // Production document 1e32d9cb… as stored on 2026-12-11: the cue's body is
+  // a canonical performed row, so only the rows behind it can show the damage.
+  const head=['萧：丁晓逵','和声编写/和声：栗锦@韶愔音乐','vocal工程处理：陈聪','总监制：王锋','音乐出品发行：韶愔音乐娱乐（北京）有限公司',
+    '「未经著作权人许可 不得翻唱 翻录或使用」','一起唱','慢慢听'];
+  const sourceRows=head.map((text,i)=>({text,timestamp:i*4+1}));
+  const structure={version:LYRIC_NORMALIZATION_VERSION,speakers:[{id:'S1',displayName:'萧',sourceLabel:'萧'}],sourceRows,
+    annotations:[{kind:'performer_cue',speakerID:'S1',sourceIndex:0,sourceLabel:'萧'}],
+    occurrences:head.map((text,i)=>({sourceID:`L${String(i+1).padStart(4,'0')}`,sourceIndex:i,sourceText:text,
+      lyricText:i?text:'丁晓逵',sourcePrefix:i?'':'萧：',speakerID:'S1',startsTurn:i===0}))};
+  const lines=structure.occurrences.map(o=>({original:o.lyricText}));
+  assert.equal(hasEmbeddedLyricCredits({lines,metadata:{lyric_structure:structure},
+    song:{title:{original:'云之羽'},artist:{original:'张杰'}}}),true);
+});

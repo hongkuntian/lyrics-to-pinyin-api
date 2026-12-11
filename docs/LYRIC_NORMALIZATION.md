@@ -196,8 +196,10 @@ and installed app build remain unverified; the mirrored corpus retains the
 observed row separately from synthetic variants and preservation cases.
 
 Rows containing CR, LF, VT, FF, NEL, LS or PS are not notices. At most one
-balanced outer `[]` or `【】` pair is admitted; malformed, mixed or nested square
-wrappers preserve the row. Round parentheses remain meaningful inside the legal
+balanced outer pair from the policy's `wrappers` list (`[]`, `【】`, `「」`, `『』`)
+is admitted, before script conversion, because `chinese-conv` turns `『』` into
+`‘’`. Any wrapper character left inside the row preserves it, so malformed,
+mixed, nested and inner-quoted forms stay readable. Round parentheses remain meaningful inside the legal
 use-action clause. Arbitrary bracketed words, background vocals in parentheses,
 unknown English/Japanese/Korean notices, quotations and sung copyright prose
 remain readable under the notice classifier. Notice recognition uses no
@@ -224,9 +226,18 @@ permission/use clause (including an optional parenthesized action enumeration),
 and an optional exact AI-training prohibition sentence. The existing complete
 owner declaration remains recognized. Unconsumed prose preserves the entire
 row; the former `本作品声明 ... 著作权 ... 权利保留` wildcard rule is removed.
-Promotion recognition is limited to the evidenced `银河计划X星斗推` campaign
-template with normalized X/×, script, width and spacing. Unknown A×B rows remain
-lyrics. Production-role credits continue to use their separate complete-label
+Promotion recognition is limited to evidenced campaign templates: `银河计划X星斗推`
+with normalized X/×, script, width and spacing; Kugou's `酷狗音乐人•星曜计划`
+(with `•`, `·` or `・`) and `听歌就在中国酷狗*星曜计划`; and NetEase's
+`网易云音乐特别企划“<series>”` with a 1 to 12 character series name. Unknown A×B
+rows and other campaign wording remain lyrics.
+
+The owner's 云之羽 / 张杰 report (QQ 433696029, 2026-12-10) showed
+`「未经著作权人许可 不得翻唱 翻录或使用」` in corner quotes. A read-only replay of
+the 1,152 stored documents found that sentence in corner quotes in 7 documents,
+the Kugou template in 6 and the NetEase template in 1, each on its own row
+beside credits. The former preservation case `「未经著作权人许可不得使用」` is now
+hidden; sung corner quotes (`「我只能 错过你」`) stay. Production-role credits continue to use their separate complete-label
 grammar, including English role labels.
 
 `tests/fixtures/lyric-notice-grammar.json` separates observed rows, each with
@@ -344,6 +355,35 @@ fresh normalization, targeted cache refresh and generation preflight; native
 projection also handles offline saved sources without rebinding their IDs,
 word timing or translations. `edgeColonCases` covers both edges, single rows,
 metadata separators, interior speech, performed prefixes and repeated cleanup.
+
+### One-letter labels inside an edge credit block
+
+QQ's 云之羽 opens with 23 credits, one of them `萧：丁晓逵`: the bamboo flute (箫)
+written with the surname 萧. The single-Han singer rule read it as a cue, kept
+`丁晓逵` as a lyric under speaker 萧, and the protected cue stopped the head scan
+before `和声编写/和声`, `vocal工程处理`, `总监制` and `音乐出品发行`.
+
+`weakCueIndices` marks a protected printed cue as weak when its label is one Han
+character, no document alias (credited, roster, reviewed, inferred or generic)
+names it, the letter labels no other row (each `/`, `／`, `&` or `、` part counts),
+and the row has text on both sides of its colon. `lyricCreditRoles` takes a run
+of weak cues, with blanks, notices, instrumental markers and music notes between
+them, as credits only when the first row inward after the run is a credit or an
+unprotected colon row. Otherwise the scan stops as before. Weak cues are no lyric
+body for the all-colon guard, and canonical performed bodies stay protected.
+`hasEmbeddedLyricCredits` uses the same sets, so a stored document asks for the
+targeted refresh. The app mirrors the rule in `LyricDisplayContent`.
+
+The report also added observed roles to `lyric-credit-policy.json`: `总监制`,
+`音乐总监制`, `项目统筹`, `总统筹`, `总策划`, `企划`, `和声编写/和声`, `箫`,
+`单簧管`, `人声`/`vocal` `工程处理`, `出品发行` and `营销推广`, with their English
+labels. `萧` is not a role because it is a surname (萧敬腾).
+
+Reach (offline replay, 2026-12-10): 17 of 1,152 stored documents change, 45 rows
+hide, none appear, and no sung row hides. All 17 ask for the targeted refresh;
+15 did not before. The shared `performer-cue-grammar.json` cases keep cues on the
+first and last sung rows, recurring letters, credited one-letter singers, `合`, a
+`萧`/`杨` duet and a cue that is the only body.
 
 ## Singer cues and opening song titles
 

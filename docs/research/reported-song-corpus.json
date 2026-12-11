@@ -1217,6 +1217,50 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-4BIday5gdHWGTfALlisMZj-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/4BIday5gdHWGTfALlisMZj",
+   "report": {
+    "date": "2026-12-10",
+    "summary": "Credit rows showed as lyrics at the top: 丁晓逵 (the flute credit 萧：丁晓逵 read as a singer cue), 和声编写/和声：栗锦@韶愔音乐, vocal工程处理：陈聪, 总监制：王锋, 音乐出品发行：韶愔音乐娱乐（北京）有限公司 and the notice 「未经著作权人许可 不得翻唱 翻录或使用」; the one-letter cue in the opening credits now continues the credit block, the new roles are credits and the corner-quoted notice is hidden"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "4BIday5gdHWGTfALlisMZj",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "云之羽（《云之羽》影视剧主题曲）",
+      "artists": [
+       "Jason Zhang"
+      ],
+      "artist_ids": [
+       "75udD9hen8NeHTe92rUNLa"
+      ],
+      "album": "云之羽（《云之羽》影视剧主题曲）",
+      "duration_ms": 258625
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:433696029",
+    "minRows": 41,
+    "maxRows": 41
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-4BIday5gdHWGTfALlisMZj-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-11T07:23:05.478Z",
+    "backendCommit": "6077a4c008f9a28b8f74feb268eaa2cdbbdbc22d",
+    "latency": "instant",
+    "faithful": true
+   },
+   "note": "Production still serves the stored QQ documents 1e32d9cb (request 679f5e19, 258625 ms) and 9270d3b0 (request c2323400, 258627 ms) with 47 rows and speaker 萧 until this backend deploys and both requests are refreshed. Before the fix the same sheet cleans to 47 rows, so the row ceiling fails without it."
   }
  ],
  "unrecorded": {

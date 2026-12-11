@@ -243,9 +243,31 @@ function openingHeadingIndex(lines,options,skipping=new Set(),protectedIndices=n
   }
   return -1;
 }
+// A single-line `label: body` row with text on both sides of the colon.
+const isEdgeColon=text=>{
+  const parts=!/[\r\n\v\f\u0085\u2028\u2029]/u.test(text)&&text.match(/^([^:：]+)[:：](.*)$/u);
+  return Boolean(parts&&parts[1].trim()&&parts[2].trim());
+};
+// A one-letter Han label reads as a singer's abbreviation (光 for 光良) even
+// when the credit doesn't name that singer. Such a cue is weak when nothing
+// else vouches for it: the letter is no credited, reviewed or recurring
+// singer's name and no part label, and it labels no other row. QQ's 云之羽
+// prints the bamboo flute's player as `萧：丁晓逵` (箫, misspelled with the
+// surname) inside its opening credits; singers' letters recur (光, 曹).
+function weakCueIndices(lines,aliases,cues,excluded=new Set()) {
+  const prefixes=lines.map((line,index)=>excluded.has(index)?null:labelPrefix((line.text??'').trim()));
+  const uses=new Map();
+  for(const prefix of prefixes)for(const part of prefix?prefix.label.split(/\s*[/／&、]\s*/u):[])
+    uses.set(labelKey(part),(uses.get(labelKey(part))??0)+1);
+  return new Set([...cues].filter(i=>{
+    const key=labelKey(prefixes[i]?.label??'');
+    return /^\p{Script=Han}$/u.test(key)&&!aliases.has(key)&&uses.get(key)===1&&isEdgeColon((lines[i].text??'').trim());
+  }));
+}
 // Short role labels can also introduce sung words. Require a compact personal
 // name and corroboration from the surrounding credits, never a fixed header size.
-export function lyricCreditRoles(lines,options={},protectedIndices=new Set()) {
+// `weakCues` are protected cues that an edge credit block may still take.
+export function lyricCreditRoles(lines,options={},protectedIndices=new Set(),weakCues=new Set()) {
   const aliases=performerAliases(options),result=new Map(),candidates=new Map();
   lines.forEach((line,i)=>{
     if(protectedIndices.has(i)) return;
@@ -287,8 +309,6 @@ export function lyricCreditRoles(lines,options={},protectedIndices=new Set()) {
   // A colon row at a document edge is enough evidence of a credit, even for
   // unknown roles and names. Ordinary vocals bound the two runs. Keep this on
   // the shared classifier path so cache refresh and generation preflight agree.
-  const edgeParts=text=>!/[\r\n\v\f\u0085\u2028\u2029]/u.test(text)&&text.match(/^([^:：]+)[:：](.*)$/u);
-  const isEdgeColon=text=>{const parts=edgeParts(text);return Boolean(parts&&parts[1].trim()&&parts[2].trim());};
   const skipped=new Set(lines.flatMap((line,i)=>{
     const text=(line.text??'').trim();
     return result.has(i)||classifyLyricNotice(text)||isInstrumentalMarker(text)||isMusicNotePlaceholder(text)
@@ -298,12 +318,28 @@ export function lyricCreditRoles(lines,options={},protectedIndices=new Set()) {
   if(heading>=0)result.set(heading,'recording_heading');
   const transparent=(text,i)=>result.has(i)||!text||classifyLyricNotice(text)||isInstrumentalMarker(text)||isMusicNotePlaceholder(text);
   // Do not erase an all-colon dialogue when there is no identifiable lyric body.
+  // A weak cue is a colon row like any other here, so it is no body either.
   const hasBody=lines.some((line,i)=>{
     const text=(line.text??'').trim();
-    return text&&(protectedIndices.has(i)||(!transparent(text,i)&&!isEdgeColon(text)));
+    return text&&(protectedIndices.has(i)&&!weakCues.has(i)||(!transparent(text,i)&&!isEdgeColon(text)));
   });
+  const filler=i=>{
+    const text=(lines[i].text??'').trim();
+    return !protectedIndices.has(i)&&(!text||classifyLyricNotice(text)||isInstrumentalMarker(text)||isMusicNotePlaceholder(text));
+  };
+  const credit=i=>!protectedIndices.has(i)&&(result.has(i)||isEdgeColon((lines[i].text??'').trim()));
+  const inside=i=>i>=0&&i<lines.length;
   for(const direction of hasBody?[1,-1]:[]) {
-    for(let i=direction===1?0:lines.length-1;i>=0&&i<lines.length;i+=direction) {
+    for(let i=direction===1?0:lines.length-1;inside(i);i+=direction) {
+      // A weak cue (and any beside it) continues the block only when the
+      // first row past them is a credit. Before a sung row it stays a cue.
+      if(weakCues.has(i)) {
+        let next=i;
+        while(inside(next)&&(weakCues.has(next)||filler(next)))next+=direction;
+        if(!inside(next)||!credit(next))break;
+        for(let k=i;k!==next;k+=direction)if(weakCues.has(k))result.set(k,'production_credit');
+        i=next-direction;continue;
+      }
       if(protectedIndices.has(i))break;
       const text=(lines[i].text??'').trim();
       if(transparent(text,i))continue;
@@ -329,12 +365,14 @@ export function hasEmbeddedLyricCredits(response,options={}) {
   // Public speaker IDs and unchecked prefix flags are not canonical evidence.
   const canonicalValid=validLyricStructure(structure,response?.lines??[]);
   const performedBodies=new Set(canonicalValid?structure.occurrences.flatMap((occurrence,index)=>occurrence.sourcePrefix?[index]:[]):[]);
-  const protectedIndices=performedCueIndices(lines,documentPerformerAliases(lines,context,performedBodies),performedBodies);
+  const aliases=documentPerformerAliases(lines,context,performedBodies);
+  const protectedIndices=performedCueIndices(lines,aliases,performedBodies);
+  const weakCues=weakCueIndices(lines,aliases,protectedIndices,performedBodies);
   const hasPrintedCues=protectedIndices.size>0;
   if(canonicalValid)
     structure.occurrences.forEach((o,i)=>{if(o.sourcePrefix)protectedIndices.add(i);});
   const canonicalCues=canonicalValid?new Set(structure.annotations.map(a=>a.sourceIndex)):new Set();
-  return hasPrintedCues||lyricCreditRoles(lines,context,protectedIndices).size>0
+  return hasPrintedCues||lyricCreditRoles(lines,context,protectedIndices,weakCues).size>0
     ||lines.some((line,i)=>!protectedIndices.has(i)&&classifyLyricNotice(line.text))
     ||(Array.isArray(structure?.sourceRows)&&structure.sourceRows.some((row,i)=>!canonicalCues.has(i)&&classifyLyricNotice(row?.text)));
 }
@@ -369,8 +407,9 @@ export function normalizeLyricAnnotations(data,options={}) {
   const performedBodies=new Set(reusable?previous.occurrences.flatMap((occurrence,index)=>occurrence.sourcePrefix?[index]:[]):[]);
   const aliases=documentPerformerAliases(input,options,performedBodies);
   const protectedIndices=performedCueIndices(input,aliases,performedBodies);
+  const weakCues=weakCueIndices(input,aliases,protectedIndices,performedBodies);
   if(reusable)previous.occurrences.forEach((o,i)=>{if(o.sourcePrefix)protectedIndices.add(i);});
-  const creditRoles=lyricCreditRoles(input,{...options,headingAlreadyRemoved:reusable&&data.credits?.some(c=>c.role==='Recording')},protectedIndices);
+  const creditRoles=lyricCreditRoles(input,{...options,headingAlreadyRemoved:reusable&&data.credits?.some(c=>c.role==='Recording')},protectedIndices,weakCues);
   const annotations=reusable?[...previous.annotations]:[];
   const speakers=reusable?previous.speakers.map(s=>({...s})):[];
   const speakerFor=(label,names)=>{
@@ -388,8 +427,10 @@ export function normalizeLyricAnnotations(data,options={}) {
     const sourceIndex=original?.sourceIndex??i,sourceText=original?.sourceText??line.text;
     const strippedPrefix=Boolean(original?.sourcePrefix);
     const text=/[\r\n\v\f\u0085\u2028\u2029]/u.test(line.text)?line.text:line.text.trim();
-    const notice=protectedIndices.has(i)?null:classifyLyricNotice(line.text);
-    const role=protectedIndices.has(i)?null:notice??creditRoles.get(i);
+    // A protected cue is performed unless an edge block took it as a credit.
+    const performed=protectedIndices.has(i)&&!creditRoles.has(i);
+    const notice=performed?null:classifyLyricNotice(line.text);
+    const role=performed?null:notice??creditRoles.get(i);
     if(!text || role || (!strippedPrefix && (isInstrumentalMarker(text) || isMusicNotePlaceholder(text)))) {
       if(role && !notice) {
         const match=text.match(/^([^:：]+)[:：]\s*(.+)$/u);
