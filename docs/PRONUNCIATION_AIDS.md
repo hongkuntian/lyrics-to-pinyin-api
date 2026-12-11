@@ -142,7 +142,9 @@ whose reservation alone is more than half the emergency daily cap
 (`configure-emergency --daily-usd`), or more than the whole emergency monthly, daily or monthly budget, fails as
 `reading_reservation_too_large` instead of waiting:
 with the $5 default that is about 300 distinct words; reading every song up to 600 words needs an
-emergency daily cap of about $10. `LYRICA_GENERATED_READINGS_DAILY` (default 20) and
+emergency daily cap of about $10. "Too large" is measured against the budget when the job is claimed: a
+song failed while a budget was lowered stays failed after it is raised again, until
+`retry-pronunciation` requeues it. `LYRICA_GENERATED_READINGS_DAILY` (default 20) and
 `LYRICA_GENERATED_READINGS_MONTHLY` (default 200) cap new jobs.
 
 Spend the provider may have charged without reporting it (a timeout, a server error, a worker
