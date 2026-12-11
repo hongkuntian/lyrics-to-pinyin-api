@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {makeDocument} from '../../api/utils/song-library/document.js';
 import {profileFor} from '../../api/utils/pronunciation-aids.js';
-import {arabicSegments,latinPunctuation,readingUnits,readingEligible,readingRequest,parseReadings,normalizeReading,
+import {arabicSegments,latinPunctuation,readingUnits,readingEligible,readingRequest,readingRequests,readingParts,parseReadings,normalizeReading,
   arabicAnnotation,generateArabicReadings,ARABIC_READING_ENGINE,MAX_ARABIC_WORDS} from '../../api/utils/arabic-readings.js';
 import {validateSchema} from '../contracts/schema-validator.js';
 
@@ -36,7 +36,7 @@ test('a request reads each distinct Arabic line once, with words cut by the serv
   const doc=arabicDoc(lines),{units}=readingUnits(doc);
   assert.deepEqual(units.map(u=>[u.id,u.words]),[['u1',['قلبي','معاك','في','كل','مكان']],['u2',['إنت','عمري','يا']],['u3',['يا','حبيبيييي','خليك','جنبي']]]);
   const body=readingRequest(doc);
-  assert.equal(body.model,'gpt-6-astra');assert.deepEqual(body.reasoning,{effort:'medium'});assert.equal(body.max_output_tokens,6000+16*12);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
+  assert.equal(body.model,'gpt-6-astra');assert.deepEqual(body.reasoning,{effort:'medium'});assert.equal(body.max_output_tokens,6000+30*12);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
   const schemaLines=body.text.format.schema.properties.lines;
   assert.deepEqual(schemaLines.required,['u1','u2','u3']);
   assert.deepEqual(schemaLines.properties.u2.required,['w1','w2','w3']);
@@ -46,8 +46,8 @@ test('a request reads each distinct Arabic line once, with words cut by the serv
   assert.ok(readingEligible(doc));
   assert.equal(readingEligible(arabicDoc(['keep it'])),false);
   assert.equal(readingEligible(arabicDoc(lines,'fa')),false);
-  const long=['قلب','حب','نور','ليل','عين'].map(word=>Array(400).fill(word).join(' '));
-  assert.ok(5*400>MAX_ARABIC_WORDS);assert.equal(readingEligible(arabicDoc(long)),false);assert.ok(readingEligible(arabicDoc(long.slice(0,4))));
+  const long=['قلب','حب','نور','ليل','عين'].map(word=>Array(250).fill(word).join(' '));
+  assert.ok(5*250>MAX_ARABIC_WORDS);assert.equal(readingEligible(arabicDoc(long)),false);assert.ok(readingEligible(arabicDoc(long.slice(0,4))));
 });
 test('a reply must give exactly one Latin reading per word',()=>{
   const doc=arabicDoc(lines),good=reply(doc,'egyptian',readings);
@@ -95,4 +95,39 @@ test('generation sends the frozen request and parses the provider reply with the
     output:[{type:'message',content:[{type:'output_text',text:'{"dialect":"egyptian","lines":{}}'}]}]}));
   await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:broken}),e=>e.code==='invalid_reading_response'&&e.actualMicros===63);
   await assert.rejects(generateArabicReadings(doc,{fetchFn}),/generation_not_configured/);
+});
+
+test('a long song is read in parallel parts that each see the whole song; spend and variety are merged',async()=>{
+  // Seven distinct lines of 12 words: parts of 60 words hold five lines, then two.
+  const words=['قلب','حب','نور','ليل','عين','بحر','ورد','شمس','قمر','نجم','درب','باب'];
+  const long=Array.from({length:7},(_,i)=>words.map(w=>w+'ي'.repeat(i)).join(' '));
+  const doc=arabicDoc([...long,long[0]]);
+  assert.deepEqual(readingParts(doc).map(part=>part.map(u=>u.id)),[['u1','u2','u3','u4','u5'],['u6','u7']]);
+  assert.equal(readingRequests(arabicDoc(lines)).length,1);
+  assert.deepEqual(readingRequests(arabicDoc(lines))[0],readingRequest(arabicDoc(lines)));
+  const bodies=readingRequests(doc);
+  assert.equal(bodies.length,2);
+  const second=JSON.parse(bodies[1].input[0].content);
+  assert.deepEqual(second.song,long);assert.deepEqual(second.lines.map(l=>l.id),['u6','u7']);
+  assert.deepEqual(bodies[1].text.format.schema.properties.lines.required,['u6','u7']);
+  assert.match(bodies[1].instructions,/one part of a long song/);assert.doesNotMatch(readingRequest(arabicDoc(lines)).instructions,/one part/);
+  assert.equal(bodies[1].max_output_tokens,6000+30*24);
+  const answer=body=>{
+    const ids=body.text.format.schema.properties.lines.required;
+    const dialect=ids.includes('u1')?'levantine':'egyptian';
+    return {dialect,lines:Object.fromEntries(ids.map(id=>[id,Object.fromEntries(Array.from({length:12},(_,i)=>[`w${i+1}`,`k${'abcdefg'[id.slice(1)-1]}`]))]))};
+  };
+  const fetchFn=async(url,init)=>{const body=JSON.parse(init.body);return new Response(JSON.stringify({model:body.model,service_tier:'default',status:'completed',id:'r',
+    usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(answer(body))}]}]}));};
+  const result=await generateArabicReadings(doc,{apiKey:'test',fetchFn});
+  assert.equal(result.content.dialect,'levantine');
+  assert.deepEqual(Object.keys(result.content.readings),['u1','u2','u3','u4','u5','u6','u7']);
+  assert.equal(result.actualMicros,2*(100*12.5+100*50));
+  const annotation=arabicAnnotation(doc,profileFor('ar-latin'),'e'.repeat(64),result.content);
+  assert.equal(annotation.lines[6].text,Array(12).fill('kg').join(' '));
+  // One part failing fails the song, and its spend still counts.
+  let calls=0;
+  const flaky=async(url,init)=>++calls===2?new Response(JSON.stringify({model:'gpt-6-astra',service_tier:'default',status:'completed',
+    usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]})):fetchFn(url,init);
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:flaky}),e=>e.code==='invalid_reading_response'&&e.actualMicros===2*6250);
 });

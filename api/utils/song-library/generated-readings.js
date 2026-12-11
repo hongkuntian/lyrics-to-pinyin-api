@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {arabicAnnotation,generateArabicReadings,readingEligible,readingRequest} from '../arabic-readings.js';
+import {arabicAnnotation,generateArabicReadings,readingEligible,readingRequests} from '../arabic-readings.js';
 import {pronunciationKey} from '../pronunciation-aids.js';
 import {budget,checkBudget,settleSubmittedOperation} from './spending.js';
 import {LibraryError,SongLibraryStore} from './store.js';
@@ -22,7 +22,7 @@ export function readingLimits(env=process.env) {
   return {daily:validLimit(env.LYRICA_GENERATED_READINGS_DAILY,40),monthly:validLimit(env.LYRICA_GENERATED_READINGS_MONTHLY,400),running:4};
 }
 
-const generators={'ar-latin':{eligible:readingEligible,body:doc=>readingRequest(doc),generate:generateArabicReadings,annotate:arabicAnnotation}};
+const generators={'ar-latin':{eligible:readingEligible,bodies:doc=>readingRequests(doc),generate:generateArabicReadings,annotate:arabicAnnotation}};
 
 export function generatedReadingService(store,{apiKey,limits=readingLimits(),selectionRevision,generate,logger=console}={}) {
   const db=store.db;
@@ -92,7 +92,7 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       }
       const running=await first(tx,`SELECT count(*) AS n FROM pronunciation_jobs WHERE state='running' AND NOT (${expired})`);
       if(Number(running.n)>=limits.running)return null;
-      const body=generator.body(doc),reserved=reservationMicros(body);
+      const bodies=generator.bodies(doc),reserved=bodies.reduce((sum,body)=>sum+reservationMicros(body),0);
       try {checkBudget(settings,await budget(tx),reserved);}
       catch(error) {
         if(!(error instanceof LibraryError&&error.status===429))throw error;
@@ -106,7 +106,7 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
       await tx.query("UPDATE library_spend_operations SET state='submitted',submitted_at=clock_timestamp() WHERE id=$1",[operation]);
       await tx.query(`UPDATE pronunciation_jobs SET state='running',operation_id=$2,started_at=clock_timestamp(),
         attempts=attempts+1,error_code=NULL WHERE id=$1`,[key,operation]);
-      return {operation,attempts:row.attempts+1,body};
+      return {operation,attempts:row.attempts+1,bodies};
     });
   }
 
@@ -117,7 +117,7 @@ export function generatedReadingService(store,{apiKey,limits=readingLimits(),sel
     if(!claimed)return 'deferred';
     const generator=generatorFor(profile);
     let result,error;
-    try {result=await (generate??generator.generate)(doc,{apiKey,body:claimed.body});}
+    try {result=await (generate??generator.generate)(doc,{apiKey,bodies:claimed.bodies});}
     catch(failure) {error=failure;}
     const micros=error?error.actualMicros:result.actualMicros;
     const charged=Number.isSafeInteger(micros)&&micros>=0?micros:null;

@@ -24,7 +24,7 @@ async function setup(t,{generate=generated,limits,lyrics=song,...overrides}={}) 
   const pending=[],calls=[];
   const handler=createSongLibraryHandler({store,selectionRevision:'test',loadLyrics:async()=>lyrics,apiKey:'test',
     waitUntilFn:task=>pending.push(task),logger:{error(){}},
-    readingFactory:(s,options)=>generatedReadingService(s,{...options,limits,generate:async(...args)=>{calls.push(args[1].body);return generate(...args);}}),
+    readingFactory:(s,options)=>generatedReadingService(s,{...options,limits,generate:async(...args)=>{calls.push(args[1].bodies);return generate(...args);}}),
     ...overrides});
   const call=async(body,token='token-a')=>{
     const res={code:200,headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};

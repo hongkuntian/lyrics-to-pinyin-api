@@ -119,7 +119,7 @@ The first request for a song queues one job (`pronunciation_jobs`, migration
 `045-generated-readings.sql`) and answers `202 {state:"running"}` with `Retry-After: 5`; the
 job runs after the response and stores the annotation in `pronunciation_aids`, where every
 later reader gets it with `200 {state:"ready"}`. A song that cannot be read (not Arabic
-enough, over 350 lines or 1,600 words), a closed budget or cap, or a job that failed three
+enough, over 350 lines or 1,000 distinct words), a closed budget or cap, or a job that failed three
 times answers `200 {state:"unavailable"}`; the app then shows no reading line. A refused reply
 retries at once while the reader waits, later failures back off, and a refusal or a changed
 provider configuration is final. Jobs record no reader. Spend is the `pronunciation` kind in

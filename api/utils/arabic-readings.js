@@ -17,7 +17,8 @@ export const ARABIC_READING_EFFORT='medium';
 export const ARABIC_READING_ENGINE=`${ARABIC_READING_MODEL}-${ARABIC_READING_RECIPE}`;
 export const ARABIC_DIALECTS=Object.freeze(['egyptian','levantine','gulf','iraqi','maghrebi','sudanese','yemeni','msa']);
 // One song's words in one request. A long rap verse is about 800 words.
-export const MAX_ARABIC_WORDS=1600;
+// Astra writes up to about 30 output tokens a word, reasoning included; 1,000 words stay under the 32,768 cap.
+export const MAX_ARABIC_WORDS=1000;
 export const MAX_ARABIC_LINES=350;
 
 const graphemes=text=>Array.from(new Intl.Segmenter('und',{granularity:'grapheme'}).segment(text),x=>x.segment);
@@ -100,16 +101,37 @@ Spelling:
 - A foreign word written in Arabic letters is written as the singer pronounces it.
 Return the variety and one reading for each word ID.`;
 
-export function readingRequest(doc,{model=ARABIC_READING_MODEL,effort=ARABIC_READING_EFFORT}={}) {
+// Astra writes about 35 tokens a second, so a song is read in parts of about this many words, in
+// parallel, each part seeing the whole song. A part of 60 words takes about 45 seconds.
+export const READING_PART_WORDS=60;
+const partNote=`
+
+This request is one part of a long song. "song" lists every distinct line of the song, in order, for context: use it to decide the variety, who is speaking and who is addressed. Read only the lines under "lines".`;
+
+/** Distinct lines in song order, cut into parts of at most `maxWords` words (a longer line is a part alone). */
+export function readingParts(doc,maxWords=READING_PART_WORDS) {
+  const parts=[];let part=[],count=0;
+  for(const unit of readingUnits(doc).units) {
+    if(part.length&&count+unit.words.length>maxWords){parts.push(part);part=[];count=0;}
+    part.push(unit);count+=unit.words.length;
+  }
+  if(part.length)parts.push(part);
+  return parts;
+}
+
+export function readingRequest(doc,{model=ARABIC_READING_MODEL,effort=ARABIC_READING_EFFORT,units}={}) {
   const policy=modelPolicy(model);
   if(!policy)throw new LibraryError('generation_configuration_unavailable');
-  const {units}=readingUnits(doc);
+  const all=readingUnits(doc).units;
+  units??=all;
   if(!units.length)throw new LibraryError('invalid_pronunciation_source',422);
+  const part=units.length<all.length;
   const lines=units.map(u=>({id:u.id,text:u.text,words:Object.fromEntries(u.words.map((w,i)=>[`w${i+1}`,w]))}));
-  // The reply is about 8 tokens a word plus reasoning; the reservation follows the song's size.
+  // Measured 18 to 30 output tokens a word with reasoning; the reservation follows the part's size.
   const words=units.reduce((sum,u)=>sum+u.words.length,0);
-  return {model,reasoning:{effort},service_tier:'default',max_output_tokens:Math.min(32768,6000+16*words),store:false,instructions,
-    input:[{role:'user',content:JSON.stringify({...modelNames(doc),lines})}],
+  return {model,reasoning:{effort},service_tier:'default',max_output_tokens:Math.min(32768,6000+30*words),store:false,
+    instructions:part?instructions+partNote:instructions,
+    input:[{role:'user',content:JSON.stringify({...modelNames(doc),...(part?{song:[...new Set(doc.structure.occurrences.map(o=>o.lyricText))]}:{}),lines})}],
     text:{format:{type:'json_schema',name:'arabic_readings_1',strict:true,schema:object({
       dialect:{type:'string',enum:[...ARABIC_DIALECTS]},
       lines:object(Object.fromEntries(units.map(u=>[u.id,object(Object.fromEntries(u.words.map((_,i)=>[`w${i+1}`,{type:'string'}])))])))
@@ -133,8 +155,8 @@ export function normalizeReading(value) {
 }
 
 /** Strictly parse a model reply: one valid reading for every word of every line. */
-export function parseReadings(text,doc) {
-  const value=strictJSON(text),{units}=readingUnits(doc);
+export function parseReadings(text,doc,units=readingUnits(doc).units) {
+  const value=strictJSON(text);
   const fail=detail=>{throw Object.assign(new LibraryError('invalid_reading_response',502),{detail});};
   const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===[...keys].sort().join();
   if(!exact(value,['dialect','lines'])||!ARABIC_DIALECTS.includes(value.dialect))fail('shape');
@@ -168,7 +190,31 @@ export function arabicAnnotation(doc,profile,id,{dialect,readings}) {
     readingRevision:digest({engine:profile.engineVersion,dialect,lines:lines.map(l=>l.segments.map(s=>s.reading))}),dialect,lines};
 }
 
-export async function generateArabicReadings(doc,{apiKey,fetchFn=fetch,body=readingRequest(doc)}={}) {
+/** One request per part; a song of one part sends exactly the request the blind review measured. */
+export const readingRequests=(doc,options)=>{
+  const parts=readingParts(doc);
+  return parts.length===1?[readingRequest(doc,options)]:parts.map(units=>readingRequest(doc,{...options,units}));
+};
+
+/** Read every part in parallel and merge them. Spend is the sum of the parts; unknown if any part's is. */
+export async function generateArabicReadings(doc,{apiKey,fetchFn=fetch,bodies=readingRequests(doc)}={}) {
   if(!apiKey)throw new LibraryError('generation_not_configured',503);
-  return requestStudy(body,{apiKey,fetchFn,parse:text=>parseReadings(text,doc)});
+  const {units}=readingUnits(doc),byID=new Map(units.map(u=>[u.id,u]));
+  const settled=await Promise.allSettled(bodies.map(body=>{
+    const part=Object.keys(body.text.format.schema.properties.lines.properties).map(id=>byID.get(id));
+    return requestStudy(body,{apiKey,fetchFn,parse:text=>parseReadings(text,doc,part)});
+  }));
+  const micros=settled.map(s=>s.status==='fulfilled'?s.value.actualMicros:s.reason.actualMicros);
+  const actualMicros=micros.every(m=>Number.isSafeInteger(m))?micros.reduce((a,b)=>a+b,0):null;
+  const failed=settled.find(s=>s.status==='rejected');
+  if(failed)throw Object.assign(failed.reason,{actualMicros});
+  const results=settled.map(s=>s.value),readings={},votes=new Map();
+  for(const {content} of results) {
+    Object.assign(readings,content.readings);
+    const weight=Object.values(content.readings).reduce((sum,words)=>sum+words.length,0);
+    votes.set(content.dialect,(votes.get(content.dialect)??0)+weight);
+  }
+  // Parts can disagree on the variety; the one that read the most words names it.
+  const dialect=[...votes].sort((a,b)=>b[1]-a[1])[0][0];
+  return {content:{dialect,readings},actualMicros,response:results[0].response};
 }
