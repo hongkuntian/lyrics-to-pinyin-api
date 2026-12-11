@@ -92,6 +92,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "generated": {
+          "description": "True when a model writes the readings once per lyric source; the first request may answer 202 while it runs.",
+          "type": "boolean"
         }
       }
     },
@@ -103,6 +107,19 @@
     },
     "readingRevision": {
       "type": "string"
+    },
+    "dialect": {
+      "description": "Generated profiles only: the Arabic variety the readings follow.",
+      "enum": [
+        "egyptian",
+        "levantine",
+        "gulf",
+        "iraqi",
+        "maghrebi",
+        "sudanese",
+        "yemeni",
+        "msa"
+      ]
     },
     "lines": {
       "type": "array",

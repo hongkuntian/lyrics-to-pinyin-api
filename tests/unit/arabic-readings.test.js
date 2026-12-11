@@ -36,7 +36,7 @@ test('a request reads each distinct Arabic line once, with words cut by the serv
   const doc=arabicDoc(lines),{units}=readingUnits(doc);
   assert.deepEqual(units.map(u=>[u.id,u.words]),[['u1',['قلبي','معاك','في','كل','مكان']],['u2',['إنت','عمري','يا']],['u3',['يا','حبيبيييي','خليك','جنبي']]]);
   const body=readingRequest(doc);
-  assert.equal(body.model,'gpt-6-luna');assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
+  assert.equal(body.model,'gpt-6-astra');assert.deepEqual(body.reasoning,{effort:'medium'});assert.equal(body.max_output_tokens,6000+16*12);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
   const schemaLines=body.text.format.schema.properties.lines;
   assert.deepEqual(schemaLines.required,['u1','u2','u3']);
   assert.deepEqual(schemaLines.properties.u2.required,['w1','w2','w3']);
@@ -90,9 +90,9 @@ test('generation sends the frozen request and parses the provider reply with the
   const fetchFn=async(url,init)=>{sent.push(JSON.parse(init.body));return new Response(JSON.stringify({model:body.model,service_tier:'default',status:'completed',
     usage:{input_tokens:1000,output_tokens:2000},output:[{type:'message',content:[{type:'output_text',text:reply(doc,'egyptian',readings)}]}]}));};
   const result=await generateArabicReadings(doc,{apiKey:'test',fetchFn});
-  assert.deepEqual(sent[0],body);assert.equal(result.content.dialect,'egyptian');assert.equal(result.actualMicros,1125);
+  assert.deepEqual(sent[0],body);assert.equal(result.content.dialect,'egyptian');assert.equal(result.actualMicros,112500);
   const broken=async()=>new Response(JSON.stringify({model:body.model,service_tier:'default',status:'completed',usage:{input_tokens:1,output_tokens:1},
     output:[{type:'message',content:[{type:'output_text',text:'{"dialect":"egyptian","lines":{}}'}]}]}));
-  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:broken}),e=>e.code==='invalid_reading_response'&&e.actualMicros===1);
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:broken}),e=>e.code==='invalid_reading_response'&&e.actualMicros===63);
   await assert.rejects(generateArabicReadings(doc,{fetchFn}),/generation_not_configured/);
 });

@@ -51,5 +51,9 @@ export async function replayMembershipRoleGrants(db) {
   const annotationBlocks=[...annotationSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)];
   if(annotationBlocks.length!==1)throw new Error('membership_privilege_block_mismatch');
   blocks.push(annotationBlocks[0][1]+';');
+  const readingSQL=await readFile(new URL('../db/045-generated-readings.sql',import.meta.url),'utf8');
+  const readingBlocks=[...readingSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)];
+  if(readingBlocks.length!==1)throw new Error('membership_privilege_block_mismatch');
+  blocks.push(readingBlocks[0][1]+';');
   await db.query('DO $membership_role_replay$\nBEGIN\n'+blocks.join('\n')+'\nEND $membership_role_replay$;');
 }

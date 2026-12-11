@@ -2,7 +2,7 @@ import {digest,LibraryError} from './song-library/store.js';
 import {modelNames} from './song-library/model-context.js';
 import {strictJSON} from './song-library/translation.js';
 import {requestStudy} from './song-library/study-explanation.js';
-import {MODEL,modelPolicy} from './song-library/model-policy.js';
+import {modelPolicy} from './song-library/model-policy.js';
 
 // The Latin line under each Arabic lyric line (AR-D3-B). Unvowelled Arabic
 // cannot be read from its letters alone, and songs are sung in dialects, so a
@@ -10,7 +10,11 @@ import {MODEL,modelPolicy} from './song-library/model-policy.js';
 // and shares the result. Words are cut here, never by the model, so every
 // reading is aligned to an exact grapheme range of the source.
 export const ARABIC_READING_RECIPE='ar-sung-3';
-export const ARABIC_READING_ENGINE=`${MODEL}-${ARABIC_READING_RECIPE}`;
+// The blind review (app evaluation/translation/ARABIC_READINGS_RESULTS.md) chose Astra at medium effort:
+// Luna at every effort misread verb person and gender, which a reading line must get right.
+export const ARABIC_READING_MODEL='gpt-6-astra';
+export const ARABIC_READING_EFFORT='medium';
+export const ARABIC_READING_ENGINE=`${ARABIC_READING_MODEL}-${ARABIC_READING_RECIPE}`;
 export const ARABIC_DIALECTS=Object.freeze(['egyptian','levantine','gulf','iraqi','maghrebi','sudanese','yemeni','msa']);
 // One song's words in one request. A long rap verse is about 800 words.
 export const MAX_ARABIC_WORDS=1600;
@@ -96,13 +100,15 @@ Spelling:
 - A foreign word written in Arabic letters is written as the singer pronounces it.
 Return the variety and one reading for each word ID.`;
 
-export function readingRequest(doc,{model=MODEL,effort='high'}={}) {
+export function readingRequest(doc,{model=ARABIC_READING_MODEL,effort=ARABIC_READING_EFFORT}={}) {
   const policy=modelPolicy(model);
   if(!policy)throw new LibraryError('generation_configuration_unavailable');
   const {units}=readingUnits(doc);
   if(!units.length)throw new LibraryError('invalid_pronunciation_source',422);
   const lines=units.map(u=>({id:u.id,text:u.text,words:Object.fromEntries(u.words.map((w,i)=>[`w${i+1}`,w]))}));
-  return {model,reasoning:{effort},service_tier:'default',max_output_tokens:32768,store:false,instructions,
+  // The reply is about 8 tokens a word plus reasoning; the reservation follows the song's size.
+  const words=units.reduce((sum,u)=>sum+u.words.length,0);
+  return {model,reasoning:{effort},service_tier:'default',max_output_tokens:Math.min(32768,6000+16*words),store:false,instructions,
     input:[{role:'user',content:JSON.stringify({...modelNames(doc),lines})}],
     text:{format:{type:'json_schema',name:'arabic_readings_1',strict:true,schema:object({
       dialect:{type:'string',enum:[...ARABIC_DIALECTS]},

@@ -7,6 +7,8 @@ Japanese and Korean have text-derived beta reading profiles. These are separate 
 | ja-hepburn | Japanese | Hepburn romaji | Latin | Kuromoji 0.1.2 / Kuroshiro 1.2.0, Lyrica rules 1 |
 | ja-kana | Japanese | Hiragana reading | Hiragana | Same Japanese analysis |
 | ko-revised | Korean | Revised Romanization | Latin | Koroman 1.0.16, Lyrica rules 1 |
+| th-paiboon | Thai | Paiboon | Latin | Wiktionary, ICU, Lyrica rules 3 |
+| ar-latin | Arabic | Lyrica sung reading | Latin | gpt-6-astra, recipe ar-sung-3 (generated) |
 
 Japanese analysis preserves multi-character readings and particle pronunciation, combines auxiliary endings, and handles volitional long vowels separately from ordinary vowel sequences. Kana retains lexical spelling, including particles は/へ/を. Korean uses pronunciation rules for liaison and assimilation; its native reading field retains Hangul orthography. Revised Romanization is not a phonetic transcript and does not encode every spoken distinction. Neither engine sees audio. Ambiguous kanji, names, artistic readings and stylized spellings remain limitations. Unknown readings remain original text with an explicit unresolved status. Mixed Latin text, punctuation and graphemes remain intact.
 
@@ -96,3 +98,38 @@ reading (93% weighted by frequency); the rest are almost all transliterated fore
 names, which stay without a reading because their tones do not follow from the
 spelling. Any other word with no entry is `unresolved`, never guessed; Latin text and
 digits are `verbatim`. Both data files are bundled with the song-library function.
+
+## Arabic Latin reading line (generated)
+
+`ar-latin` is the only generated profile (`generated: true`). Arabic lyrics are unvowelled
+and sung in a dialect, so no dictionary can read them: a model writes one reading per Arabic
+word, once per lyric source, in the variety the song is sung in. The annotation adds
+`dialect` (`egyptian`, `levantine`, `gulf`, `iraqi`, `maghrebi`, `sudanese`, `yemeni` or
+`msa`). Words are letter runs cut by the server (`arabicSegments` in
+`api/utils/arabic-readings.js`); Latin words, punctuation and digits are `verbatim`, and a
+line's text is its readings joined with the source's own spaces, with Arabic punctuation and
+digits in Latin form and direction marks and tatweel dropped. The spelling scheme and its
+rules are in the request's instructions: ’ for ع and pronounced glottal stops, kh/gh/sh,
+doubled long vowels, the singer's dialect consonants (Cairo `gambi`), `il-`/`al-` with
+assimilation. The parser refuses a reply that misses a word or uses anything but lowercase
+Latin letters, ’, hyphen and space, after folding scholarly letters (ā ḥ ṭ), accents and the
+single-meaning Arabizi digits 2 3 5 6 7 into the scheme.
+
+The first request for a song queues one job (`pronunciation_jobs`, migration
+`045-generated-readings.sql`) and answers `202 {state:"running"}` with `Retry-After: 5`; the
+job runs after the response and stores the annotation in `pronunciation_aids`, where every
+later reader gets it with `200 {state:"ready"}`. A song that cannot be read (not Arabic
+enough, over 350 lines or 1,600 words), a closed budget or cap, or a job that failed three
+times answers `200 {state:"unavailable"}`; the app then shows no reading line. A refused reply
+retries at once while the reader waits, later failures back off, and a refusal or a changed
+provider configuration is final. Jobs record no reader. Spend is the `pronunciation` kind in
+`library_spend_operations`, reserved from the song's size and settled from usage, inside the
+Song Library budget; `LYRICA_GENERATED_READINGS_DAILY` (default 40) and
+`LYRICA_GENERATED_READINGS_MONTHLY` (default 400) cap new jobs, and at most four run at once.
+Removing `ar-latin` from `LYRICA_PRONUNCIATION_PROFILES` stops new work.
+
+The model and recipe were chosen by a blind review in the app repository
+(`evaluation/translation/ARABIC_READINGS_RESULTS.md`): Luna at every effort misread verb person,
+address gender and register on four or more of nine songs, Astra at medium effort was judged
+useful on all nine. A changed prompt bumps `ARABIC_READING_RECIPE`, which changes the engine
+version and so the pronunciation key: stored readings are regenerated on the next request.

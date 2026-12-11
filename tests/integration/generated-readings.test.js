@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {libraryDB} from '../helpers/library-db.js';
+import {createSongLibraryService as createSongLibraryHandler} from '../../api/song-library.js';
+import {generatedReadingService} from '../../api/utils/song-library/generated-readings.js';
+import {readingUnits} from '../../api/utils/arabic-readings.js';
+import {LibraryError} from '../../api/utils/song-library/store.js';
+
+const recording={catalog_id:'321',artist:'Lyrica test',title:'قلبي معاك',duration:180};
+const arabic=lines=>({song:{id:'source-ar',title:{original:'قلبي معاك'},artist:{original:'Lyrica test'},language:'ar'},
+  lines:lines.map((original,i)=>({original,romanized:'',timestamp:i*4})),metadata:{source:'test',selection_revision:'test'},
+  quality:{synced:true,partial:false,instrumental:false}});
+const song=arabic(['قلبي معاك في كل مكان','إنت عمري يا baby','قلبي معاك في كل مكان']);
+const words={'قلبي':'’albi','معاك':'ma’aak','في':'fi','كل':'koll','مكان':'makaan','إنت':'inta','عمري':'’omri','يا':'ya'};
+const content=doc=>({dialect:'egyptian',readings:Object.fromEntries(readingUnits(doc).units.map(u=>[u.id,u.words.map(w=>words[w])]))});
+const generated=async doc=>({content:content(doc),actualMicros:1200,response:{id:'resp_test'}});
+const failure=(code,actualMicros=300)=>Object.assign(new LibraryError(code,502),{actualMicros});
+
+async function setup(t,{generate=generated,limits,lyrics=song,...overrides}={}) {
+  const {db,store}=await libraryDB();t.after(()=>db.close());
+  for(const name of ['041-prepared-editions.sql','044-context-annotations.sql','045-generated-readings.sql'])
+    await db.exec(await readFile(new URL(`../../db/${name}`,import.meta.url),'utf8'));
+  const pending=[],calls=[];
+  const handler=createSongLibraryHandler({store,selectionRevision:'test',loadLyrics:async()=>lyrics,apiKey:'test',
+    waitUntilFn:task=>pending.push(task),logger:{error(){}},
+    readingFactory:(s,options)=>generatedReadingService(s,{...options,limits,generate:async(...args)=>{calls.push(args[1].body);return generate(...args);}}),
+    ...overrides});
+  const call=async(body,token='token-a')=>{
+    const res={code:200,headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};
+    await handler({method:'POST',lyricaUser:await store.authenticate(token),headers:{authorization:`Bearer ${token}`},body},res);return res;
+  };
+  const doc=(await call({action:'lyrics',recording})).body.document;
+  const query={action:'pronunciation',documentID:doc.id,sourceHash:doc.sourceHash,profileID:'ar-latin'};
+  const settle=async()=>{while(pending.length)await pending.shift();};
+  return {db,doc,query,call,calls,settle};
+}
+const spend=async db=>(await db.query("SELECT state,reserved_micros,accounted_micros,error_code FROM library_spend_operations WHERE kind='pronunciation' ORDER BY created_at")).rows;
+const job=async db=>(await db.query('SELECT state,attempts,error_code,operation_id FROM pronunciation_jobs')).rows[0];
+
+test('the first reader starts one shared generation; every later reader gets the stored Latin line',async t=>{
+  const {db,query,call,calls,settle}=await setup(t);
+  const [first,second]=await Promise.all([call(query),call(query,'token-b')]);
+  for(const reply of [first,second]) {assert.equal(reply.code,202);assert.equal(reply.body.state,'running');assert.equal(reply.headers['Retry-After'],'5');}
+  await settle();
+  const ready=await call(query);
+  assert.equal(ready.code,200);assert.equal(ready.body.state,'ready');
+  assert.deepEqual(ready.body.pronunciation.lines.map(l=>l.text),['’albi ma’aak fi koll makaan','inta ’omri ya baby','’albi ma’aak fi koll makaan']);
+  assert.equal(ready.body.pronunciation.dialect,'egyptian');
+  assert.deepEqual((await call(query,'token-b')).body,ready.body);
+  assert.equal(calls.length,1);
+  const [operation]=await spend(db);
+  assert.equal(operation.state,'settled');assert.equal(Number(operation.accounted_micros),1200);
+  assert.ok(Number(operation.reserved_micros)>=1200);
+  assert.deepEqual(await job(db),{state:'ready',attempts:1,error_code:null,operation_id:null});
+  // Nothing in the job or its spend names a reader.
+  const columns=(await db.query("SELECT column_name FROM information_schema.columns WHERE table_name='pronunciation_jobs'")).rows.map(r=>r.column_name);
+  assert.ok(!columns.some(name=>/user|queued_by|account/.test(name)));
+});
+
+test('a refused reply retries at once, stops after three attempts and leaves the reader without a reading line',async t=>{
+  let attempts=0;
+  const {db,query,call,settle}=await setup(t,{generate:async()=>{attempts++;throw failure('invalid_reading_response');}});
+  assert.equal((await call(query)).code,202);await settle();
+  assert.deepEqual(await job(db),{state:'queued',attempts:1,error_code:'invalid_reading_response',operation_id:null});
+  // The first retry is due immediately, so the waiting reader's next poll dispatches it.
+  assert.equal((await call(query)).code,202);await settle();
+  const backoff=await call(query);
+  assert.equal(backoff.code,200);assert.equal(backoff.body.state,'unavailable');
+  await db.query('UPDATE pronunciation_jobs SET eligible_at=now()');
+  assert.equal((await call(query)).code,202);await settle();
+  await db.query('UPDATE pronunciation_jobs SET eligible_at=now()');
+  assert.deepEqual((await call(query)).body,{version:1,state:'unavailable'});
+  assert.equal(attempts,3);assert.equal((await job(db)).state,'failed');
+  assert.deepEqual((await spend(db)).map(o=>[o.state,Number(o.accounted_micros)]),[['settled',300],['settled',300],['settled',300]]);
+});
+
+test('a refusal or a changed provider configuration is final after one attempt',async t=>{
+  for(const code of ['provider_refused','provider_configuration_changed']) {
+    let attempts=0;
+    const {db,query,call,settle}=await setup(t,{generate:async()=>{attempts++;throw failure(code);}});
+    await call(query);await settle();
+    assert.equal((await call(query)).body.state,'unavailable');
+    assert.equal(attempts,1);assert.equal((await job(db)).state,'failed');
+  }
+});
+
+test('daily caps, the library budget and ineligible songs admit no work',async t=>{
+  const capped=await setup(t,{limits:{daily:1,monthly:10,running:4}});
+  await capped.db.query(`INSERT INTO pronunciation_jobs(id,document_id,source_hash,profile_id,engine_version,state)
+    VALUES('other',$1,'x','ar-latin','e','ready')`,[capped.doc.id]);
+  assert.deepEqual((await capped.call(capped.query)).body,{version:1,state:'unavailable'});
+  assert.equal(capped.calls.length,0);
+
+  const broke=await setup(t);
+  await broke.db.query('UPDATE library_settings SET daily_micros=1');
+  assert.equal((await broke.call(broke.query)).code,202);await broke.settle();
+  assert.equal(broke.calls.length,0);assert.equal((await job(broke.db)).error_code,'budget_exhausted');
+  assert.equal((await broke.call(broke.query)).body.state,'unavailable');
+
+  const latin=await setup(t,{lyrics:arabic(['keep it real','no cap'])});
+  assert.deepEqual((await latin.call(latin.query)).body,{version:1,state:'unavailable'});
+  assert.equal(await job(latin.db),undefined);
+
+  const off=await setup(t,{apiKey:undefined});
+  assert.deepEqual((await off.call(off.query)).body,{version:1,state:'unavailable'});
+  assert.equal(await job(off.db),undefined);
+});
+
+test('an expired lease holds its spend as unknown, retries, and a late reply settles only its own spend',async t=>{
+  let release,calls=0;const barrier=new Promise(resolve=>release=resolve);
+  const {db,query,call,settle}=await setup(t,{generate:async doc=>{if(++calls===1)await barrier;return generated(doc);}});
+  await call(query);
+  const late=settle();
+  await new Promise(resolve=>setImmediate(resolve));
+  await db.query("UPDATE pronunciation_jobs SET started_at=now()-interval '7 minutes'");
+  // The next poll expires the lease and starts a second attempt.
+  assert.equal((await call(query)).code,202);
+  release();await late;await settle();
+  const operations=await spend(db);
+  assert.deepEqual(operations.map(o=>[o.state,Number(o.accounted_micros),o.error_code]),
+    [['settled',1200,null],['settled',1200,null]]);
+  assert.equal((await call(query)).body.state,'ready');
+  assert.deepEqual(await job(db),{state:'ready',attempts:2,error_code:null,operation_id:null});
+});
+
+test('readings need an Arabic document and a listed profile, and the spend kind needs its job',async t=>{
+  const {db,doc,query,call}=await setup(t);
+  assert.equal((await call({...query,sourceHash:'wrong'})).body.code,'source_changed');
+  const off=await setup(t,{pronunciationProfiles:()=>[]});
+  assert.equal((await off.call(off.query)).code,422);
+  await assert.rejects(db.query(`INSERT INTO library_spend_operations(id,operation_key,kind,state,reserved_micros,accounted_micros)
+    VALUES(gen_random_uuid(),'x','pronunciation','reserved',1,1)`),/library_spend_operations_check/);
+  assert.ok(doc.id);
+});

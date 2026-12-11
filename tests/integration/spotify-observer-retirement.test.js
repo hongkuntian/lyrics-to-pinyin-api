@@ -75,7 +75,7 @@ async function seed(db){
 const present=async(db,name)=>(await db.query('SELECT to_regclass($1)::text AS name',['public.'+name])).rows[0].name;
 
 test('038 is registered once, followed by 039 through 044, and drops exactly the retired observer tables without CASCADE',async()=>{
- assert.deepEqual(registeredNames.slice(registeredNames.indexOf(retirement)),[retirement,'039-anonymous-accounts.sql','040-starter-song-totals.sql','041-prepared-editions.sql','042-testflight-access.sql','043-shared-allowance.sql','044-context-annotations.sql']);
+ assert.deepEqual(registeredNames.slice(registeredNames.indexOf(retirement)),[retirement,'039-anonymous-accounts.sql','040-starter-song-totals.sql','041-prepared-editions.sql','042-testflight-access.sql','043-shared-allowance.sql','044-context-annotations.sql','045-generated-readings.sql']);
  assert.equal(registeredNames.filter(name=>name.startsWith('038-')).length,1);
  const text=await sql(retirement);
  // The runner strips only a leading BEGIN and trailing COMMIT.

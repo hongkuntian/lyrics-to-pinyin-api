@@ -1,4 +1,5 @@
 import {contextAnnotationService,reportAnnotation} from './utils/song-library/context-annotations.js';
+import {generatedReadingService} from './utils/song-library/generated-readings.js';
 import {PreparedEditionStore} from './utils/prepared-editions/store.js';
 import {preparedActions} from './utils/prepared-editions/service.js';
 import {readPreparedContent,sharedPreparedReader} from './utils/prepared-editions/shared.js';
@@ -68,7 +69,7 @@ export function lyricLoader(handler=createMusicRomanizeService()) {
 export function createSongLibraryService({store,loadLyrics=lyricLoader(),generateFn=generate,explainFn=generateExplanation,lineFn=generateLine,apiKey=process.env.OPENAI_API_KEY,
   selectionRevision=SELECTION_REVISION,waitUntilFn=waitUntil,logger=console,languagePolicy=null,pronunciationFn=annotationFor,pronunciationProfiles=enabledProfiles,
   lyricSourceNeedsRefreshFn=lyricSourceNeedsRefresh,loadSelectedSource=createLyricSourceLoader(),selectedSourceTimeoutMs=6000,
-  preparedStore,annotationFactory=contextAnnotationService,verifiedTerritory=async()=>null,preparedReader,
+  preparedStore,annotationFactory=contextAnnotationService,readingFactory=generatedReadingService,verifiedTerritory=async()=>null,preparedReader,
   translationAccess=(store,userID,documentID,options)=>admitLibraryTranslation(store.db,userID,documentID,options),randomIndex,proFast=false}={}) {
   const getStore=()=>store??new SongLibraryStore(database());
   const execute=(db,id,doc,observer=null)=>executeTranslationJob(db,id,{apiKey,generateFn,doc,observer});
@@ -158,7 +159,16 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         if(doc.sourceHash!==input.sourceHash)throw new LibraryError('source_changed');
         const key=pronunciationKey(doc,input.profileID);
         // A disabled profile remains cached offline; no new server work is admitted.
-        if(!pronunciationProfiles().some(p=>p.id===input.profileID))throw new LibraryError('unsupported_pronunciation_profile',422);
+        const profile=pronunciationProfiles().find(p=>p.id===input.profileID);
+        if(!profile)throw new LibraryError('unsupported_pronunciation_profile',422);
+        if(profile.generated) {
+          // Written by a model once per source and shared; the first reader's request starts it.
+          const readings=readingFactory(db,{apiKey,selectionRevision,logger});
+          const {result,dispatch}=await readings.request(doc,profile);
+          if(dispatch)waitUntilFn(readings.run(dispatch,doc,profile).catch(()=>logger.error('generated_reading_worker_unavailable')));
+          if(result.state==='running')res.setHeader('Retry-After','5');
+          return send(result.state==='running'?202:200,result);
+        }
         let row=(await db.db.query('SELECT annotation FROM pronunciation_aids WHERE id=$1',[key])).rows[0];
         if(!row){
           const value=await pronunciationFn(doc,input.profileID);
