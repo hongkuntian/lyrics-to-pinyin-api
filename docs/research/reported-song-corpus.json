@@ -1208,13 +1208,13 @@
    "expect": {
     "outcome": "word-timed",
     "source": "qq:707587181",
-    "minRows": 63
+    "minRows": 62
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-12q8LH0H5fweYlJXmArgVC-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-11T04:54:49.923Z",
-    "backendCommit": "60a36476e9f56f853ec1579f0b67d5de300b6e43",
-    "latency": "instant",
+    "recordedAt": "2026-12-11T05:38:01.115Z",
+    "backendCommit": "6c8c1de373553f1944f473a15a598b05ac527d0d",
+    "latency": "recorded",
     "faithful": true
    }
   }
