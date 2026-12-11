@@ -1175,6 +1175,49 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-12q8LH0H5fweYlJXmArgVC-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/12q8LH0H5fweYlJXmArgVC",
+   "report": {
+    "date": "2026-12-10",
+    "summary": "The bracketed echo （男：多清澈） showed its singer part label 男： (and the on-device translation \"(Male: So clear)\"); fixed app-side by hiding part labels inside bracketed echoes"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "12q8LH0H5fweYlJXmArgVC",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "全世界的雨 (《八仙！》电影主题曲)",
+      "artists": [
+       "Zhou Shen"
+      ],
+      "artist_ids": [
+       "0BezPR1Hn38i8qShQKunSD"
+      ],
+      "album": "全世界的雨 (《八仙！》电影主题曲)",
+      "duration_ms": 248204
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:707587181",
+    "minRows": 63
+   },
+   "open": "Recorded 2026-12-10 on backend 60a3647. The owner's report (the 男： part label) is fixed app-side; this todo is a separate gap the recording found. The QQ sheet's opening row (13.2 s) is a rights notice, 未经许可，不得翻唱或使用, with no word cues. api/data/lyric-notice-policy.json does not classify it (classifyLyricNotice returns null: the notice names no rights holder and has no 版权所有), so it reaches the app as a lyric row. Every other row, including the nine bracketed echo rows (six with a 男/女/合 part label), is fully word-timed, so measured coverage is 512/523: the corpus reads the response as line-timed and production caches it for 0.1 h. It closes when the notice is hidden.",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-12q8LH0H5fweYlJXmArgVC-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-11T04:54:49.923Z",
+    "backendCommit": "60a36476e9f56f853ec1579f0b67d5de300b6e43",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
