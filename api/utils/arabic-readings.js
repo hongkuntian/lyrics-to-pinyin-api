@@ -9,16 +9,13 @@ import {modelPolicy} from './song-library/model-policy.js';
 // model reads each song once, in the variety it is sung in; the server stores
 // and shares the result. Words are cut here, never by the model, so every
 // reading is aligned to an exact grapheme range of the source.
-export const ARABIC_READING_RECIPE='ar-sung-3';
-// The blind review (app evaluation/translation/ARABIC_READINGS_RESULTS.md) chose Astra at medium effort:
-// Luna at every effort misread verb person and gender, which a reading line must get right.
-export const ARABIC_READING_MODEL='gpt-6-astra';
-export const ARABIC_READING_EFFORT='medium';
-export const ARABIC_READING_ENGINE=`${ARABIC_READING_MODEL}-${ARABIC_READING_RECIPE}`;
+export {ARABIC_READING_RECIPE,ARABIC_READING_MODEL,ARABIC_READING_EFFORT,ARABIC_READING_ENGINE} from './arabic-reading-engine.js';
+import {ARABIC_READING_MODEL,ARABIC_READING_EFFORT} from './arabic-reading-engine.js';
 export const ARABIC_DIALECTS=Object.freeze(['egyptian','levantine','gulf','iraqi','maghrebi','sudanese','yemeni','msa']);
-// One song's words in one request. A long rap verse is about 800 words.
-// Astra writes up to about 30 output tokens a word, reasoning included; 1,000 words stay under the 32,768 cap.
-export const MAX_ARABIC_WORDS=1000;
+// A song's distinct words, read in parts of READING_PART_WORDS. 600 words is 10 parts, about $4.80
+// reserved and $0.80 spent; a reading may hold at most half the day's emergency budget, so the longest
+// songs also need an emergency daily cap of about $10 (docs/PRONUNCIATION_AIDS.md).
+export const MAX_ARABIC_WORDS=600;
 export const MAX_ARABIC_LINES=350;
 
 const graphemes=text=>Array.from(new Intl.Segmenter('und',{granularity:'grapheme'}).segment(text),x=>x.segment);
@@ -104,6 +101,11 @@ Return the variety and one reading for each word ID.`;
 // Astra writes about 35 tokens a second, so a song is read in parts of about this many words, in
 // parallel, each part seeing the whole song. A part of 60 words takes about 45 seconds.
 export const READING_PART_WORDS=60;
+// The output cap is the part's reservation, so it is about twice the most a reviewed request used:
+// 1,578 tokens for a 53-word song and 960 for a 21-word part, reasoning included (ARABIC_READINGS_RESULTS.md).
+// A reply cut off at the cap fails as incomplete and the song retries.
+export const READING_OUTPUT_BASE=2000;
+export const READING_OUTPUT_PER_WORD=40;
 const partNote=`
 
 This request is one part of a long song. "song" lists every distinct line of the song, in order, for context: use it to decide the variety, who is speaking and who is addressed. Read only the lines under "lines".`;
@@ -127,9 +129,8 @@ export function readingRequest(doc,{model=ARABIC_READING_MODEL,effort=ARABIC_REA
   if(!units.length)throw new LibraryError('invalid_pronunciation_source',422);
   const part=units.length<all.length;
   const lines=units.map(u=>({id:u.id,text:u.text,words:Object.fromEntries(u.words.map((w,i)=>[`w${i+1}`,w]))}));
-  // Measured 18 to 30 output tokens a word with reasoning; the reservation follows the part's size.
   const words=units.reduce((sum,u)=>sum+u.words.length,0);
-  return {model,reasoning:{effort},service_tier:'default',max_output_tokens:Math.min(32768,6000+30*words),store:false,
+  return {model,reasoning:{effort},service_tier:'default',max_output_tokens:Math.min(32768,READING_OUTPUT_BASE+READING_OUTPUT_PER_WORD*words),store:false,
     instructions:part?instructions+partNote:instructions,
     input:[{role:'user',content:JSON.stringify({...modelNames(doc),...(part?{song:[...new Set(doc.structure.occurrences.map(o=>o.lyricText))]}:{}),lines})}],
     text:{format:{type:'json_schema',name:'arabic_readings_1',strict:true,schema:object({
@@ -190,13 +191,21 @@ export function arabicAnnotation(doc,profile,id,{dialect,readings}) {
     readingRevision:digest({engine:profile.engineVersion,dialect,lines:lines.map(l=>l.segments.map(s=>s.reading))}),dialect,lines};
 }
 
-/** One request per part; a song of one part sends exactly the request the blind review measured. */
+/** One request per part; a song of one part sends the request the blind review measured, with a tighter output cap. */
 export const readingRequests=(doc,options)=>{
   const parts=readingParts(doc);
   return parts.length===1?[readingRequest(doc,options)]:parts.map(units=>readingRequest(doc,{...options,units}));
 };
 
-/** Read every part in parallel and merge them. Spend is the sum of the parts; unknown if any part's is. */
+// A billing safety signal from any part decides the song's failure, whichever part failed first.
+const SEVERITY=['provider_configuration_changed','provider_refused'];
+const severity=error=>{const rank=SEVERITY.indexOf(error?.code);return rank<0?SEVERITY.length:rank;};
+
+/**
+ * Read every part in parallel and merge them. Spend is the sum of the parts, unknown if any part's is;
+ * `parts` keeps each part's response id and spend so an operator can reconcile unknown spend.
+ * Every part decides the variety from the whole song; parts that disagree fail the song.
+ */
 export async function generateArabicReadings(doc,{apiKey,fetchFn=fetch,bodies=readingRequests(doc)}={}) {
   if(!apiKey)throw new LibraryError('generation_not_configured',503);
   const {units}=readingUnits(doc),byID=new Map(units.map(u=>[u.id,u]));
@@ -204,17 +213,24 @@ export async function generateArabicReadings(doc,{apiKey,fetchFn=fetch,bodies=re
     const part=Object.keys(body.text.format.schema.properties.lines.properties).map(id=>byID.get(id));
     return requestStudy(body,{apiKey,fetchFn,parse:text=>parseReadings(text,doc,part)});
   }));
-  const micros=settled.map(s=>s.status==='fulfilled'?s.value.actualMicros:s.reason.actualMicros);
-  const actualMicros=micros.every(m=>Number.isSafeInteger(m))?micros.reduce((a,b)=>a+b,0):null;
-  const failed=settled.find(s=>s.status==='rejected');
-  if(failed)throw Object.assign(failed.reason,{actualMicros});
-  const results=settled.map(s=>s.value),readings={},votes=new Map();
-  for(const {content} of results) {
-    Object.assign(readings,content.readings);
-    const weight=Object.values(content.readings).reduce((sum,words)=>sum+words.length,0);
-    votes.set(content.dialect,(votes.get(content.dialect)??0)+weight);
+  const parts=settled.map((s,index)=>{
+    const outcome=s.status==='fulfilled'?s.value:s.reason;
+    const micros=Number.isSafeInteger(outcome.actualMicros)&&outcome.actualMicros>=0?outcome.actualMicros:null;
+    const responseID=(s.status==='fulfilled'?s.value.response:s.reason.providerResponse)?.id;
+    return {part:index+1,responseID:typeof responseID==='string'&&responseID.length<=200?responseID:null,micros,
+      code:s.status==='fulfilled'?null:String(s.reason.code??'reading_part_failed').slice(0,100)};
+  });
+  const actualMicros=parts.every(p=>p.micros!==null)?parts.reduce((sum,p)=>sum+p.micros,0):null;
+  const failures=settled.filter(s=>s.status==='rejected').map(s=>s.reason);
+  if(failures.length) {
+    const failure=failures.reduce((worst,next)=>severity(next)<severity(worst)?next:worst);
+    throw Object.assign(failure,{actualMicros,parts});
   }
-  // Parts can disagree on the variety; the one that read the most words names it.
-  const dialect=[...votes].sort((a,b)=>b[1]-a[1])[0][0];
-  return {content:{dialect,readings},actualMicros,response:results[0].response};
+  const results=settled.map(s=>s.value),readings={};
+  for(const {content} of results)Object.assign(readings,content.readings);
+  const dialects=new Set(results.map(r=>r.content.dialect));
+  if(dialects.size>1)
+    throw Object.assign(new LibraryError('invalid_reading_response',502),{detail:`dialect ${[...dialects].join('/')}`,actualMicros,parts,
+      providerResponse:results[0].response});
+  return {content:{dialect:results[0].content.dialect,readings},actualMicros,parts,response:results[0].response};
 }

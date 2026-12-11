@@ -36,7 +36,7 @@ test('a request reads each distinct Arabic line once, with words cut by the serv
   const doc=arabicDoc(lines),{units}=readingUnits(doc);
   assert.deepEqual(units.map(u=>[u.id,u.words]),[['u1',['قلبي','معاك','في','كل','مكان']],['u2',['إنت','عمري','يا']],['u3',['يا','حبيبيييي','خليك','جنبي']]]);
   const body=readingRequest(doc);
-  assert.equal(body.model,'gpt-6-astra');assert.deepEqual(body.reasoning,{effort:'medium'});assert.equal(body.max_output_tokens,6000+30*12);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
+  assert.equal(body.model,'gpt-6-astra');assert.deepEqual(body.reasoning,{effort:'medium'});assert.equal(body.max_output_tokens,2000+40*12);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);
   const schemaLines=body.text.format.schema.properties.lines;
   assert.deepEqual(schemaLines.required,['u1','u2','u3']);
   assert.deepEqual(schemaLines.properties.u2.required,['w1','w2','w3']);
@@ -46,8 +46,8 @@ test('a request reads each distinct Arabic line once, with words cut by the serv
   assert.ok(readingEligible(doc));
   assert.equal(readingEligible(arabicDoc(['keep it'])),false);
   assert.equal(readingEligible(arabicDoc(lines,'fa')),false);
-  const long=['قلب','حب','نور','ليل','عين'].map(word=>Array(250).fill(word).join(' '));
-  assert.ok(5*250>MAX_ARABIC_WORDS);assert.equal(readingEligible(arabicDoc(long)),false);assert.ok(readingEligible(arabicDoc(long.slice(0,4))));
+  const long=['قلب','حب','نور','ليل','عين'].map(word=>Array(150).fill(word).join(' '));
+  assert.ok(5*150>MAX_ARABIC_WORDS&&4*150<=MAX_ARABIC_WORDS);assert.equal(readingEligible(arabicDoc(long)),false);assert.ok(readingEligible(arabicDoc(long.slice(0,4))));
 });
 test('a reply must give exactly one Latin reading per word',()=>{
   const doc=arabicDoc(lines),good=reply(doc,'egyptian',readings);
@@ -111,23 +111,42 @@ test('a long song is read in parallel parts that each see the whole song; spend 
   assert.deepEqual(second.song,long);assert.deepEqual(second.lines.map(l=>l.id),['u6','u7']);
   assert.deepEqual(bodies[1].text.format.schema.properties.lines.required,['u6','u7']);
   assert.match(bodies[1].instructions,/one part of a long song/);assert.doesNotMatch(readingRequest(arabicDoc(lines)).instructions,/one part/);
-  assert.equal(bodies[1].max_output_tokens,6000+30*24);
-  const answer=body=>{
+  assert.equal(bodies[1].max_output_tokens,2000+40*24);
+  const answer=(body,dialect='levantine')=>{
     const ids=body.text.format.schema.properties.lines.required;
-    const dialect=ids.includes('u1')?'levantine':'egyptian';
     return {dialect,lines:Object.fromEntries(ids.map(id=>[id,Object.fromEntries(Array.from({length:12},(_,i)=>[`w${i+1}`,`k${'abcdefg'[id.slice(1)-1]}`]))]))};
   };
-  const fetchFn=async(url,init)=>{const body=JSON.parse(init.body);return new Response(JSON.stringify({model:body.model,service_tier:'default',status:'completed',id:'r',
-    usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(answer(body))}]}]}));};
+  const reply=(body,{dialect,text,model=body.model,status=200,usage={input_tokens:100,output_tokens:100}}={})=>new Response(JSON.stringify(status===200?
+    {model,service_tier:'default',status:'completed',id:`r${body.text.format.schema.properties.lines.required[0]}`,usage,
+      output:[{type:'message',content:[{type:'output_text',text:text??JSON.stringify(answer(body,dialect))}]}]}:{error:{type:'rate_limit',message:'slow down'}}),{status});
+  const fetchFn=async(url,init)=>reply(JSON.parse(init.body));
   const result=await generateArabicReadings(doc,{apiKey:'test',fetchFn});
   assert.equal(result.content.dialect,'levantine');
   assert.deepEqual(Object.keys(result.content.readings),['u1','u2','u3','u4','u5','u6','u7']);
   assert.equal(result.actualMicros,2*(100*12.5+100*50));
+  // Each part's response and spend is kept for reconciliation.
+  assert.deepEqual(result.parts,[{part:1,responseID:'ru1',micros:6250,code:null},{part:2,responseID:'ru6',micros:6250,code:null}]);
   const annotation=arabicAnnotation(doc,profileFor('ar-latin'),'e'.repeat(64),result.content);
   assert.equal(annotation.lines[6].text,Array(12).fill('kg').join(' '));
+  // A part is chosen by the first line it reads; `second` answers the part that starts at u6.
+  const split=second=>async(url,init)=>{const body=JSON.parse(init.body);
+    return body.text.format.schema.properties.lines.required[0]==='u6'?second(body):reply(body);};
+  // Parts that choose different varieties fail the song; the spend of both still counts.
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{dialect:'egyptian'}))}),
+    e=>e.code==='invalid_reading_response'&&e.detail==='dialect levantine/egyptian'&&e.actualMicros===2*6250&&e.parts.length===2);
   // One part failing fails the song, and its spend still counts.
-  let calls=0;
-  const flaky=async(url,init)=>++calls===2?new Response(JSON.stringify({model:'gpt-6-astra',service_tier:'default',status:'completed',
-    usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]})):fetchFn(url,init);
-  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:flaky}),e=>e.code==='invalid_reading_response'&&e.actualMicros===2*6250);
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{text:'{}'}))}),
+    e=>e.code==='invalid_reading_response'&&e.actualMicros===2*6250&&e.parts[1].code==='invalid_reading_response'&&e.parts[0].code===null);
+  // A billing safety signal from any part wins over an earlier part's ordinary failure, in either order.
+  const changed=body=>reply(body,{model:'gpt-6-luna'}),broken=body=>reply(body,{text:'{}'});
+  for(const [first,second] of [[broken,changed],[changed,broken]]) {
+    const fetchFn=async(url,init)=>{const body=JSON.parse(init.body);
+      return (body.text.format.schema.properties.lines.required[0]==='u6'?second:first)(body);};
+    await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn}),e=>e.code==='provider_configuration_changed');
+  }
+  // A rate-limited part is not a configuration change and was not billed; a server error may have been.
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{status:429}))}),
+    e=>e.code==='provider_unavailable'&&e.actualMicros===6250&&e.parts[1].micros===0);
+  await assert.rejects(generateArabicReadings(doc,{apiKey:'test',fetchFn:split(body=>reply(body,{status:500}))}),
+    e=>e.code==='provider_unavailable'&&e.actualMicros===null&&e.parts[1].micros===null);
 });

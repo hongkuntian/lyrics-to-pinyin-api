@@ -119,13 +119,40 @@ The first request for a song queues one job (`pronunciation_jobs`, migration
 `045-generated-readings.sql`) and answers `202 {state:"running"}` with `Retry-After: 5`; the
 job runs after the response and stores the annotation in `pronunciation_aids`, where every
 later reader gets it with `200 {state:"ready"}`. A song that cannot be read (not Arabic
-enough, over 350 lines or 1,000 distinct words), a closed budget or cap, or a job that failed three
-times answers `200 {state:"unavailable"}`; the app then shows no reading line. A refused reply
-retries at once while the reader waits, later failures back off, and a refusal or a changed
-provider configuration is final. Jobs record no reader. Spend is the `pronunciation` kind in
-`library_spend_operations`, reserved from the song's size and settled from usage, inside the
-Song Library budget; `LYRICA_GENERATED_READINGS_DAILY` (default 40) and
-`LYRICA_GENERATED_READINGS_MONTHLY` (default 400) cap new jobs, and at most four run at once.
+enough, over 350 lines or 600 distinct words), a closed budget or cap, the database switch off
+(`song-library-admin.js disable`), or a job that failed three times answers
+`200 {state:"unavailable"}`; the app then shows no reading line. A refused reply retries at
+once while the reader waits, later failures back off, and a refusal or a changed provider
+configuration is final. A provider error reply (a 429, say) is a retryable failure, never a
+configuration change; a refused request (4xx) is settled at no cost. Jobs record no reader.
+
+Spend is the `pronunciation` kind in `library_spend_operations`, reserved from the request bodies
+(their bytes as an input-token bound, plus the output cap of 2,000 + 40 tokens a word per part)
+and settled from usage, inside the Song Library budget. A reservation is about five times the
+spend: a 60-word song reserves about $0.40 and spends about $0.08; 300 words reserve about $2.20
+and spend about $0.40. Readings share the budget with translations and Study, so one reading runs
+at a time and a song whose reservation is more than half the emergency daily cap
+(`configure-emergency --daily-usd`) fails as `reading_reservation_too_large` instead of waiting:
+with the $5 default that is about 300 distinct words; reading every song up to 600 words needs an
+emergency daily cap of about $10. `LYRICA_GENERATED_READINGS_DAILY` (default 20) and
+`LYRICA_GENERATED_READINGS_MONTHLY` (default 200) cap new jobs.
+
+Spend the provider may have charged without reporting it (a timeout, a server error, a worker
+that died and whose lease any later poll expires) stays held at its reservation and parks the job
+as `unknown`: nothing retries it automatically. Each attempt keeps every part's response id and
+spend in `pronunciation_parts`. An operator reconciles from the provider's usage records:
+
+- `pronunciation-jobs` lists jobs that are not ready and unresolved spend, with the parts.
+- `settle-pronunciation-spend --apply --id <operation> --actual-usd <amount>` settles a hold.
+- `retry-pronunciation --apply --id <job>` requeues a failed job, or a parked one once its
+  spend is settled.
+
+A late reply from an expired worker settles its own spend; if its job was parked on that spend
+and the reply read the song, the reading is stored.
+
+A long song is read in parallel parts of at most 60 words, each seeing every line of the song.
+Every part decides the variety from the whole song; parts that disagree fail the attempt, and a
+billing signal from any part (a changed configuration, a refusal) decides the song's failure.
 Removing `ar-latin` from `LYRICA_PRONUNCIATION_PROFILES` stops new work.
 
 The model and recipe were chosen by a blind review in the app repository

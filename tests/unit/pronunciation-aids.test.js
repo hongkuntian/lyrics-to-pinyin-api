@@ -55,6 +55,9 @@ test('legacy casing and vowel options compose without restoring placeholder cach
     const old='romanize:'+createHash('sha256').update(JSON.stringify({text,language,system,options:'{}'})).digest('hex');
     assert.notEqual(getCacheKey(text,language,system),old);
   }
+  // A generated profile is stored per song, so Arabic romanize caches keep their key across recipe bumps.
+  const arabic='romanize:'+createHash('sha256').update(JSON.stringify({text:'حبيبي',language:'ar',system:'default',options:'{}'})).digest('hex');
+  assert.equal(getCacheKey('حبيبي','ar'),arabic);
 });
 test('reviewed Blue Bird readings stay recording- and source-span-bound in both profiles and legacy output',async()=>{
  const recording={title:'ブルーバード',artist:'Ikimonogakari',album:'Chou Ikimonobakari Tennen Kinen Members Best Selection',duration:215.707};

@@ -86,10 +86,17 @@ export async function requestStudy(body,{apiKey,fetchFn=fetch,parse}={}) {
   try {
     const result=await fetchFn('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${apiKey}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(240_000)});
     const raw=await result.text();if(Buffer.byteLength(raw)>1_000_000)throw new LibraryError('provider_response_too_large',502);
+    // An error reply (a 429 rate limit, say) names no model: it is not a configuration change.
+    // A refused request (4xx) generated nothing and is not billed; a server error may have been.
+    if(!result.ok) {
+      try {response=JSON.parse(raw);} catch {response=null;}
+      actualMicros=usageMicros(response?.usage,body.model)??(result.status>=400&&result.status<500?0:null);
+      throw new LibraryError('provider_unavailable',502);
+    }
     response=JSON.parse(raw);
     if(response.model!==body.model||response.service_tier!==body.service_tier)throw new LibraryError('provider_configuration_changed',502);
     actualMicros=usageMicros(response.usage,body.model);
-    if(!result.ok||response.status!=='completed')throw new LibraryError('provider_incomplete',502);
+    if(response.status!=='completed')throw new LibraryError('provider_incomplete',502);
     const parts=(response.output??[]).filter(x=>x.type==='message').flatMap(x=>x.content??[]);
     if(parts.some(p=>p.type==='refusal'))throw new LibraryError('provider_refused',422);
     const output=parts.filter(p=>p.type==='output_text');if(output.length!==1)throw new LibraryError('invalid_explanation',502);

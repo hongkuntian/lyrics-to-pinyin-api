@@ -3,7 +3,7 @@ import {reviewedJapaneseSpans,documentReadingRecording} from './japanese-reading
 import {contextualJapaneseTokens} from './japanese-context-readings.js';
 import {koreanPronunciationInput} from './korean-context-readings.js';
 import {thaiSegments} from './thai-readings.js';
-import {ARABIC_READING_ENGINE} from './arabic-readings.js';
+import {ARABIC_READING_ENGINE} from './arabic-reading-engine.js';
 
 // A profile describes a notation, not a translation target or the UI language.
 // Future phonetic approximations must declare a readerLanguage and limitations;

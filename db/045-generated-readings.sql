@@ -11,7 +11,9 @@ CREATE TABLE pronunciation_jobs (
 CREATE INDEX pronunciation_jobs_dispatch ON pronunciation_jobs(eligible_at,created_at) WHERE state='queued';
 CREATE INDEX pronunciation_jobs_running ON pronunciation_jobs(started_at) WHERE state='running';
 
-ALTER TABLE library_spend_operations ADD COLUMN pronunciation_job_id text REFERENCES pronunciation_jobs(id);
+ALTER TABLE library_spend_operations ADD COLUMN pronunciation_job_id text REFERENCES pronunciation_jobs(id),
+  -- Each part's response id, spend and error, so an operator can reconcile a song whose spend is unknown.
+  ADD COLUMN pronunciation_parts jsonb NOT NULL DEFAULT '[]' CHECK(jsonb_typeof(pronunciation_parts)='array');
 ALTER TABLE library_spend_operations DROP CONSTRAINT library_spend_operations_kind_check,
   DROP CONSTRAINT library_spend_operations_check;
 ALTER TABLE library_spend_operations
@@ -32,7 +34,8 @@ DO $$ BEGIN
   AND to_regclass('public.pronunciation_jobs') IS NOT NULL THEN
   GRANT SELECT,INSERT ON public.pronunciation_jobs TO lyrica_runtime_v1;
   GRANT UPDATE(operation_id,state,attempts,error_code,started_at,eligible_at) ON public.pronunciation_jobs TO lyrica_runtime_v1;
-  GRANT SELECT(pronunciation_job_id),INSERT(pronunciation_job_id) ON public.library_spend_operations TO lyrica_runtime_v1;
+  GRANT SELECT(pronunciation_job_id,pronunciation_parts),INSERT(pronunciation_job_id),UPDATE(pronunciation_parts)
+    ON public.library_spend_operations TO lyrica_runtime_v1;
  END IF;
 END $$;
 COMMIT;

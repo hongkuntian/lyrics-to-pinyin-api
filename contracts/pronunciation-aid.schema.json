@@ -135,7 +135,8 @@
             "type": "string"
           },
           "text": {
-            "type": "string"
+            "type": "string",
+            "description": "Each segment's aid, or its source when it has none, joined in order. For the generated ar-latin profile, a verbatim segment shows its Latin form: Arabic punctuation and Arabic-Indic digits mapped to Latin, direction marks and tatweel dropped (latinPunctuation in api/utils/arabic-readings.js); clients must apply the same mapping when they check the text."
           },
           "segments": {
             "type": "array",

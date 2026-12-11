@@ -17,7 +17,8 @@ export function getCacheKey(text, language, romanizationSystem, options = {}) {
     system: romanizationSystem || 'default',
     options: JSON.stringify(options)
   };
-  const profile=profiles.find(p=>p.sourceLanguage===language&&p.kind==='romanization');
+  // A generated profile is stored per song, never produced here, so it does not version this cache.
+  const profile=profiles.find(p=>p.sourceLanguage===language&&p.kind==='romanization'&&!p.generated);
   if(profile)keyData.pronunciationEngine=profile.engineVersion;
   
   // Create a hash of the key data for consistent cache keys

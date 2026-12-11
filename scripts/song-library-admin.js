@@ -7,6 +7,7 @@ import {parseArgs} from 'node:util';
 import {database} from '../api/utils/song-library/database.js';
 import {SongLibraryStore} from '../api/utils/song-library/store.js';
 import {publishEditorialAnnotations,requeueAnnotation,settleUnknownAnnotationSpend} from '../api/utils/song-library/context-annotations.js';
+import {readingJobs,requeueReading,settleUnknownReadingSpend} from '../api/utils/song-library/generated-readings.js';
 import {canonicalTarget} from '../api/utils/song-library/languages.js';
 import {migrateLibrary} from './library-migrations.js';
 import {repairTranslationReuse} from './repair-translation-reuse.js';
@@ -66,6 +67,14 @@ try {
   } else if(command==='settle-annotation-spend') {
     if(!values.apply)throw new Error('settle-annotation-spend requires --apply and a reconciled --actual-usd amount.');
     console.log(JSON.stringify(await settleUnknownAnnotationSpend(db,values.id,dollars(values['actual-usd']))));
+  } else if(command==='pronunciation-jobs') {
+    console.log(JSON.stringify(await readingJobs(db),null,2));
+  } else if(command==='settle-pronunciation-spend') {
+    if(!values.apply)throw new Error('settle-pronunciation-spend requires --apply and a reconciled --actual-usd amount.');
+    console.log(JSON.stringify(await settleUnknownReadingSpend(db,values.id,dollars(values['actual-usd']))));
+  } else if(command==='retry-pronunciation') {
+    if(!values.apply||!values.id)throw new Error('retry-pronunciation requires --apply and --id <job>.');
+    console.log(JSON.stringify(await requeueReading(db,values.id)));
   } else if(command==='annotation-reports') {
     const result=await db.query(`SELECT p.id,p.revision_id,p.note_id,p.detail,p.created_at,
       s.document_id,d.source_hash,s.language FROM context_annotation_reports p
@@ -119,7 +128,7 @@ try {
   } else if(command==='reports') {
     const result=await db.query('SELECT id,document_id,translation_id,source_id,category,detail,status,created_at FROM correction_reports ORDER BY created_at DESC LIMIT 100');
     console.log(JSON.stringify(result.rows,null,2));
-  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, publish-annotations, retry-annotations, annotation-reports, annotation-jobs, settle-annotation-spend.');
+  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, publish-annotations, retry-annotations, annotation-reports, annotation-jobs, settle-annotation-spend, pronunciation-jobs, settle-pronunciation-spend, retry-pronunciation.');
 } catch(error) {
   // Never print connection strings, tokens, provider bodies or driver diagnostics.
   console.error(error.code??'admin_command_failed');process.exitCode=1;
