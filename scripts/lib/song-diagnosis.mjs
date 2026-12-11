@@ -392,7 +392,7 @@ export async function readLibraryState(recording,{db,stored,sourceVersion=appSou
   const doc=await store.documentForRequest(key,SELECTION_REVISION)??(legacy===key?null:await store.documentForRequest(legacy,SELECTION_REVISION));
   if(!doc)return {read:true,requestKey:key,pointers,document:null};
   const playback=isSpotifyRecording(recording)?recording.metadata.duration_ms/1000:recording.duration;
-  const lifetime=lyricResponseLifetimeMs({...doc.response,song:{...doc.response.song,duration:playback}});
+  const lifetime=lyricResponseLifetimeMs(doc.response,playback);
   const age=Date.now()-new Date(doc.checkedAt??0).getTime();
   // Production judges the stored document against the normalized request (recordingRequest).
   let request=recording;try{request=recordingRequest(recording);}catch{}

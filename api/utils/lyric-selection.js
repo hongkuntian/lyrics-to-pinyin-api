@@ -70,10 +70,16 @@ export function needsTimingDiscovery(candidate,{measured=true}={}) {
 
 // A readable positive must not hide a recoverable word-timing miss for a day.
 // Apply the same lifetime to memory, canonical and persistent response caches.
-export function lyricResponseLifetimeMs(response) {
+// A response's song is the provider's recording. Its duration bounds the
+// provider's timing, and lyric_timing's durationResolution (QQ's whole
+// seconds) and corroboration proof describe that duration only. The library
+// passes the requested recording's playback length separately: it decides
+// whether the sheet is an excerpt, never whether the timing is valid.
+export function lyricResponseLifetimeMs(response,playbackDuration) {
  if(responseTimingNeedsRefresh(response))return 300000;
  if(isLatinScriptFallback(response))return 300000;
- if(needsCompletenessDiscovery({song:response.song,lyrics:{...response.quality,lines:(response.lines??[]).map(line=>({...line,text:line.original}))}}))return 300000;
+ if(needsCompletenessDiscovery({song:response.song,target:{duration:playbackDuration},
+  lyrics:{...response.quality,lines:(response.lines??[]).map(line=>({...line,text:line.original}))}}))return 300000;
  if(response.quality?.partial===true||(response.quality?.synced===false&&response.quality?.instrumental!==true))return 300000;
  if(response.metadata?.word_timing_upgrade_supported===true) {
   const timing=response.metadata.lyric_timing;

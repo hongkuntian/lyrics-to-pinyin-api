@@ -199,8 +199,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         lyricCache='LIBRARY';
         publishStored(doc);
         const stale=value=>!value || invalid(value)
-          || Date.now()-new Date(value.checkedAt??0).getTime()>lyricResponseLifetimeMs({...value.response,song:{...value.response.song,
-            duration:playbackDuration}});
+          || Date.now()-new Date(value.checkedAt??0).getTime()>lyricResponseLifetimeMs(value.response,playbackDuration);
         if(explicit || stale(doc)) {
           lyricCache='MISS';
           const owner=await db.claimLookup(key,selectionRevision);

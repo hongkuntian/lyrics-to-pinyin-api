@@ -45,8 +45,14 @@ test('Shaonian measured words survive acquisition, pinyin, durable save and publ
  const old=makeDocument(recording,damaged,SELECTION_REVISION);
  assert.notEqual(old.id,fresh.id);
  const key=lyricRequestKey(recording);
- await store.saveDocument({...old,requestKey:key},{replaceID:fresh.id});
- assert.equal(lyricResponseLifetimeMs(damaged),300000);
+ // A request pointer moves only under its lookup lease.
+ const owner=await store.claimLookup(key,SELECTION_REVISION);
+ try{await store.saveDocument({...old,requestKey:key},{replaceID:fresh.id,lookupOwner:owner});}
+ finally{await store.releaseLookup(key,SELECTION_REVISION,owner);}
+ assert.equal((await store.documentForRequest(key,SELECTION_REVISION)).id,old.id,'the damaged edition is the head');
+ // QQ's 253 s with whole-second resolution bounds the timing, not Apple's 253.24 s.
+ assert.equal(lyricResponseLifetimeMs(fresh.response,recording.duration),86400000);
+ assert.equal(lyricResponseLifetimeMs(damaged,recording.duration),300000);
  await db.query("UPDATE lyric_requests SET checked_at=NOW()-INTERVAL '6 minutes' WHERE request_key=$1",[key]);
  const recovered=await call();
  assert.equal(loads,2);

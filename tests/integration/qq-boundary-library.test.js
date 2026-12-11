@@ -39,4 +39,10 @@ for(const [platform,recording] of [
  for(const line of next.response.lines)assert.equal(validVocalTiming(line,{duration:fixture.duration,durationResolution:1}),true);
  const reopened=await call(false);assert.equal(reopened.id,next.id);assert.deepEqual(reopened.response.lines,next.response.lines);assert.equal(loads,2);
  assert.deepEqual((await store.document(old.id)).response,saved.response);
+ // QQ's whole-second resolution qualifies QQ's 185 s, not the request's
+ // 185.008 s playback: the complete sheet keeps its day-long lifetime.
+ await db.query("UPDATE lyric_requests SET checked_at=now()-interval '6 minutes'");
+ assert.equal((await call(false)).id,next.id);assert.equal(loads,2,'a complete QQ sheet is not looked up again after five minutes');
+ await db.query("UPDATE lyric_requests SET checked_at=now()-interval '25 hours'");
+ assert.equal((await call(false)).id,next.id);assert.equal(loads,3,'the day-long lifetime still expires');
 });
