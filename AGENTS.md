@@ -64,6 +64,10 @@ carrying old shapes, and say in the report what an installed build loses.
   any original lyric row survives in a field the rules don't cover (the error names the field; add
   a rule for it). A redacted sheet can read differently to production by chance, so recording tries
   up to three keys and keeps the first whose replay reproduces the live result.
+- Redaction keeps the rows the notice and credit policies hide verbatim and permutes the rest. When
+  a policy change starts hiding a new row shape, recordings made before it hold that row permuted,
+  and replay serves it as a sung line. Scan every cassette for the row's shape (a literal search
+  misses permuted text) and re-record the ones that hold it.
 
 ## Change Policy
 1. Add or update tests before behavior changes.
