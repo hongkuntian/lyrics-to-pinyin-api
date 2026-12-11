@@ -104,10 +104,13 @@ export function readingRequest(doc,{model=MODEL,effort='high'}={}) {
 }
 
 // ’ is the only apostrophe in a reading; the model sometimes types another.
+// Scholarly transliteration letters a model sometimes writes for formal Arabic, in this scheme's spelling.
+const SCHOLARLY={ā:'aa',â:'aa',ī:'ii',î:'ii',ū:'uu',û:'uu',ē:'ee',ō:'oo',ḥ:'h',ṣ:'s',ḍ:'d',ṭ:'t',ẓ:'z',ḏ:'dh',ṯ:'th',
+  ḫ:'kh',ġ:'gh',š:'sh',ǧ:'j',ž:'zh',č:'ch'};
 export function normalizeReading(value) {
   if(typeof value!=='string')return null;
-  const text=value.normalize('NFC').replace(/['‘ʼʿʾ`´ʹ]/gu,'’')
-    .toLowerCase().replace(/\s+/gu,' ').trim();
+  const text=value.normalize('NFC').toLowerCase().replace(/['‘ʼʿʾʔʕ`´ʹ]/gu,'’')
+    .replace(/[āâīîūûēōḥṣḍṭẓḏṯḫġšǧžč]/gu,c=>SCHOLARLY[c]).replace(/\s+/gu,' ').trim();
   return text.length<=64&&/^(?=[^ ]*[a-z])[a-z’-]+(?: [a-z’-]+)*$/u.test(text)?text:null;
 }
 
