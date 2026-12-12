@@ -1261,6 +1261,49 @@
     "faithful": true
    },
    "note": "Since backend a7c1659 deployed and both requests were refreshed on 2026-12-11, production serves QQ 433696029 documents 9cdcc586 (request 679f5e19, 258625 ms) and 11c88957 (request c2323400, 258627 ms): 41 word-timed rows and 23 credits, replacing 1e32d9cb and 9270d3b0 (47 rows, 18 credits). Before the fix the same sheet cleans to 47 rows, so the row ceiling fails without it."
+  },
+  {
+   "caseID": "spotify-0dA9lQtuXkJj6NomKD1jQq-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/0dA9lQtuXkJj6NomKD1jQq",
+   "report": {
+    "date": "2026-12-12",
+    "summary": "Lyrics were right (Karaoke, pinyin, English); while a new English translation streamed in mid-song the rows moved with a stutter on the iPhone Duo open sideways. App-side cause: each streamed line re-rendered the player (fixed in the app). The case pins the word-timed lyrics this recording gets: NetEase 2080527931 yrc, 43 rows"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "0dA9lQtuXkJj6NomKD1jQq",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "天下 - Live",
+      "artists": [
+       "Jason Zhang"
+      ],
+      "artist_ids": [
+       "75udD9hen8NeHTe92rUNLa"
+      ],
+      "album": "时光音乐会.老友记 (第一期 live)",
+      "duration_ms": 247610
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "netease:2080527931",
+    "minRows": 43,
+    "maxRows": 43
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-0dA9lQtuXkJj6NomKD1jQq-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-12T19:17:26.968Z",
+    "backendCommit": "6fc9cc32e4c0123cb1dd138d9f0ba06c746a791a",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
