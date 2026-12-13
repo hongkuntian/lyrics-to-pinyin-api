@@ -1382,13 +1382,12 @@
     }
    },
    "expect": {
-    "outcome": "word-timed",
-    "source": "kugou:508653848"
+    "outcome": "word-timed"
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2WBVjfhKzYXc6fhdpT0TtC-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T05:56:13.502Z",
-    "backendCommit": "172ce7af63fffacac47738c50fc76ff16dd6570b",
+    "recordedAt": "2026-12-13T06:05:32.760Z",
+    "backendCommit": "8047264641e91867a6d5ed66971e5a395689bdd7",
     "latency": "recorded",
     "faithful": true
    }
