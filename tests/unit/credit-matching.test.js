@@ -99,6 +99,9 @@ test('a dash Douyin label is the same description as the bracketed one',()=>{
   assert.equal(stripTitleDescription(title),title,title);
   assert.equal(recordingScore({...song,title},song),-1,title);
  }
+ // As with a bracketed label: none beside an unbalanced bracket, and never the whole title.
+ for(const title of ['可不可以 (unclosed - 抖音热歌',' - 抖音热歌'])
+  assert.equal(searchTitle(title),title.trim(),title);
  // What precedes the label stays material.
  assert.equal(stripTitleDescription('可不可以 (Live) - 抖音热歌'),'可不可以 (Live)');
  assert.equal(recordingScore({...song,title:'可不可以 (Live) - 抖音热歌'},song),-1);

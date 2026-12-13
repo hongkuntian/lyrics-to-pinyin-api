@@ -5,7 +5,7 @@ import {cleanLyrics} from '../utils/lyric-quality.js';
 import {parseLRC} from '../utils/lrc.js';
 import {decryptQRC} from '../utils/vendor/qq-qrc-codec.js';
 import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
-import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
+import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {buildArtistIdentityEvidence} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource} from '../utils/spotify-reviewed-source.js';
@@ -272,7 +272,9 @@ function compatibleVersions(song,request) {
  // For a Spotify request, a dash theme description is informational (as in
  // the shared title gate), never an edition.
  const spotify=request.recordingProvider==='spotify';
- const theme=value=>spotify&&typeof value==='string'?stripThemeDescriptionSuffix(value):value;
+ // A closing dash Douyin label is a description under every policy, as in
+ // brackets.
+ const theme=value=>typeof value!=='string'?value:spotify?stripThemeDescriptionSuffix(stripDouyinDashDescription(value)):stripDouyinDashDescription(value);
  const left=editionDetails(song.album,{album:true,information}),right=editionDetails(request.album,{album:true});
  // A row admitted with language-marker album evidence compares its title
  // without that one bare marker (qqLanguageMarkerTitle).
@@ -947,7 +949,9 @@ async function searchTitleRecords(queryTitle,request,context,state,records,respo
  };
  let observed=false;
  try {
-  await fastDiscover(`${queryTitle} ${queryArtist}`,request,context,records,responses,state,rerun?.hints);
+  // Smartbox takes the title as given, but for a closing dash Douyin label:
+  // it lists nothing for `可不可以 - 抖音热歌 张紫豪` (2026-12-12).
+  await fastDiscover(`${stripDouyinDashDescription(queryTitle)} ${queryArtist}`,request,context,records,responses,state,rerun?.hints);
   const proven=await admitLanguageMarkers(records,request,context,state,{whileReading:startLegacy,
    until:()=>early.search.then(result=>result.error?new Promise(()=>{}):true)});
   observed=!state.unresolved&&observedIdentitySearch(records,request,context);

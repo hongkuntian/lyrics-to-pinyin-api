@@ -259,9 +259,14 @@ const liveLabel=/\(\s*live\s*版?\s*\)/gi;
 // `- 抖音热歌 (Live)` stay part of the title. `72b57db` did not read it, so
 // NetEase's routing (`production`) still does not.
 const douyinDashDescription=/(?<=\s)[-–—]\s+(抖音[热熱]歌)\s*$/u;
+// As with a bracketed label, none in a title with an unbalanced bracket, and
+// never the whole title.
+function douyinDashParts(raw) {
+ const dash=raw.match(douyinDashDescription),title=dash?raw.slice(0,dash.index).trim():'';
+ return dash&&title&&!/[()[\]]/u.test(raw.replace(titleAnnotation,''))?{title,label:dash[1]}:null;
+}
 function annotationParts(raw,production=false) {
- const dash=production?null:raw.match(douyinDashDescription),descriptions=dash?[dash[1]]:[];
- const title=dash?raw.slice(0,dash.index).trim():raw;
+ const dash=production?null:douyinDashParts(raw),descriptions=dash?[dash.label]:[],title=dash?.title??raw;
  const malformedAnnotations=/[()[\]]/u.test(title.replace(titleAnnotation,''));
  const described=production?value=>productionTitleDescription.test(value):isTitleDescription;
  const base=malformedAnnotations?title:title.replace(titleAnnotation,annotation=>{
@@ -271,6 +276,8 @@ function annotationParts(raw,production=false) {
  return {base:base.trim(),descriptions,malformedAnnotations};
 }
 export const stripTitleDescription=value=>annotationParts(value.normalize('NFKC')).base;
+// A title without a closing dash Douyin label; any other title as given.
+export const stripDouyinDashDescription=value=>douyinDashParts(value.normalize('NFKC'))?.title??value;
 function themeSuffixParts(value) {
  const match=value.match(themeDescriptionSuffix);
  if(!match||sensitiveCredit.test(match[0])||!wellQuoted(match[0].replace(/^\s*[-–—]\s*/u,''),true))return {title:value.trim(),description:null};

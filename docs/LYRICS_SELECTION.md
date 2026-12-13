@@ -388,11 +388,15 @@ by script (`tests/integration/spotify-dash-theme-description.test.js`).
 Douyin's trending-song label `抖音热歌` (or `抖音熱歌`), already a description in
 a bracket, is the same description after a spaced dash that closes the title:
 `可不可以 - 抖音热歌` (also `–`, `—`). It is set aside for search and matching
-under every policy, like the bracket form. Only the whole label counts:
-anything after it (`- 抖音热歌 Remix`, `- 抖音热歌 (Live)`, `- 抖音热歌版`), an
-unspaced dash (`可不可以-抖音热歌`, the shape of an artist-prefixed row) or a
-partial label keeps the dash text part of the title, and anything before it
-(`可不可以 (Live) - 抖音热歌`) stays material. NetEase's routing reads titles
+under every policy, like the bracket form, QQ's edition check included, and
+QQ's Smartbox query (which otherwise keeps the raw title) leaves it out:
+Smartbox lists nothing for `可不可以 - 抖音热歌 张紫豪`. Only the whole label
+counts: anything after it (`- 抖音热歌 Remix`, `- 抖音热歌 (Live)`,
+`- 抖音热歌版`), an unspaced dash (`可不可以-抖音热歌`, the shape of an
+artist-prefixed row) or a partial label keeps the dash text part of the title,
+and anything before it (`可不可以 (Live) - 抖音热歌`) stays material. As with
+the bracket form, a title with an unbalanced bracket keeps it, and the label is
+never the whole title. NetEase's routing reads titles
 as `72b57db` did, without this form, so a row matched through it is a newly
 matched row there. Reported case: Spotify `2WBVjfhKzYXc6fhdpT0TtC` (张紫豪,
 240.9 s). Every provider searched `可不可以 - 抖音热歌` and compared rows

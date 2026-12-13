@@ -7,7 +7,7 @@ import {simplifyRecordingScript} from './recording-script.js';
 import {recoveredArtistNames,reviewedSpotifyEvidence} from './artist-alias-recovery.js';
 import {lyricScriptFit} from './lyric-script.js';
 import {parseRecordingTitle,stripTitleDescription,stripThemeDescriptionSuffix,sensitiveCredit,normalizeRecordingText,descriptionWorks,conflictingWorks,describedMedia,mediumKind} from './recording-title.js';
-export {stripTitleDescription,stripThemeDescriptionSuffix,japaneseThemeSearchTitle,normalizeRecordingText,displayAddsOnlyEdition} from './recording-title.js';
+export {stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,japaneseThemeSearchTitle,normalizeRecordingText,displayAddsOnlyEdition} from './recording-title.js';
 const require=createRequire(import.meta.url);
 const {artists:reviewedArtists}=require('../data/lyric-performers.json');
 const escapePattern=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
