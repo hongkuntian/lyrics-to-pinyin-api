@@ -1336,9 +1336,10 @@
    },
    "expect": {
     "outcome": "line-timed",
-    "dialect": "yue"
+    "source": "lrclib:25769607",
+    "minRows": 26,
+    "maxRows": 26
    },
-   "open": "live result on 2026-12-13: expected provider dialect yue, got null",
    "cassette": "tests/fixtures/provider-cassettes/spotify-3laQCYN1wsqFNoeedSedhp-app-remote.json.gz",
    "replay": {
     "recordedAt": "2026-12-13T05:09:52.469Z",
@@ -1349,7 +1350,7 @@
      "c.y.qq.com 500×2"
     ]
    },
-   "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. QQ Smartbox answered during recording while its legacy search returned HTTP 500."
+   "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. LRCAPI supplies no dialect field. The app regression AutomaticPronunciationTests.timeCapsuleUsesJyutpingOnlyForTheReviewedRecording covers the Jyutping decision for the exact Spotify recording. QQ Smartbox answered during recording while its legacy search returned HTTP 500."
   }
  ],
  "unrecorded": {
