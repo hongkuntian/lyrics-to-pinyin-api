@@ -523,6 +523,57 @@
         "https://y.qq.com/n/ryqq/songDetail/003fxYr41uJVRG"
       ],
       "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-2sH8xVzCrU5jyQRnsnqk31-app-remote-qq-7093934",
+      "reviewedDate": "2026-12-13",
+      "reason": "Listener checked several QQ lines on Spotify. The soundtrack agrees with the catalog length within 0.5 s and all 25 sung starts agree with both independent sheets within 0.5 s, including the break at 2:35. All cues fit the observed App Remote clock.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "2sH8xVzCrU5jyQRnsnqk31",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "画心Ⅱ (《画皮Ⅱ》电影主题曲)",
+          "artists": [
+            "Jane Zhang"
+          ],
+          "artist_ids": [
+            "7qJmFr579WC8MMGj4PiWdu"
+          ],
+          "album": "画心II",
+          "duration_ms": 341220
+        }
+      },
+      "shortClock": {
+        "revision": "1a46447936e12a3ae3aaaf205262ac08c6eb5a64af0e0daa97575fe8a2577404",
+        "rows": 25,
+        "cues": 266,
+        "catalogDurationMS": 362188
+      },
+      "source": {
+        "provider": "qq",
+        "id": "7093934",
+        "title": "画心II",
+        "displayTitle": "画心II",
+        "subtitle": "《画皮Ⅱ》电影主题曲",
+        "album": "画皮Ⅱ 电影原声带",
+        "albumID": "120042",
+        "duration": 362,
+        "artists": [
+          {
+            "id": "4607",
+            "name": "张靓颖"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/2sH8xVzCrU5jyQRnsnqk31",
+        "https://y.qq.com/n/ryqq/songDetail/002t3QST1c8Rt4"
+      ],
+      "requiresArtistIDs": true
     }
   ]
 }

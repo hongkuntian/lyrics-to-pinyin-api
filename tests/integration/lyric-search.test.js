@@ -166,3 +166,45 @@ test('search ranks usable LRCLIB timing over untimed copies of the same release'
  }
  assert.equal((await search([single,near]))[0].itemID,'6');
 });
+
+test('manual Spotify search finds a localized measured release behind a soundtrack caption and a short clock',async()=>{
+ const title='星光Ⅱ (《山海Ⅱ》电影主题曲)',artist='River Lee';
+ const hints={title,artist,artists:[artist],duration:201,album:'星光II',spotifyItemID:'a'.repeat(22)};
+ const body={action:'search_lyrics',query:title+' '+artist,hints,providers:['lrclib','netease','qq']};
+ const words=Array.from({length:12},(_,i)=>'銀河星光'+i);
+ const reference={id:1,trackName:title,artistName:artist,albumName:hints.album,duration:222,
+  syncedLyrics:words.map((w,i)=>'[00:'+String(10+i*4)+'.00]'+w).join('\n')};
+ const song={id:2,name:'星光II',artists:[{name:'李河',id:90}],album:{name:'遠方'},duration:222020};
+ const qq={id:'3',title:'星光II',artist:'李河',creditedArtistNames:['李河'],album:'山海Ⅱ 电影原声带',duration:222};
+ const cover={...qq,id:'4',artist:'另一人',creditedArtistNames:['另一人'],duration:201};
+ const lines=words.map((w,i)=>{
+  const text=w.replace('銀','银'),start=10+i*4+0.2,end=start+3;
+  return {text,timestamp:start,vocalTiming:{end,segments:[{text,start,end,utf16Start:0,utf16Length:text.length}]}};
+ });
+ const preview={...qq,itemID:'3',provider:'qq',artists:['李河'],lines};
+ const run=async(changes={},request=body)=>{
+  const service=fixture({searchLRCLIB:async()=>[reference],searchNetEase:async q=>q==='星光II River Lee'?[song]:[],
+   searchQQ:async()=>[cover,qq],namesForArtist:async id=>id==='90'?['李河','River Lee']:[],
+   previewQQ:async id=>id==='3'?preview:null,previewNetEase:async()=>null,...changes});
+  return (await call(service,request)).body.candidates;
+ };
+ const results=await run();
+ assert.equal(results[0].itemID,'3');
+ assert.equal(results[0].durationMatches,false);
+ assert.equal(results[0].namesMatch,false);
+ assert.equal(results[0].lines.length,12);
+ assert.equal(results[0].recordingBinding,undefined);
+ assert.ok(results.some(r=>r.itemID==='1'));
+ assert.ok(results.some(r=>r.itemID==='2'));
+ for(const changes of [{namesForArtist:async()=>['李河']},{previewQQ:async()=>null},{previewQQ:async()=>{throw Error('down')}},
+  {previewQQ:async()=>({...preview,artist:'另一人'})},{previewQQ:async()=>({...preview,lines:lines.slice(0,-1)})},
+  {previewQQ:async()=>({...preview,lines:lines.map((l,i)=>i===11?{...l,timestamp:l.timestamp+1}:l)})},
+  {searchLRCLIB:async()=>[reference,{...reference,id:7,duration:228}]},
+  {searchQQ:async()=>[cover,{...qq,title:'星光II (Live)'}]}])
+  assert.equal((await run(changes))[0].itemID,'1');
+ const bounded=await run({searchTimeoutMs:80,previewNetEase:async()=>new Promise(()=>{})});
+ assert.equal(bounded[0].itemID,'3');
+ const fail=async()=>{throw Error('unexpected preview')};
+ const edited=await run({searchNetEase:async q=>{assert.equal(q,'自定搜索');return []},previewQQ:fail},{...body,query:'自定搜索'});
+ assert.equal(edited[0].itemID,'1');
+});

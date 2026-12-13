@@ -258,3 +258,13 @@ test('a JSON row is kept structured only in its exact serialized shape; KRC head
  assert.throws(()=>kugouLRC(`${lrcBody}[language:${typed}]`),/not a row of its own/);
  assert.throws(()=>assertRecordingRedacted([json('https://lyrics.kugou.com/download?id=2',{status:200,fmt:'lrc',content:Buffer.from(`[language:${typed}]\n${lrcBody}`).toString('base64')})]),/\[language:\] header from lyrics\.kugou\.com that is not empty/);
 });
+
+test('a QRC title tag and split metadata heading survive compatibility spelling without preserving performed text',()=>{
+ const heading='[0,900]星(0,300)光(300,300)II(600,300) - Jane(900,300) Zhang(1200,300)';
+ const qrc='[ti:星光Ⅱ]\n'+heading+'\n[2000,1600]春天的花开在山上';
+ const [out]=redactInteractions([json('https://c.y.qq.com/lyric?id=1',{lyric:encryptQRC(qrc),code:0})],
+  {request:{recording:{metadata:{title:'星光II',artists:['Jane Zhang']}}},key:KEY});
+ const plain=decryptQRC(bodyOf(out).lyric);
+ assert.ok(plain.startsWith('[ti:星光Ⅱ]\n'+heading+'\n'));
+ assert.ok(!plain.includes('春天的花开在山上'));
+});

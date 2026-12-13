@@ -6,7 +6,7 @@ import {KugouAPI} from '../music-apis/kugou.js';
 import {QQMusicAPI} from '../music-apis/qq.js';
 import {cleanLyrics} from './lyric-quality.js';
 import {validLyricStructure} from './lyric-annotations.js';
-import {sameSpotifyRecordingNames,normalizeRecordingText,normalizedAlbum,usableLineTiming} from './recording-match.js';
+import {searchTitle,sameSpotifyTitle,sameRecordingVersions,sameSpotifyRecordingNames,normalizeRecordingText,normalizedAlbum,usableLineTiming} from './recording-match.js';
 import {isRejectedLyrics,isRejectedRecordingLyrics} from './rejected-lyrics.js';
 import {validVocalTiming} from './vocal-timing.js';
 import {isLatinScriptFallback} from './lyric-script.js';
@@ -151,12 +151,68 @@ export function createLyricSourceLoader(dependencies={}) {
       ...(Array.isArray(candidate.artists)&&candidate.artists.length<=32&&candidate.artists.every(a=>text(a,1024))?{artists:candidate.artists}:{}),lines,...sourceEvidence(candidate,lines)};
   };
 }
+// Only the prefilled manual picker may inspect other providers' previews.
+// Never replace a custom query or turn a shorter playback clock into a match.
+function manualSearch(body,providers) {
+  const h=body.hints;
+  if(!h?.spotifyItemID||!h.album||!h.duration||h.artists?.length>1
+    ||!providers.includes('qq')||!providers.includes('lrclib')
+    ||body.query!==(h.title+' '+h.artist).trim())return null;
+  const title=searchTitle(h.title);
+  return title&&title+' '+h.artist;
+}
+
+const sung=lines=>lines.filter(l=>normalizeRecordingText(l.text));
+function agreesWithReference(lines,reference,duration) {
+  if(!usableLineTiming(lines,duration)||!lines.every(l=>validVocalTiming(l,{duration})))return false;
+  const rows=sung(lines);
+  return rows.length===reference.length&&rows.every((line,i)=>
+    normalizeRecordingText(line.text)===normalizeRecordingText(reference[i].text)
+    &&Math.abs(line.timestamp-reference[i].timestamp)<=0.5);
+}
+
+// A line sheet can help find word timing without authorizing it. Check one
+// unambiguous edition per provider, retaining the source's labels and clock.
+async function measuredChoices(ranked,h,artistIDs,namesForArtist,loadSource,deadline) {
+  // A slow second preview cannot erase a successful first one.
+  const optional=work=>Date.now()<deadline?withDeadline(work,Math.max(1,deadline-Date.now())).catch(()=>null):null;
+  const references=ranked.filter(c=>c.provider==='lrclib'&&c.namesMatch&&c.album
+    &&sameRecordingVersions(c,h)&&normalizedAlbum(c.album)===normalizedAlbum(h.album)&&usableLineTiming(c.lines,h.duration));
+  if(references.length!==1||!(references[0].duration>h.duration+3)
+    ||ranked.some(c=>c.namesMatch&&c.durationMatches))return [];
+  const anchor=references[0],reference=sung(anchor.lines);
+  if(reference.length<8)return [];
+  const pool=ranked.filter(c=>['qq','netease'].includes(c.provider)
+    &&Math.abs(c.duration-anchor.duration)<=0.5&&c.artists?.length===1
+    &&sameSpotifyTitle(c.title,h.title)&&sameRecordingVersions(c,h));
+  const artists=new Set([normalizeRecordingText(h.artist)]);
+  // Require a single NetEase profile shared with the QQ search result.
+  // A close duration and similar title alone routinely pick a cover.
+  const native=pool.filter(c=>c.provider==='netease'&&!c.namesMatch&&artistIDs.has(c.itemID)
+    &&pool.some(q=>q.provider==='qq'&&q.artist===c.artist));
+  if(native.length===1) {
+    const names=await optional(signal=>namesForArtist(artistIDs.get(native[0].itemID),{signal}))??[];
+    const aliases=names.map(normalizeRecordingText),name=normalizeRecordingText(native[0].artist);
+    if(aliases.includes(name)&&aliases.includes(normalizeRecordingText(h.artist)))artists.add(name);
+  }
+  const checks=await Promise.all(['qq','netease'].map(async provider=>{
+    const matches=pool.filter(c=>c.provider===provider&&artists.has(normalizeRecordingText(c.artist)));
+    if(matches.length!==1)return;
+    const c=matches[0],preview=await optional(signal=>loadSource({provider,itemID:c.itemID,hints:h},signal));
+    if(!preview||preview.artist!==c.artist||preview.title!==c.title||preview.album!==c.album
+      ||preview.duration!==c.duration||!agreesWithReference(preview.lines,reference,h.duration))return;
+    return {...c,...preview};
+  }));
+  return checks.filter(Boolean);
+}
+
 export function createLyricSearchService(dependencies={}) {
   const searchers={lrclib:dependencies.searchLRCLIB??searchLRCLIB,netease:dependencies.searchNetEase??searchNetEase,
     kugou:dependencies.searchKugou??searchKugou,qq:dependencies.searchQQ??searchQQ};
   const sourceCandidate={lrclib:fromLRCLIB,netease:fromNetEase,kugou:fromKugou,qq:fromQQ};
   const loadSource=createLyricSourceLoader(dependencies);
   const timeout=dependencies.searchTimeoutMs??5000;
+  const namesForArtist=dependencies.namesForArtist??netease.namesForArtist.bind(netease);
   return async(req,res)=>{
     res.setHeader('Cache-Control','private, no-store');
     const body=req.body,fail=()=>res.status(400).json({version:1,code:'invalid_request'});
@@ -166,9 +222,15 @@ export function createLyricSearchService(dependencies={}) {
       if(!keys(body,['action','query','hints','providers'])||!text(body.query)||!validHints(body.hints)
         ||!Array.isArray(providers)||!providers.length||providers.length>Object.keys(searchers).length||new Set(providers).size!==providers.length
         ||providers.some(p=>!Object.hasOwn(searchers,p)))return fail();
+      const manual=manualSearch(body,providers),artistIDs=new Map(),deadline=Date.now()+timeout;
       const pages=await Promise.all(providers.map(async provider=>{
         const search=searchers[provider];
-        try {const raw=await withDeadline(signal=>search(body.query,body.hints,signal),timeout);
+        const query=manual&&['netease','qq'].includes(provider)?manual:body.query;
+        try {const raw=await withDeadline(signal=>search(query,body.hints,signal),timeout);
+          if(manual&&provider==='netease'&&Array.isArray(raw))for(const row of raw.slice(0,300)) {
+            const artists=row?.artists??row?.ar;
+            if(artists?.length===1&&sourceID(String(artists[0]?.id)))artistIDs.set(String(row.id),String(artists[0].id));
+          }
           return {provider,candidates:(Array.isArray(raw)?raw:[]).slice(0,300).map(r=>sourceCandidate[provider](r,body.hints)).filter(Boolean)};
         }catch{return {provider,candidates:[],failed:true};}
       }));
@@ -177,7 +239,9 @@ export function createLyricSearchService(dependencies={}) {
       const unique=new Map();
       for(const candidate of pages.flatMap(p=>p.candidates))unique.set(candidate.provider+':'+candidate.itemID,rank(candidate,body.hints));
       const ranked=[...unique.values()].sort((a,b)=>Number(b.namesMatch)-Number(a.namesMatch)||b.score-a.score||a.provider.localeCompare(b.provider)||a.itemID.localeCompare(b.itemID,'en',{numeric:true}));
-      const candidates=limitSearchResults(ranked,providers);
+      const measured=manual?await measuredChoices(ranked,body.hints,artistIDs,namesForArtist,loadSource,deadline):[];
+      const candidates=limitSearchResults([...measured,...ranked.filter(c=>
+        !measured.some(m=>m.provider===c.provider&&m.itemID===c.itemID))],providers);
       // Keep metadata choices even when several complete transcriptions exceed
       // the transport budget; those words can be requested explicitly later.
       let bytes=0;for(const c of candidates){bytes+=Buffer.byteLength(JSON.stringify(c));if(bytes>500000){delete c.lines;delete c.lyricStructure;}}

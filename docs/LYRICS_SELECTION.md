@@ -496,6 +496,19 @@ In manual search, bundled plain text earns no bonus. Usable timing helps
 break close matches after title and artist checks. A suggestion remains
 text-only until the listener selects timing.
 
+For a Spotify search with the prefilled song and artist, the manual picker
+queries QQ and NetEase with the base search title so a soundtrack caption
+doesn't bury the recording. A unique, longer LRCLIB line sheet with matching
+names and album can guide comparison when no names match within three
+seconds. Each provider gets at most one unambiguous preview within the
+original search deadline. Require the same version, duration within 0.5 s
+of the reference, and the original performer or a common native name
+verified through a single NetEase artist profile. A measured preview moves
+up only if every cue fits playback and all sung rows (at least eight) agree
+in text, order and start within 0.5 s. This changes picker order only. It
+preserves all source labels, the duration warning and the listener's timing
+choice. Edited queries and automatic text recovery skip these previews.
+
 Spotify has a separate metadata-only registry in
 `api/data/spotify-reviewed-sources.json`. A recovery requires the exact Spotify
 track ID, the entry's credit as observed (a complete credit with its ordered
@@ -530,7 +543,7 @@ duration. Fresh and retained responses must have the reviewed QRC revision,
 row and segment counts and all measured rows must fit the playback clock.
 Never stretch cues, infer this exception from a duration gap alone, or
 substitute the longer catalog request. This covers 神話．情話, 東風破,
-刚刚好 and 醒不来的梦. 我們不一樣 uses the ordinary reviewed allowance
+刚刚好, 醒不来的梦 and 画心Ⅱ. 我們不一樣 uses the ordinary reviewed allowance
 for its localized artist credit. See the exact requests and replay results
 in `docs/research/reported-song-corpus.json`.
 

@@ -1708,6 +1708,48 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-huaxin-ii-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2sH8xVzCrU5jyQRnsnqk31",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Spotify App Remote showed LRCLIB text. The selected cover diverged around 2:33 even with +10.5 s. The listener checked several lines of QQ 7093934."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "2sH8xVzCrU5jyQRnsnqk31",
+     "metadata": {
+      "title": "画心Ⅱ (《画皮Ⅱ》电影主题曲)",
+      "album": "画心II",
+      "artists": [
+       "Jane Zhang"
+      ],
+      "artist_ids": [
+       "7qJmFr579WC8MMGj4PiWdu"
+      ],
+      "artists_complete": false,
+      "origin": "spotify",
+      "observation": "app_remote",
+      "duration_ms": 341220
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:7093934:qrc",
+    "minRows": 25
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-huaxin-ii-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T18:35:15.641Z",
+    "backendCommit": "4b11d38ba5d3f74c88e17571f19326a02e0d20df",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {

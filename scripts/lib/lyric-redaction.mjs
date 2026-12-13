@@ -239,6 +239,9 @@ function rewriteSheet(sheet,phrases,permuter,phase) {
   const parts=splitRow(row.replace(/\r$/,'')),cr=row.endsWith('\r')?'\r':'';
   const text=parts.filter(p=>p.text!==undefined).map(p=>p.text).join('');
   if(!text)return row;
+  // A provider can spell a metadata title with a compatibility numeral
+  // ([ti:星光Ⅱ] vs 星光II). Never normalize offsets in performed rows.
+  if(/^\[ti:/i.test(row)&&phrases.some(name=>fold(name.normalize('NFKC'))===fold(text.trim().normalize('NFKC'))))return row;
   const mask=rowMask(text,phrases);
   if(phase==='learn'){permuter.learn(text,mask);return row;}
   const rewritten=permuter.apply(text,mask);
@@ -368,8 +371,9 @@ export function redactInteractions(interactions,{request,key=randomBytes(32)}={}
  // Only names that actually occur in a sheet need protecting.
  const sheets=[];
  for(const entry of interactions){const json=parseJSON(entry);if(json)visitLyrics(hostOf(entry.url),json,sheet=>{sheets.push(sheet);return sheet;});}
- const corpus=fold(sheets.join('\n'));
- const phrases=metadataPhrases(interactions,request).filter(phrase=>corpus.includes(fold(phrase)));
+ // A QRC heading may split a metadata name across several timed tokens.
+ const corpus=fold(sheets.join('\n').replace(new RegExp(TIMING_TOKEN.source,'g'),'').normalize('NFKC'));
+ const phrases=metadataPhrases(interactions,request).filter(phrase=>corpus.includes(fold(phrase.normalize('NFKC'))));
  const permuter=new Permuter(key);
  // Original rows the rewrite changed: none of them may survive anywhere.
  const secrets=new Map(),verbatim=new Set();
