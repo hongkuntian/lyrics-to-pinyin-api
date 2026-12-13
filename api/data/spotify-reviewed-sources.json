@@ -574,6 +574,119 @@
         "https://y.qq.com/n/ryqq/songDetail/002t3QST1c8Rt4"
       ],
       "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-2IA8qmHfpSYyvYpHezf4dx-app-remote-qq-127524204",
+      "reviewedDate": "2026-12-13",
+      "reason": "The listener selected QQ on Duo with timing and no correction. Only the 282.038 s observation qualifies. Excluding the eight opening label segments, the 482 normalized sung characters agree in order with LRCLIB 8562204. All 54 corresponding starts agree within 401 ms. Both listings extend beyond the sung outro.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "2IA8qmHfpSYyvYpHezf4dx",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "起風了",
+          "artists": [
+            "Zhou Shen"
+          ],
+          "artist_ids": [
+            "0BezPR1Hn38i8qShQKunSD"
+          ],
+          "album": "起風了",
+          "duration_ms": 282038
+        }
+      },
+      "shortClock": {
+        "revision": "b5ec2737d4b529e2c355daa027b09642bb2f4052cf84f7fe1d08aba89cd53893",
+        "rows": 58,
+        "cues": 482,
+        "catalogDurationMS": 323795,
+        "lineReference": {
+          "provider": "lrclib",
+          "id": "8562204",
+          "durationMS": 324000,
+          "anchors": [
+            [0, 24870],
+            [8, 28070],
+            [17, 31140],
+            [25, 34070],
+            [30, 37470],
+            [38, 40480],
+            [43, 42830],
+            [53, 45730],
+            [59, 48180],
+            [70, 52960],
+            [78, 55520],
+            [90, 60470],
+            [101, 65020],
+            [109, 67960],
+            [119, 73810],
+            [129, 77670],
+            [137, 80830],
+            [149, 86060],
+            [158, 89660],
+            [166, 92310],
+            [176, 98490],
+            [186, 114830],
+            [194, 117720],
+            [202, 120970],
+            [210, 124120],
+            [215, 127230],
+            [223, 130150],
+            [228, 132330],
+            [238, 135700],
+            [243, 137790],
+            [254, 142590],
+            [262, 145260],
+            [274, 150360],
+            [285, 154830],
+            [293, 157840],
+            [303, 163450],
+            [313, 167520],
+            [321, 170470],
+            [333, 175780],
+            [342, 179400],
+            [350, 182340],
+            [360, 213000],
+            [370, 216870],
+            [378, 220260],
+            [390, 225470],
+            [400, 229370],
+            [408, 232330],
+            [417, 237700],
+            [426, 241430],
+            [434, 244300],
+            [446, 250220],
+            [455, 254030],
+            [464, 257140],
+            [473, 262640]
+          ]
+        }
+      },
+      "source": {
+        "provider": "qq",
+        "id": "127524204",
+        "title": "起风了 (BILIBILI 11周年演讲)",
+        "displayTitle": "起风了",
+        "subtitle": "BILIBILI 11周年演讲",
+        "album": "起风了",
+        "albumID": "14413572",
+        "duration": 311,
+        "artists": [
+          {
+            "id": "199509",
+            "name": "周深"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/2IA8qmHfpSYyvYpHezf4dx",
+        "https://y.qq.com/n/ryqq/songDetail/002w57E00BGzXn",
+        "https://lrclib.net/api/get/8562204"
+      ],
+      "requiresArtistIDs": true
     }
   ]
 }

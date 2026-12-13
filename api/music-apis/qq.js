@@ -260,9 +260,15 @@ function validateHeaders(raw,song,context,sourceOnly) {
  }
  return labels;
 }
-const clean=(value,song)=>bindProviderLanguageObservations(
- cleanLyrics(value,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames}),song,languageEvidence.get(song),
- {field:'/data/lyric',format:value.timingSource?.source?.endsWith(':qrc')?'qrc':'lrc'});
+function clean(value,song) {
+ // A time-zero credit can use QQ's primary title without the event
+ // subtitle. Keep the full title for matching the recording and headers.
+ const first=value.lines[0];
+ const heading=song.subtitle&&song.providerTitle&&first?.timestamp===0&&first.text===song.providerTitle+' - '+song.artist;
+ return bindProviderLanguageObservations(
+  cleanLyrics(value,{duration:song.duration,title:heading?song.providerTitle:song.title,artist:song.artist,artists:song.creditedArtistNames}),song,languageEvidence.get(song),
+  {field:'/data/lyric',format:value.timingSource?.source?.endsWith(':qrc')?'qrc':'lrc'});
+}
 function compatibleVersions(song,request) {
  // Apple name scoring predates clean/explicit album markers. QQ must retain
  // every rendition marker even when a primary/display title moved it to album.

@@ -21,7 +21,15 @@ test('a duration allowance is named only where the reviewed source needs it, and
   const gap=Math.abs(entry.source.duration-entry.request.metadata.duration_ms/1000);
   if(entry.shortClock) {
    assert.equal(entry.durationAllowance,undefined);
-   assert.ok(gap>3&&Math.abs(entry.source.duration-entry.shortClock.catalogDurationMS/1000)<=0.5,entry.id);
+   const {catalogDurationMS,lineReference}=entry.shortClock;
+   assert.ok(gap>3&&Math.abs((lineReference?.durationMS??entry.source.duration*1000)-catalogDurationMS)<=500,entry.id);
+   if(lineReference) {
+    assert.ok(entry.source.duration*1000<catalogDurationMS-3000);
+    assert.equal(lineReference.provider,'lrclib');
+    assert.ok(lineReference.anchors.length>=8);
+    assert.ok(lineReference.anchors[0][0]<entry.shortClock.cues/4);
+    assert.ok(lineReference.anchors.at(-1)[0]>entry.shortClock.cues*3/4);
+   }
    const request=requestFor(entry.request);
    for(const duration of [request.duration-0.001,request.duration+0.001,entry.shortClock.catalogDurationMS/1000])
     assert.equal(reviewedSpotifySourceID({...request,duration},entry.source.provider),null,entry.id);

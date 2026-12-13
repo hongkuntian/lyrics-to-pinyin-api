@@ -27,6 +27,15 @@ const requestSignature=r=>({itemID:r.recordingItemID,title:r.title,artists:r.cre
 const sourceSignature=s=>({provider:s.source,id:String(s.id),title:s.title,artist:s.artist,
  album:s.album,albumID:s.providerAlbumID,duration:s.duration,artists:s.creditedArtistNames,artistIDs:s.creditedArtistIDs,
  isrc:s.isrc??null,explicit:s.explicit??null});
+// Some releases have a shorter outro on QQ too. In that case a reviewed
+// catalog-length line sheet must independently anchor the exact QRC.
+function matchesCatalog(clock,seconds) {
+ const ref=clock.lineReference;
+ if(!ref)return close(seconds,clock.catalogDurationMS/1000);
+ return seconds*1000<clock.catalogDurationMS-3000&&ref.provider==='lrclib'&&/^[1-9]\d*$/.test(ref.id)
+  &&within(ref.durationMS,clock.catalogDurationMS,500)&&Array.isArray(ref.anchors)&&ref.anchors.length>=8
+  &&ref.anchors[0][0]<clock.cues/4&&ref.anchors.at(-1)[0]>clock.cues*3/4;
+}
 // A listener-confirmed QRC can fit a shorter App Remote clock. Never
 // apply the catalog tolerance to that observed duration or replace it.
 function matchesClock(entry,request) {
@@ -35,7 +44,7 @@ function matchesClock(entry,request) {
  return entry.source.provider==='qq'&&m.observation==='app_remote'&&request.creditedArtistsComplete===false
   &&entry.requiresArtistIDs===true&&m.artist_ids?.length===1
   &&request.duration===m.duration_ms/1000&&entry.source.duration>request.duration+3
-  &&close(entry.source.duration,clock.catalogDurationMS/1000)&&/^[a-f0-9]{64}$/.test(clock.revision);
+  &&matchesCatalog(clock,entry.source.duration)&&/^[a-f0-9]{64}$/.test(clock.revision);
 }
 // The entry reviewed for this exact Spotify request at one provider (`netease`
 // or `qq`). The request must carry the entry's credit as observed: App Remote's
@@ -118,6 +127,16 @@ export function recoveredReviewedSpotifyNames(song,request) {
  }catch{return null;}
 }
 
+// Pairs are the zero-based QRC segment and the independent line start
+// in ms. Index by segment because the two sheets break lines differently.
+function matchesLineReference(clock,lines) {
+ const ref=clock.lineReference;
+ if(!ref)return true;
+ const cues=lines.flatMap(l=>l.vocalTiming.segments);
+ return ref.anchors.every(([cue,ms],i,anchors)=>Number.isSafeInteger(cue)&&Number.isSafeInteger(ms)
+  &&(!i||cue>anchors[i-1][0]&&ms>anchors[i-1][1])&&within(cues[cue]?.start*1000,ms,500));
+}
+
 // The listing alone cannot admit a different sheet for a shortened clock.
 // Check the original QRC revision and every emitted cue on fresh and saved reads.
 export function validReviewedClockSheet(song,request,timing,lines) {
@@ -127,5 +146,6 @@ export function validReviewedClockSheet(song,request,timing,lines) {
  return reviewedSpotifySource(song,request)&&timing?.source==='qq:'+entry.source.id+':qrc'
   &&timing.revision===entry.shortClock.revision&&Array.isArray(lines)&&lines.length===entry.shortClock.rows
   &&lines.every(line=>validVocalTiming(line,{duration:request.duration}))
-  &&lines.reduce((n,line)=>n+line.vocalTiming.segments.length,0)===entry.shortClock.cues;
+  &&lines.reduce((n,line)=>n+line.vocalTiming.segments.length,0)===entry.shortClock.cues
+  &&matchesLineReference(entry.shortClock,lines);
 }

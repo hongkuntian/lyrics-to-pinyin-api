@@ -544,13 +544,24 @@ validation; source hints still fetch and revalidate their current source.
 
 A reviewed `shortClock` entry is a separate exception for a specific Spotify
 App Remote observation. The exact shorter clock in milliseconds, artist ID,
-album, title and track ID must match. The QQ listing must agree with the
-Spotify catalog length within 0.5 s and match the reviewed ID, credits and
-duration. Fresh and retained responses must have the reviewed QRC revision,
-row and segment counts and all measured rows must fit the playback clock.
+album, title and track ID must match. Require the reviewed QQ ID, credits
+and duration. Fresh and retained responses must have the reviewed QRC
+revision, row and segment counts and all measured rows must fit playback.
+
+QQ must agree with the Spotify catalog length within 0.5 s unless the
+review also pins a catalog-length LRCLIB sheet. This second route applies
+only when QQ is over three seconds shorter than the catalog. For 起風了 the
+phone reported 282.038 s, QQ listed 311 s and Spotify listed 323.795 s.
+The review compared all 482 normalized sung characters in order against
+LRCLIB 8562204, after removing QQ's opening title and artist credit.
+For each reference line, store its first matching zero-based QRC segment
+and the independent start in milliseconds. On acquisition and reopen,
+check every pair within 500 ms, in order, with at least eight anchors
+spanning the first and last quarters of the cues. Keep QQ's own timing.
+
 Never stretch cues, infer this exception from a duration gap alone, or
 substitute the longer catalog request. This covers 神話．情話, 東風破,
-刚刚好, 醒不来的梦 and 画心Ⅱ. 我們不一樣 uses the ordinary reviewed allowance
+刚刚好, 醒不来的梦, 画心Ⅱ and 起風了. 我們不一樣 uses the ordinary reviewed allowance
 for its localized artist credit. See the exact requests and replay results
 in `docs/research/reported-song-corpus.json`.
 
