@@ -578,7 +578,7 @@
     {
       "id": "spotify-2IA8qmHfpSYyvYpHezf4dx-app-remote-qq-127524204",
       "reviewedDate": "2026-12-13",
-      "reason": "The listener selected QQ on Duo with timing and no correction. Only the 282.038 s observation qualifies. Excluding the eight opening label segments, the 482 normalized sung characters agree in order with LRCLIB 8562204. All 54 corresponding starts agree within 401 ms. Both listings extend beyond the sung outro.",
+      "reason": "The listener selected QQ on Duo with timing and no correction. Only the 282.038 s observation qualifies. Excluding the opening title and artist row, the 482 normalized sung characters agree in order with LRCLIB 8562204. All 54 corresponding starts agree within 401 ms. Both listings extend beyond the sung outro.",
       "request": {
         "version": 3,
         "provider": "spotify",

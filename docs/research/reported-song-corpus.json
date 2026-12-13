@@ -1671,7 +1671,7 @@
    "catalogURL": "https://open.spotify.com/track/5jAzbbwO0LlXUEE0iL02aQ",
    "report": {
     "date": "2026-12-13",
-    "summary": "Duo saved this exact Spotify App Remote observation with QQ source timing. Screenshot and final cue checked against QQ 202658270 word timing."
+    "summary": "Duo saved this exact Spotify App Remote observation with QQ source timing. The 54 sung rows on QQ 202658270 follow the opening title and mixing credits."
    },
    "request": {
     "recording": {
@@ -1698,13 +1698,13 @@
     "outcome": "word-timed",
     "source": "qq:202658270:qrc",
     "dialect": "cmn",
-    "minRows": 56,
-    "maxRows": 56
+    "minRows": 54,
+    "maxRows": 54
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-womenbuyiyang-short-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T17:12:05.150Z",
-    "backendCommit": "25587e807da8a35183536d12cbb7e389e60b7870",
+    "recordedAt": "2026-12-13T18:57:20.043Z",
+    "backendCommit": "3fd41f0f60e637aca6f2adedaa4d33e1a7645e9f",
     "latency": "recorded",
     "faithful": true
    }

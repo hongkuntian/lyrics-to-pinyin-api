@@ -50,6 +50,9 @@ test('a shorter QQ release must still follow the independent catalog-length line
  const cassette=JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/provider-cassettes/spotify-qifengle-app-remote.json.gz',import.meta.url))));
  const entry=cassette.interactions.find(e=>new URL(e.url).hostname==='u.y.qq.com');
  const {recording}=cassette.request,target=spotifySearchRequest(recording);
+ const registry=JSON.parse(readFileSync(new URL('../../api/data/spotify-reviewed-sources.json',import.meta.url)));
+ const review=registry.recordings.find(r=>r.request.item_id===recording.item_id);
+ assert.equal(review.shortClock.lineReference.anchors.length,54);
  const {song,lyrics}=await new QQMusicAPI().previewLyrics('127524204',{fetchFn:async()=>new Response(decodeBody(entry))});
  assert.equal(lyrics.lines.length,58);
  assert.equal(lyrics.lines[0].timestamp,24.771);
