@@ -104,8 +104,13 @@ force-pushing `main`), or something only they can do.
   $5 each and $15 per thread without asking; state each spend in the report.
 - **Keys:** before asking the owner for an API key, run `lyrica-secret has <name>` and follow the
   app repository's `docs/SECRETS.md`. A script that needs a paid key reads it from the same store.
-- **End every report with three short lists:** **Needs you** (or "nothing"), **Done** (with the
-  commit and evidence), and **Next (automatic)**.
+- **Keep updates rare.** Go straight to the result for short tasks. On longer ones, send a
+  sentence only when a finding changes the plan, delivery is at risk or the owner needs to act.
+  Skip routine steps, unchanged waits and empty headings. Lead the final reply with the outcome,
+  then give the commit, evidence and any gaps once.
+- **Make requests stand alone.** Name the song or feature and what the listener would notice.
+  Ask once in plain language, without internal codes. Recommend a choice and explain what happens
+  without a reply. Proceed on reversible defaults within scope. Silence never grants approval.
 
 ## Execution Loop
 1. Make one focused change.
