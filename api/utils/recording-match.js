@@ -5,6 +5,7 @@ import {neteaseDescriptiveTitleMatches} from './netease-title-evidence.js';
 import {validTimingTimestamp,sourceDurationResolution} from './vocal-timing.js';
 import {simplifyRecordingScript} from './recording-script.js';
 import {recoveredArtistNames,reviewedSpotifyEvidence} from './artist-alias-recovery.js';
+import {reviewedSpotifySource} from './spotify-reviewed-source.js';
 import {lyricScriptFit} from './lyric-script.js';
 import {parseRecordingTitle,stripTitleDescription,stripThemeDescriptionSuffix,sensitiveCredit,normalizeRecordingText,descriptionWorks,conflictingWorks,describedMedia,mediumKind} from './recording-title.js';
 export {stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,japaneseThemeSearchTitle,normalizeRecordingText,displayAddsOnlyEdition} from './recording-title.js';
@@ -338,7 +339,8 @@ export function spotifyGateFailure(song,request) {
   if(!sameRecordingVersions(song,request))return 'version_conflict';
   if(song.isrc&&request.isrc&&song.isrc!==request.isrc)return 'isrc_conflict';
   if(typeof song.explicit==='boolean'&&typeof request.explicit==='boolean'&&song.explicit!==request.explicit)return 'explicit_conflict';
-  if(!Number.isFinite(song.duration)||song.duration<=0||!Number.isFinite(request.duration)||Math.abs(song.duration-request.duration)>3)return 'duration_conflict';
+  if(!Number.isFinite(song.duration)||song.duration<=0||!Number.isFinite(request.duration)
+    ||Math.abs(song.duration-request.duration)>3&&!reviewedSpotifySource(song,request))return 'duration_conflict';
   return null;
 }
 function evaluateRecordingMatch(song,request) {
@@ -384,7 +386,23 @@ function mismatchError(reason,evaluated,request,relevant=evaluated) {
   });
   return new RecordingMismatchError(reason,{version:1,totalCandidates:evaluated.length,candidates});
 }
-export function findRecording(songs, request) {
+export function usableLineTiming(lines,duration) {
+  return lines?.length>=2&&lines.every(({timestamp:t},i)=>Number.isFinite(t)&&t>=0&&t<=duration
+    &&(!i||t>=lines[i-1].timestamp))&&lines.at(-1).timestamp>lines[0].timestamp;
+}
+const lyricText=song=>normalizeRecordingText((song.lyricsData?.lines??[]).map(line=>line.text??'').join(''));
+// When metadata ties exactly, a words-only duplicate is not a competing
+// timeline. Leave every timed copy for the usual ambiguity check.
+function withoutPlainDuplicates(tied,request) {
+  const first=tied[0];
+  if(tied.length<2||!first.album||!Number.isFinite(request.duration))return tied;
+  const text=lyricText(first);
+  if(!text||!tied.every(song=>song.album&&normalizedAlbum(song.album)===normalizedAlbum(first.album)
+    &&song.duration===first.duration&&lyricText(song)===text))return tied;
+  const timed=tied.filter(song=>song.lyricsData.lines.some(line=>line.timestamp!=null));
+  return timed.length&&timed.every(song=>usableLineTiming(song.lyricsData.lines,Math.min(song.duration,request.duration)))?timed:tied;
+}
+export function findRecording(songs, request, {preferTimedDuplicate=false}={}) {
   if (!songs.length) return null;
   const evaluated=songs.map(song=>({song,match:evaluateRecordingMatch(song,request)}));
   const ranked=evaluated.map(({song,match})=>({song,score:match.score,
@@ -399,7 +417,8 @@ export function findRecording(songs, request) {
     throw mismatchError(versionConflict?'version_conflict':'recording_mismatch',evaluated,request);
   }
   // An explicit provider alias remains stronger than a recovered name order.
-  const tied=ranked.filter(item=>item.recovery===ranked[0].recovery&&Math.abs(item.score-ranked[0].score)<1e-9).map(item=>item.song);
+  let tied=ranked.filter(item=>item.recovery===ranked[0].recovery&&Math.abs(item.score-ranked[0].score)<1e-9).map(item=>item.song);
+  if(preferTimedDuplicate)tied=withoutPlainDuplicates(tied,request);
   if(tied.some(song=>song.id!==tied[0].id&&!equivalentLyrics(tied[0],song)))throw mismatchError('duplicate_candidates',evaluated,request,evaluated.filter(({song})=>tied.includes(song)));
   return tied.sort((a,b)=>String(a.id).localeCompare(String(b.id),'en',{numeric:true}))[0];
 }
@@ -410,19 +429,21 @@ export function findLyricsRecording(songs, request) {
   const compatible=songs.filter(song=>recordingScore(song,request)>=0);
   const scriptFit=song=>lyricScriptFit({target:request,song,lyrics:song.lyricsData});
   if(compatible.some(song=>scriptFit(song)===1)&&compatible.some(song=>scriptFit(song)===-1))songs=compatible.filter(song=>scriptFit(song)!==-1);
-  const best=findRecording(songs,request);
+  const best=findRecording(songs,request,{preferTimedDuplicate:true});
+  return preferTimedLyrics(best,songs,request);
+}
+
+export function preferTimedLyrics(best,songs,request) {
   if(!best || best.lyricsData?.lines?.some(line=>Number.isFinite(line.timestamp) && line.timestamp>=0)) return best;
   if(!Number.isFinite(request.duration) || !Number.isFinite(best.duration) || !best.album) return best;
-  const text=song=>normalizeRecordingText((song.lyricsData?.lines || []).map(line=>line.text || '').join(''));
-  const original=text(best);
+  const original=lyricText(best);
   if(!original) return best;
   const candidates=songs.filter(song=> {
     if(recordingScore(song,request)<0 || !song.album || normalizedAlbum(song.album)!==normalizedAlbum(best.album)
        || !Number.isFinite(song.duration) || Math.abs(song.duration-best.duration)>0.5) return false;
     const lines=song.lyricsData?.lines?.filter(line=>line.text?.trim()) || [];
-    if(lines.length<2 || !lines.every(line=>Number.isFinite(line.timestamp) && line.timestamp>=0 && line.timestamp<=song.duration)
-       || new Set(lines.map(line=>line.timestamp)).size<2) return false;
-    const candidate=text(song);
+    if(!usableLineTiming(lines,Math.min(song.duration,request.duration)))return false;
+    const candidate=lyricText(song);
     if(candidate===original) return true;
     // Permit only tiny insertions (e.g. a transcribed ad-lib), never changed or
     // reordered words or a missing verse. Work is linear in lyric length.

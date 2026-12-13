@@ -19,6 +19,14 @@ test('every reviewed entry is reached by its own request at its own provider, an
 test('a duration allowance is named only where the reviewed source needs it, and is honored as written',()=>{
  for(const entry of recordings) {
   const gap=Math.abs(entry.source.duration-entry.request.metadata.duration_ms/1000);
+  if(entry.shortClock) {
+   assert.equal(entry.durationAllowance,undefined);
+   assert.ok(gap>3&&Math.abs(entry.source.duration-entry.shortClock.catalogDurationMS/1000)<=0.5,entry.id);
+   const request=requestFor(entry.request);
+   for(const duration of [request.duration-0.001,request.duration+0.001,entry.shortClock.catalogDurationMS/1000])
+    assert.equal(reviewedSpotifySourceID({...request,duration},entry.source.provider),null,entry.id);
+   continue;
+  }
   if(entry.durationAllowance===undefined){assert.ok(gap<=0.5,entry.id);continue;}
   // A malformed allowance would fall back to 0.5 s silently; the registry names valid ones only.
   assert.equal(reviewedDurationAllowance(entry),entry.durationAllowance,entry.id);

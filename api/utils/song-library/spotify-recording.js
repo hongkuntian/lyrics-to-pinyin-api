@@ -1,3 +1,4 @@
+import {validReviewedClockSheet} from '../spotify-reviewed-source.js';
 import {permitsSpotifyTiming} from '../spotify-corroboration-cache.js';
 import {createHash} from 'node:crypto';
 import {LibraryError} from './store.js';
@@ -89,8 +90,16 @@ export function validSpotifyCandidate(candidate,recording,response) {
         &&marker===bilingualArtistBinding(candidate,r.spotifyRequestHash,spotifyHashes(recording,source,response.metadata.selection_revision).sourceHash);
     }catch{return false;}
   }
+  // A longer App Remote source cannot use the legacy source-only path.
+  if(recording?.metadata?.observation==='app_remote'
+    &&Math.max(response?.song?.duration??0,candidate?.duration??0)>recording.metadata.duration_ms/1000+3
+    &&(candidate?.duration!==response?.song?.duration||!candidate.artistAliasEvidence||candidate.source!=='qq'
+      ||independentProvider(response.metadata?.source)!=='qq'||String(candidate.id)!==String(response.song.id)))return false;
   if(candidate?.creditedArtistNames===undefined&&candidate?.artistAliasEvidence===undefined)return true;
-  try{return recordingScore(candidate,spotifySearchRequest(recording))>=0;}catch{return false;}
+  try {
+    const request=spotifySearchRequest(recording);
+    return recordingScore(candidate,request)>=0&&validReviewedClockSheet(candidate,request,response.metadata?.lyric_timing,response.lines);
+  }catch{return false;}
 }
 const providers=new Map([['lrclib','lrclib'],['LRCAPI','lrclib'],['netease','netease'],['NeteaseAPI','netease'],['kugou','kugou'],['KugouAPI','kugou'],['qq','qq'],['QQMusicAPI','qq']]);
 export const independentProvider=value=>providers.get(value)??null;

@@ -315,7 +315,7 @@ export function createSpotifyLyricsService(dependencies={}) {
         if(Buffer.byteLength(JSON.stringify(response))>160_000&&response.metadata.lyric_timing){
           stripVocalTiming(response);bind();
         }
-        if(song.artistAliasEvidence?.policy===BILINGUAL_ARTIST_POLICY&&!validSpotifyCandidate(song,r,response))
+        if([BILINGUAL_ARTIST_POLICY,SPOTIFY_REVIEWED_SOURCE_CAPABILITY].includes(song.artistAliasEvidence?.policy)&&!validSpotifyCandidate(song,r,response))
           throw new LibraryError('recording_mismatch');
         req.lyricDelivery?.signal.throwIfAborted();
         return response;

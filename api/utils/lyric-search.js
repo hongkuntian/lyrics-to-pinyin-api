@@ -6,7 +6,7 @@ import {KugouAPI} from '../music-apis/kugou.js';
 import {QQMusicAPI} from '../music-apis/qq.js';
 import {cleanLyrics} from './lyric-quality.js';
 import {validLyricStructure} from './lyric-annotations.js';
-import {sameSpotifyRecordingNames,normalizeRecordingText} from './recording-match.js';
+import {sameSpotifyRecordingNames,normalizeRecordingText,normalizedAlbum,usableLineTiming} from './recording-match.js';
 import {isRejectedLyrics,isRejectedRecordingLyrics} from './rejected-lyrics.js';
 import {validVocalTiming} from './vocal-timing.js';
 import {isLatinScriptFallback} from './lyric-script.js';
@@ -32,15 +32,20 @@ function similarity(a,b) {
   const left=parts(x),right=parts(y);
   return left.size+right.size?2*[...left].filter(v=>right.has(v)).length/(left.size+right.size):0;
 }
+// Match the player's preview test. A bundled plain transcription has no
+// timing advantage over a provider whose words load only on preview.
 function score(candidate,hints) {
   if(!hints)return 0;
   const namesMatch=sameSpotifyRecordingNames({...candidate,creditedArtistNames:candidate.artists},
     {title:hints.title,artist:hints.artist,creditedArtistNames:hints.artists??[hints.artist]});
   const delta=finiteDuration(hints.duration)&&finiteDuration(candidate.duration)?Math.abs(candidate.duration-hints.duration):null;
   const duration=delta===null?0.5:1/(1+delta/10);
+  const album=hints.album&&normalizedAlbum(hints.album);
+  const sameRelease=album&&candidate.album&&album===normalizedAlbum(candidate.album);
   return {namesMatch,durationMatches:delta!==null&&delta<=3,
     score:4*similarity(candidate.title,hints.title)+4*similarity(candidate.artist,hints.artist)+duration
-      +(hints.album&&candidate.album?0.5*similarity(candidate.album,hints.album):0)+(candidate.lines?.length?0.5:0)
+      +(sameRelease?0.5:0.5*similarity(candidate.album,hints.album))
+      +(namesMatch&&usableLineTiming(candidate.lines,Math.min(candidate.duration??86400,hints.duration??86400))?0.05:0)
       -(isLatinScriptFallback({target:hints,lines:candidate.lines})?3:0)};
 }
 const rank=(candidate,hints)=>({...candidate,...(hints?score(candidate,hints):{namesMatch:false,durationMatches:false,score:0})});

@@ -66,3 +66,18 @@ test('NetEase artist aliases cannot hide wrong IDs, singers, guests or durations
   await assert.rejects(()=>new NeteaseAPI().searchSong('Tay Kewei','小幸运 (feat. 沈志豪)',{duration:320.227,fetchFn}),/recording/i);
  }
 });
+
+test('LRCLIB checks title variants for a timed duplicate of a plain direct result',async()=>{
+ const plain={id:10,trackName:'Song',artistName:'Artist',albumName:'Song',duration:185,plainLyrics:'一起唱\n慢慢听'};
+ const timed={...plain,id:11,syncedLyrics:'[00:10]一起唱\n[00:20]慢慢听'};
+ for(const [extra,expected] of [[timed,11],[{...timed,artistName:'Cover'},10],[{...timed,syncedLyrics:'[00:10]不同\n[00:20]歌词'},10],[null,10]]) {
+  const fetchFn=async url=>{
+   const u=new URL(url);
+   if(u.pathname==='/api/get')return {ok:true,json:async()=>plain};
+   if(u.searchParams.has('artist_name'))return {ok:true,json:async()=>[plain]};
+   return extra?{ok:true,json:async()=>[extra]}:{ok:false,status:503};
+  };
+  const song=await new LRCAPI().searchSong('Artist','Song',{album:'Song',duration:185.008,fetchFn});
+  assert.equal(song.id,expected);
+ }
+});

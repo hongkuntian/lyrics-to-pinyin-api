@@ -8,7 +8,7 @@ import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
 import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {buildArtistIdentityEvidence} from '../utils/artist-alias-recovery.js';
-import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource} from '../utils/spotify-reviewed-source.js';
+import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource,validReviewedClockSheet} from '../utils/spotify-reviewed-source.js';
 import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 import {qualifyLyricTiming} from '../utils/timing-plausibility.js';
 import {titleLanguages} from '../utils/provider-dialect.js';
@@ -1103,7 +1103,9 @@ export class QQMusicAPI extends BaseMusicAPI {
   if(!compatible(song,context))throw mismatch();
   languageEvidence.set(song,qqLanguageObservations(song.id,detail));
   bindSheetPermission(song,context);
-  const lyrics=await fetchLyrics(song,context,lyric);return {song,lyrics};
+  const lyrics=await fetchLyrics(song,context,lyric);
+  if(!validReviewedClockSheet(song,context,lyrics?.timingSource,lyrics?.lines))throw mismatch();
+  return {song,lyrics};
  }
  async searchLyrics(query,context={}){return discover(query,context);}
  async previewLyrics(songId,context={}) {

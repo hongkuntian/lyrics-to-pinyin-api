@@ -39,3 +39,12 @@ test('native script resolves romanized duplicates only after recording admission
  for(const wrong of [{artist:'Another singer'},{title:'紅日 (Live)'},{duration:310}])assert.equal(findLyricsRecording([romanized,{...native,...wrong}],target),romanized);
  assert.equal(findLyricsRecording([romanized],target),romanized);
 });
+
+test('an exact plain duplicate cannot veto a single complete LRCLIB timeline',()=>{
+ const same={...timed,album:plain.album};
+ for(const songs of [[same,plain],[plain,same]])assert.equal(findLyricsRecording(songs,request).id,same.id);
+ const divergent={...same,id:3,lyricsData:{lines:same.lyricsData.lines.map(l=>({...l,timestamp:l.timestamp+1}))}};
+ const other={...plain,id:4,lyricsData:{lines:[{text:'别的歌',timestamp:null}]}};
+ for(const songs of [[plain,same,divergent],[other,same],[plain,other,same]])
+  assert.throws(()=>findLyricsRecording(songs,request),{reason:'duplicate_candidates'});
+});

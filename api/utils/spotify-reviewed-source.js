@@ -1,3 +1,4 @@
+import {validVocalTiming} from './vocal-timing.js';
 import {createRequire} from 'node:module';
 import {normalizeRecordingText,normalizedAlbum,sameRecordingVersions} from './recording-match.js';
 
@@ -26,6 +27,16 @@ const requestSignature=r=>({itemID:r.recordingItemID,title:r.title,artists:r.cre
 const sourceSignature=s=>({provider:s.source,id:String(s.id),title:s.title,artist:s.artist,
  album:s.album,albumID:s.providerAlbumID,duration:s.duration,artists:s.creditedArtistNames,artistIDs:s.creditedArtistIDs,
  isrc:s.isrc??null,explicit:s.explicit??null});
+// A listener-confirmed QRC can fit a shorter App Remote clock. Never
+// apply the catalog tolerance to that observed duration or replace it.
+function matchesClock(entry,request) {
+ const m=entry.request.metadata,clock=entry.shortClock;
+ if(!clock)return close(request.duration,m.duration_ms/1000);
+ return entry.source.provider==='qq'&&m.observation==='app_remote'&&request.creditedArtistsComplete===false
+  &&entry.requiresArtistIDs===true&&m.artist_ids?.length===1
+  &&request.duration===m.duration_ms/1000&&entry.source.duration>request.duration+3
+  &&close(entry.source.duration,clock.catalogDurationMS/1000)&&/^[a-f0-9]{64}$/.test(clock.revision);
+}
 // The entry reviewed for this exact Spotify request at one provider (`netease`
 // or `qq`). The request must carry the entry's credit as observed: App Remote's
 // incomplete credit (`artists_complete: false`) or a complete credit. Artist
@@ -37,7 +48,8 @@ function reviewFor(request,provider) {
  return recordings.find(entry=>{
   const expected=entry.request,m=expected.metadata,complete=m.artists_complete!==false;
   return entry.source.provider===provider&&request.recordingItemID===expected.item_id
-   &&request.title===m.title&&request.album===m.album&&close(request.duration,m.duration_ms/1000)
+   &&request.album===m.album&&request.title===m.title
+   &&matchesClock(entry,request)
    &&(request.creditedArtistsComplete!==false)===complete&&same(request.creditedArtistNames,m.artists)
    &&(request.creditedArtistIDs===undefined?entry.requiresArtistIDs!==true:same(request.creditedArtistIDs,m.artist_ids))
    &&(m.isrc===undefined||request.isrc===m.isrc)&&(m.explicit===undefined||request.explicit===m.explicit);
@@ -62,7 +74,9 @@ function matchesSource(song,request,entry) {
   &&song.artist===expected.artists.map(a=>a.name).join(' & ')
   &&same(song.creditedArtistNames,expected.artists.map(a=>a.name))
   &&same(song.creditedArtistIDs,expected.artists.map(a=>a.id))
-  &&close(song.duration,expected.duration)&&within(song.duration,request.duration,reviewedDurationAllowance(entry))&&sameRecordingVersions(song,request)
+  &&sameRecordingVersions(song,request)
+  &&(entry.shortClock?song.duration===expected.duration
+   :close(song.duration,expected.duration)&&within(song.duration,request.duration,reviewedDurationAllowance(entry)))
   &&!(song.isrc&&request.isrc&&song.isrc!==request.isrc)
   &&!(typeof song.explicit==='boolean'&&typeof request.explicit==='boolean'&&song.explicit!==request.explicit);
 }
@@ -87,4 +101,16 @@ export function recoveredReviewedSpotifyNames(song,request) {
    ||!matchesSource(song,request,entry))return null;
   return [...request.creditedArtistNames];
  }catch{return null;}
+}
+
+// The listing alone cannot admit a different sheet for a shortened clock.
+// Check the original QRC revision and every emitted cue on fresh and saved reads.
+export function validReviewedClockSheet(song,request,timing,lines) {
+ if(request.recordingProvider!=='spotify'||!(song?.duration>request.duration+3))return true;
+ const entry=reviewFor(request,song.source);
+ if(!entry?.shortClock)return false;
+ return reviewedSpotifySource(song,request)&&timing?.source==='qq:'+entry.source.id+':qrc'
+  &&timing.revision===entry.shortClock.revision&&Array.isArray(lines)&&lines.length===entry.shortClock.rows
+  &&lines.every(line=>validVocalTiming(line,{duration:request.duration}))
+  &&lines.reduce((n,line)=>n+line.vocalTiming.segments.length,0)===entry.shortClock.cues;
 }

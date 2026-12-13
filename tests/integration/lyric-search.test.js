@@ -149,3 +149,20 @@ test('provider preview preserves validated performer evidence for notice-looking
   assert.doesNotThrow(()=>validateSelectedDocument(doc));
   assert.deepEqual(doc.response.metadata.lyric_structure,source.lyricStructure);
 });
+
+test('search ranks usable LRCLIB timing over untimed copies of the same release',async()=>{
+ const plain={...record,id:1,duration:232.296,syncedLyrics:null};
+ const single={...record,id:2,albumName:'父親 - Single',duration:232};
+ const wrapped={...single,id:3,albumName:'Optional("父親")'};
+ const invalid={...record,id:4,duration:232,syncedLyrics:'[00:04]第一行\n[03:48]第二行'};
+ const duplicate={...record,id:5,duration:232,syncedLyrics:'[00:04]第一行\n[00:04]第二行'};
+ const near={...plain,id:6,duration:225.5};
+ const search=async records=>(await call(fixture({searchLRCLIB:async()=>records}),{
+  action:'search_lyrics',query:'父亲',hints:{...hints,duration:225.5}})).body.candidates;
+ for(const inputs of [[plain,single,wrapped,invalid,duplicate],[duplicate,wrapped,invalid,single,plain]]) {
+  const results=await search(inputs);
+  assert.deepEqual(results.slice(0,2).map(c=>c.itemID),['2','3']);
+  assert.equal(results.length,5);
+ }
+ assert.equal((await search([single,near]))[0].itemID,'6');
+});

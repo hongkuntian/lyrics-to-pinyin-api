@@ -1,7 +1,7 @@
 import {BaseMusicAPI} from './base.js';
 import {fetchJSON} from '../utils/fetch-json.js';
 import {parseLRC} from '../utils/lrc.js';
-import {findRecording,findLyricsRecording,recordingScore,searchTitle,japaneseThemeSearchTitle,sameRecordingNames,recordingNames,RecordingMismatchError} from '../utils/recording-match.js';
+import {findRecording,findLyricsRecording,preferTimedLyrics,recordingScore,searchTitle,japaneseThemeSearchTitle,sameRecordingNames,recordingNames,RecordingMismatchError} from '../utils/recording-match.js';
 import chinese from 'chinese-conv';
 import {cleanLyrics,hasUsableLyrics} from '../utils/lyric-quality.js';
 import {isRejectedLyrics,isRejectedRecordingLyrics} from '../utils/rejected-lyrics.js';
@@ -48,7 +48,15 @@ export class LRCAPI extends BaseMusicAPI {
       for(const song of data) add(song);
     };
     try { await search({artist_name:queryArtist,track_name:title}); } catch(error) { if(error.status===429) {const fallback=attempt();if(fallback)return fallback;throw error;}failure=error; }
-    const direct=attempt();if(direct&&!needsDiscovery(direct)) return direct;
+    const direct=attempt();
+    // A plain artist-bound hit can hide a timed copy under the other script.
+    // Keep the accepted result as the fallback even if broader discovery fails.
+    // Let Spotify's artist-ID/ISRC search try the native credit first. A
+    // title-only detour can consume that lookup's deadline (e.g. 愛你).
+    const localizes=context.recordingProvider==='spotify'&&(context.creditedArtistIDs||context.isrc);
+    const plain=!localizes&&direct&&!needsDiscovery(direct)&&!direct.instrumental&&direct.album&&Number.isFinite(context.duration)
+      &&Number.isFinite(direct.duration)&&direct.lyricsData?.lines?.every(line=>line.timestamp==null);
+    if(direct&&!plain&&!needsDiscovery(direct))return direct;
     // LRCLIB's literal title query can hide the same Japanese theme under a
     // full-series OP description. One artist-bound query broadens discovery;
     // every result still validates the complete requested work and recording.
@@ -63,6 +71,7 @@ export class LRCAPI extends BaseMusicAPI {
     const base=searchTitle(title),simple=simplifyRecordingScript(base), variants=/\p{Script=Han}/u.test(base) ? [...new Set([simple,chinese.tify(simple)])]:[base];
     const results=await Promise.allSettled(variants.map(track_name=>search({track_name})));
     for(const result of results) if(result.status==='rejected') failure=result.reason;
+    if(plain)return preferTimedLyrics(direct,[...records.values()],request);
     const broad=attempt();if(broad&&!needsDiscovery(broad)) return broad;
     // A distinctive soundtrack movement suffix can rescue provider search
     // tokenization/typos. It is discovery only; the full names still validate.

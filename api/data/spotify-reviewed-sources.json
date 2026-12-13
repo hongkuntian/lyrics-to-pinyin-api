@@ -271,6 +271,258 @@
         "https://y.qq.com/n/ryqq/songDetail/000i7oyc20J7Pz",
         "https://y.qq.com/n/ryqq/albumDetail/0046wy4v3KmjkX"
       ]
+    },
+    {
+      "id": "spotify-76AjXOzvCauY58DAnYP0Md-app-remote-qq-772696",
+      "reviewedDate": "2026-12-13",
+      "reason": "Spotify catalog and QQ album durations agree within 0.5 s. Duo saved this exact App Remote observation with QQ timing enabled. The listener confirmed working QQ timing. The displayed line matches and all cues fit the shorter clock.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "76AjXOzvCauY58DAnYP0Md",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "神話．情話",
+          "artists": [
+            "Wakin Chau"
+          ],
+          "artist_ids": [
+            "6wcIBaOvA9XNGgPujYZZ7L"
+          ],
+          "album": "周華健 & Friends",
+          "duration_ms": 244785
+        }
+      },
+      "shortClock": {
+        "revision": "d2270d02f4891fa81ae85e741f7a26389b39f10fe442ccc195821f2b304fb374",
+        "rows": 62,
+        "cues": 485,
+        "catalogDurationMS": 266336
+      },
+      "source": {
+        "provider": "qq",
+        "id": "772696",
+        "title": "神话·情话 (《天下有情人》粤语版|《神雕侠侣》电视剧主题曲)",
+        "displayTitle": "神话·情话",
+        "subtitle": "《天下有情人》粤语版|《神雕侠侣》电视剧主题曲",
+        "album": "周华健 & Friends",
+        "albumID": "65153",
+        "duration": 266,
+        "artists": [
+          {
+            "id": "96",
+            "name": "周华健"
+          },
+          {
+            "id": "60",
+            "name": "齐豫"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/76AjXOzvCauY58DAnYP0Md",
+        "https://y.qq.com/n/ryqq/songDetail/003UVZKO43HqTt"
+      ],
+      "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-3WTd8qNJhJHAgRG6FhdSPZ-app-remote-qq-97775",
+      "reviewedDate": "2026-12-13",
+      "reason": "Spotify catalog and QQ album durations agree within 0.5 s. Duo saved this exact App Remote observation with QQ timing enabled. The listener confirmed working QQ timing. The displayed line matches and all cues fit the shorter clock.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "3WTd8qNJhJHAgRG6FhdSPZ",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "東風破",
+          "artists": [
+            "Jay Chou"
+          ],
+          "artist_ids": [
+            "2elBjNSdBE2Y3f0j1mjrql"
+          ],
+          "album": "葉惠美",
+          "duration_ms": 306543
+        }
+      },
+      "shortClock": {
+        "revision": "f2e4ab9551ee0e005253c0e17b7d537e9bb8327540871c77ccc94c22d4f4e6f1",
+        "rows": 36,
+        "cues": 431,
+        "catalogDurationMS": 315413
+      },
+      "source": {
+        "provider": "qq",
+        "id": "97775",
+        "title": "东风破",
+        "displayTitle": "东风破",
+        "album": "叶惠美",
+        "albumID": "8220",
+        "duration": 315,
+        "artists": [
+          {
+            "id": "4558",
+            "name": "周杰伦"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/3WTd8qNJhJHAgRG6FhdSPZ",
+        "https://y.qq.com/n/ryqq/songDetail/003uEbEr0jcW7c"
+      ],
+      "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-5ipn3r8V0ta0D6tRZVMI2L-app-remote-qq-107192538",
+      "reviewedDate": "2026-12-13",
+      "reason": "Spotify catalog and QQ album durations agree within 0.5 s. Duo saved this exact App Remote observation with QQ timing enabled. The listener confirmed working QQ timing. The displayed line matches and all cues fit the shorter clock.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "5ipn3r8V0ta0D6tRZVMI2L",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "刚刚好",
+          "artists": [
+            "Joker Xue"
+          ],
+          "artist_ids": [
+            "1cg0bYpP5e2DNG0RgK2CMN"
+          ],
+          "album": "初学者",
+          "duration_ms": 240472
+        }
+      },
+      "shortClock": {
+        "revision": "0b2dbe641f8f0989688f6f20a000ab566089d5b3d67dab20b8d9db5c8d931ed6",
+        "rows": 39,
+        "cues": 357,
+        "catalogDurationMS": 250482
+      },
+      "source": {
+        "provider": "qq",
+        "id": "107192538",
+        "title": "刚刚好",
+        "displayTitle": "刚刚好",
+        "album": "初学者",
+        "albumID": "1376305",
+        "duration": 250,
+        "artists": [
+          {
+            "id": "5062",
+            "name": "薛之谦"
+          }
+        ],
+        "subtitle": "《我与你的光年距离》网络剧主题曲|《总裁误宠替身甜妻》网络剧主题曲"
+      },
+      "provenance": [
+        "https://open.spotify.com/track/5ipn3r8V0ta0D6tRZVMI2L",
+        "https://y.qq.com/n/ryqq/songDetail/001TXSYu1Gwuwv"
+      ],
+      "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-5WUXVPIKiUHVDE0wS5SwrE-app-remote-qq-278484115",
+      "reviewedDate": "2026-12-13",
+      "reason": "Spotify catalog and QQ album durations agree within 0.5 s. Duo saved this exact App Remote observation with QQ timing enabled. The displayed line matches and all cues fit the shorter clock.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "5WUXVPIKiUHVDE0wS5SwrE",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "醒不来的梦",
+          "artists": [
+            "回小仙"
+          ],
+          "artist_ids": [
+            "277LLNSwsgg87sFjNTCPpd"
+          ],
+          "album": "醒不来的梦",
+          "duration_ms": 226886
+        }
+      },
+      "shortClock": {
+        "revision": "4f4a3adff5dfd343f7640df8b053c6885a2219987713cc6d54d33d725d16b38b",
+        "rows": 75,
+        "cues": 451,
+        "catalogDurationMS": 232296
+      },
+      "source": {
+        "provider": "qq",
+        "id": "278484115",
+        "title": "醒不来的梦",
+        "displayTitle": "醒不来的梦",
+        "album": "醒不来的梦",
+        "albumID": "14726645",
+        "duration": 232,
+        "artists": [
+          {
+            "id": "5200515",
+            "name": "回小仙"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/5WUXVPIKiUHVDE0wS5SwrE",
+        "https://y.qq.com/n/ryqq/songDetail/0034fYQd0NUhCe"
+      ],
+      "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-5jAzbbwO0LlXUEE0iL02aQ-app-remote-qq-202658270",
+      "reviewedDate": "2026-12-13",
+      "reason": "Duo saved this exact App Remote observation with QQ timing enabled. The displayed line matches and all cues fit the observed duration.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "5jAzbbwO0LlXUEE0iL02aQ",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "我們不一樣",
+          "artists": [
+            "Da Zhuang"
+          ],
+          "artist_ids": [
+            "0JvihWUI0PyC4sEJGVwrAg"
+          ],
+          "album": "我們不一樣",
+          "duration_ms": 268347
+        }
+      },
+      "durationAllowance": 1.7,
+      "source": {
+        "provider": "qq",
+        "id": "202658270",
+        "title": "我们不一样 (《这！就是街舞》第八期背景音乐)",
+        "displayTitle": "我们不一样",
+        "subtitle": "《这！就是街舞》第八期背景音乐",
+        "album": "我们不一样",
+        "albumID": "2099469",
+        "duration": 270,
+        "artists": [
+          {
+            "id": "1265863",
+            "name": "大壮"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/5jAzbbwO0LlXUEE0iL02aQ",
+        "https://y.qq.com/n/ryqq/songDetail/003fxYr41uJVRG"
+      ],
+      "requiresArtistIDs": true
     }
   ]
 }

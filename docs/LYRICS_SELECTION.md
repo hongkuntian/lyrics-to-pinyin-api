@@ -485,6 +485,17 @@ allows an older accepted fallback to upgrade, and the live coverage workflow
 requires the exact NetEase source for this catalog item. A manual choice
 retains its existing precedence on the device.
 
+LRCLIB may return plain text before a timed duplicate. A plain artist search
+with album and duration evidence stays available while the existing title
+variants run. When Spotify can try a localized credit using artist IDs or ISRC,
+leave that lookup its time budget. Promotion requires an admitted recording, the same normalized
+release, duration agreement within 0.5 s, matching lyrics and a complete,
+ordered timeline within both clocks. Exact ties discard a plain duplicate
+only for identical words and duration. Competing timelines remain ambiguous.
+In manual search, bundled plain text earns no bonus. Usable timing helps
+break close matches after title and artist checks. A suggestion remains
+text-only until the listener selects timing.
+
 Spotify has a separate metadata-only registry in
 `api/data/spotify-reviewed-sources.json`. A recovery requires the exact Spotify
 track ID, the entry's credit as observed (a complete credit with its ordered
@@ -510,6 +521,19 @@ longer, and any other value fails closed to 0.5 s. This is no permission to equa
 with Various Artists, and no Apple admission, transcription or timing is copied.
 The bound evidence and provider album ID survive cache and durable-document
 validation; source hints still fetch and revalidate their current source.
+
+A reviewed `shortClock` entry is a separate exception for a specific Spotify
+App Remote observation. The exact shorter clock in milliseconds, artist ID,
+album, title and track ID must match. The QQ listing must agree with the
+Spotify catalog length within 0.5 s and match the reviewed ID, credits and
+duration. Fresh and retained responses must have the reviewed QRC revision,
+row and segment counts and all measured rows must fit the playback clock.
+Never stretch cues, infer this exception from a duration gap alone, or
+substitute the longer catalog request. This covers 神話．情話, 東風破,
+刚刚好 and 醒不来的梦. 我們不一樣 uses the ordinary reviewed allowance
+for its localized artist credit. See the exact requests and replay results
+in `docs/research/reported-song-corpus.json`.
+
 Spotify `5bcbAT32LJS87hklgOxUqM` uses NetEase `5276925`, whose original ensemble
 is credited to 群星. The provider's own fresh YRC supplies measured cues.
 Spotify `1pzWTdNiR4m93WR3YaGhnB` (`Beautiful Myth (美麗的神話)`, 孫楠 and 韓紅,
