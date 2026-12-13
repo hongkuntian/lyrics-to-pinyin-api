@@ -1488,6 +1488,46 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-76AjXOzvCauY58DAnYP0Md-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/76AjXOzvCauY58DAnYP0Md",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Duo Karaoke showed loading bars after switching manual sources QQ Music, NetEase, QQ Music with timing. App Remote observed 244785 ms. Do not automatically bind the 266 s release."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "76AjXOzvCauY58DAnYP0Md",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "神話．情話",
+      "artists": [
+       "Wakin Chau"
+      ],
+      "artist_ids": [
+       "6wcIBaOvA9XNGgPujYZZ7L"
+      ],
+      "album": "周華健 & Friends",
+      "duration_ms": 244785
+     }
+    }
+   },
+   "expect": {
+    "outcome": "none"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-76AjXOzvCauY58DAnYP0Md-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T16:48:10.138Z",
+    "backendCommit": "707377c46086e66d576bdb71da1619f61a57d314",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
