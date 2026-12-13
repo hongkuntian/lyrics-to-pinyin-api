@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {decryptQRC,MAX_QRC_ENCRYPTED_BYTES} from '../../api/utils/vendor/qq-qrc-codec.js';
 import {parseQRC,parseEncryptedQRC,qrcBody} from '../../api/utils/qq-qrc.js';
+import {cleanLyrics} from '../../api/utils/lyric-quality.js';
 import {validVocalTiming,vocalCoverage} from '../../api/utils/vocal-timing.js';
 const fixtures=JSON.parse(readFileSync(new URL('../fixtures/qrc-codec-fixtures.json',import.meta.url)));
 const escaped=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -45,6 +46,21 @@ test('invalid measured intervals preserve text and never clamp or interpolate',(
 test('undecodable rows reject the complete edition without keeping a prefix',()=>{
  for(const suffix of ['unknown row','[x,100]A(1,2)','[0,1000]A(x,1)','[0,1000]A(1,2,3)','[0,1000]A(1,2'])
   assert.equal(parse(`[0,1000]Synthetic(0,500)\n${suffix}`),null);
+});
+test('QQ timing survives a parenthesized rights notice with separately timed punctuation',()=>{
+ const notice='(未经许可, 不得翻唱翻录或使用)';
+ const timed=Array.from(notice,(char,i)=>char+'('+i*100+',100)').join('');
+ const sung='[3000,1000]甲(3000,500)乙(3500,500)\n[5000,1000]丙(5000,800)';
+ const parsed=parse('[0,2000]'+timed+'\n'+sung);
+ assert.ok(parsed);
+ assert.equal(parsed.lines[0].text,notice);
+ const {lines}=cleanLyrics(parsed,{duration:10});
+ assert.deepEqual(lines,parse(sung).lines);
+ assert.deepEqual(vocalCoverage(lines),{covered:3,total:3,complete:true});
+ // The notice must account for the complete row. An undecodable marker
+ // elsewhere in the sheet, including on the same row, still rejects it.
+ for(const suffix of ['(x,1)','(100,200,300)','(100,',' extra','\n[2100,500]A(x,1)'])
+  assert.equal(parse('[0,2000]'+timed+suffix+'\n'+sung),null);
 });
 test('known sheet metadata is skipped, timed credits remain exact source rows',()=>{
  const r=parse('[ti:Synthetic]\n[ar:Test]\n[al:Example]\n[by:Test]\n[offset:0]\n[0,1000]Credits by Test(0,500)\n[1000,1000]Synthetic(1000,500)');

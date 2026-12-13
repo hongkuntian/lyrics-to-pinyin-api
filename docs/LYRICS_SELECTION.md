@@ -276,6 +276,15 @@ or `Stereo` (`一路生花 (Live)`, `- 2011 Remaster`, same credits). `(出版�
 `(Theme)`, `(OST)`, `(Bonus)` or any other annotation grants nothing; QQ's
 structured song-name echo must still match the title.
 
+QQ can time the opening parenthesis, comma and closing parenthesis of a
+rights notice separately. After joining the tokens, accept ambiguous
+parenthesis-and-comma text only if the entire row matches the shared
+rights-notice rules. Keep the row in the source revision and apply the usual
+credit and notice cleanup before measuring sung coverage. Unknown marker
+syntax elsewhere still rejects the sheet. The `qrc-rights-notice-1`
+selection capability retires earlier lookup results without changing the
+revision of sheets that already parsed.
+
 The `release-equivalence-1` selection capability (with the release-label
 equivalence in ARTIST_IDENTITY.md) invalidates old selection caches; failed
 lookups are not cached.

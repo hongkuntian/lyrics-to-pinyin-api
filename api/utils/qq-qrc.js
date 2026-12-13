@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {classifyLyricNotice} from './lyric-notices.js';
 import {joinMillisecondBoundaries} from './millisecond-boundaries.js';
 import {decryptQRC} from './vendor/qq-qrc-codec.js';
 import {validVocalTiming,validTimingTimestamp,timingDurationLimit,MAX_LYRIC_SECONDS} from './vocal-timing.js';
@@ -108,7 +109,10 @@ export function parseQRC(raw,{songId,duration=MAX_SECONDS,durationResolution=0}=
    integerSegments.push([utf16Start,part.length,part,at,at+durationMS]);
   }
   text+=h[3].slice(cursor);
-  if(/\([^()]*,/u.test(text)||text.length>2000||!text.trim()||invalidUnicode(text))return null;
+  if(text.length>2000||!text.trim()||invalidUnicode(text))return null;
+  // Joining timed punctuation can reconstruct a parenthesized rights notice
+  // with a comma. Only the complete notice grammar disambiguates it here.
+  if(/\([^()]*,/u.test(text)&&classifyLyricNotice(text)!=='rights_notice')return null;
   // One-millisecond word and row-end boundaries (millisecond-boundaries.js);
   // the raw intervals stay in the revision input.
   const envelopeEnd=bad?end:joinMillisecondBoundaries(segments,integerSegments,end);
