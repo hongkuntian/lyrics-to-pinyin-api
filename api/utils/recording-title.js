@@ -254,8 +254,15 @@ const themeDescriptionSuffix=new RegExp(`(?<=\\s)[-–—]\\s+(?:${medium}${pair
 const japaneseThemeDescription=/\s*\(([^()\r\n]*[\p{Script=Hiragana}\p{Script=Katakana}][^()\r\n]*)\)$/u;
 const guestCredit=/\s*\((?:feat\.?|ft\.?|featuring|with)\s+([^()]+)\)/gi;
 const liveLabel=/\(\s*live\s*版?\s*\)/gi;
-function annotationParts(title,production=false) {
- const malformedAnnotations=/[()[\]]/u.test(title.replace(titleAnnotation,'')),descriptions=[];
+// The same Douyin label after a spaced dash, closing the title (Spotify
+// `可不可以 - 抖音热歌`). Nothing may follow it: `- 抖音热歌 Remix` and
+// `- 抖音热歌 (Live)` stay part of the title. `72b57db` did not read it, so
+// NetEase's routing (`production`) still does not.
+const douyinDashDescription=/(?<=\s)[-–—]\s+(抖音[热熱]歌)\s*$/u;
+function annotationParts(raw,production=false) {
+ const dash=production?null:raw.match(douyinDashDescription),descriptions=dash?[dash[1]]:[];
+ const title=dash?raw.slice(0,dash.index).trim():raw;
+ const malformedAnnotations=/[()[\]]/u.test(title.replace(titleAnnotation,''));
  const described=production?value=>productionTitleDescription.test(value):isTitleDescription;
  const base=malformedAnnotations?title:title.replace(titleAnnotation,annotation=>{
   if(!described(annotation.trim().slice(1,-1))||sensitiveCredit.test(annotation))return annotation;

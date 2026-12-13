@@ -79,6 +79,30 @@ test('Douyin title descriptions match in both Chinese scripts without weakening 
  for(const suffix of ['抖音熱歌 Live','抖音熱歌 Remix','抖音熱歌 伴奏'])
   assert.equal(recordingScore({...song,title:`可不可以 (${suffix})`},song),-1,suffix);
 });
+// Reported 2026-12-12: Spotify 2WBVjfhKzYXc6fhdpT0TtC writes the label after a dash.
+test('a dash Douyin label is the same description as the bracketed one',()=>{
+ const song={id:553755659,title:'可不可以',artist:'张紫豪',album:'可不可以',duration:240.889};
+ for(const dash of ['-','–','—']) for(const label of ['抖音热歌','抖音熱歌']) {
+  const title=`可不可以 ${dash} ${label}`;
+  assert.equal(searchTitle(title),'可不可以',title);
+  assert.equal(stripTitleDescription(title),'可不可以',title);
+  for(const request of [{...song,title,album:'可不可以 (抖音热歌)',duration:240.901},
+   {...song,title,album:'可不可以 (抖音热歌)',duration:240.901,recordingProvider:'spotify',creditedArtistNames:['张紫豪']}]) {
+   assert.equal(findRecording([song],request).id,song.id,title);
+   assert.ok(recordingScore({...song,title:'可不可以 (抖音热歌)'},request)>=0,title);
+   for(const changed of [{artist:'Cover Artist'},{artist:'张紫豪 & Guest'},{duration:245},{title:'可不可以 (Live)'},{title:'可不可以 (伴奏)'},{title:'可不可以 (Remix)'},{title:'张紫豪-可不可以—(Remix)',artist:'隐世',duration:88.398}])
+    assert.equal(recordingScore({...song,...changed},request),-1,`${title} ${JSON.stringify(changed)}`);
+  }
+ }
+ // Only the whole label after a spaced dash, at the end of the title.
+ for(const title of ['可不可以 - 抖音热歌 Remix','可不可以 - 抖音热歌 Live','可不可以 - 抖音热歌 (Live)','可不可以 - 抖音热歌 伴奏','可不可以 - 抖音热歌版','可不可以-抖音热歌','可不可以 - 抖音','可不可以 - 热歌']) {
+  assert.equal(stripTitleDescription(title),title,title);
+  assert.equal(recordingScore({...song,title},song),-1,title);
+ }
+ // What precedes the label stays material.
+ assert.equal(stripTitleDescription('可不可以 (Live) - 抖音热歌'),'可不可以 (Live)');
+ assert.equal(recordingScore({...song,title:'可不可以 (Live) - 抖音热歌'},song),-1);
+});
 
 
 test('repeated featured credits retain each distinct contributor once',()=>{

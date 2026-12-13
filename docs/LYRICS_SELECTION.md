@@ -385,6 +385,24 @@ is a toneless pinyin transcript; the Han sheet `26135191` of the same release
 (`三寸天堂 (《步步惊心》电视剧片尾曲)`, Ivyan, 无·果, 288 s) now matches and wins
 by script (`tests/integration/spotify-dash-theme-description.test.js`).
 
+Douyin's trending-song label `抖音热歌` (or `抖音熱歌`), already a description in
+a bracket, is the same description after a spaced dash that closes the title:
+`可不可以 - 抖音热歌` (also `–`, `—`). It is set aside for search and matching
+under every policy, like the bracket form. Only the whole label counts:
+anything after it (`- 抖音热歌 Remix`, `- 抖音热歌 (Live)`, `- 抖音热歌版`), an
+unspaced dash (`可不可以-抖音热歌`, the shape of an artist-prefixed row) or a
+partial label keeps the dash text part of the title, and anything before it
+(`可不可以 (Live) - 抖音热歌`) stays material. NetEase's routing reads titles
+as `72b57db` did, without this form, so a row matched through it is a newly
+matched row there. Reported case: Spotify `2WBVjfhKzYXc6fhdpT0TtC` (张紫豪,
+240.9 s). Every provider searched `可不可以 - 抖音热歌` and compared rows
+against it, so NetEase found only another singer's remix, LRCLIB's `可不可以`
+rows were title conflicts, and with QQ's legacy search failing the lookup
+answered HTTP 502. Now Kugou `508653848` (KRC, fully word-timed) and NetEase
+`553755659` (the recording Apple's `可不可以 (抖音热歌)` already bound) both
+match. No stored request or document title used the dash form (read-only
+production query, 2026-12-12).
+
 For Japanese parenthetical work names, `全話OP` is a description of that same
 work's opening theme. Matching retains the entire work name and all performer,
 version and duration checks; it does not equate a bare title, another anime,

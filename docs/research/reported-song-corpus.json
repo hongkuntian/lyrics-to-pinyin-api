@@ -1351,6 +1351,47 @@
     ]
    },
    "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. LRCAPI supplies no dialect field. The app regression AutomaticPronunciationTests.timeCapsuleUsesJyutpingOnlyForTheReviewedRecording covers the Jyutping decision for the exact Spotify recording. QQ Smartbox answered during recording while its legacy search returned HTTP 500."
+  },
+  {
+   "caseID": "spotify-2WBVjfhKzYXc6fhdpT0TtC-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2WBVjfhKzYXc6fhdpT0TtC",
+   "report": {
+    "date": "2026-12-12",
+    "summary": "lyrics service unavailable (HTTP 502): the dash label '- 抖音热歌' stayed in the title, every provider rejected 可不可以, QQ legacy search failed"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "2WBVjfhKzYXc6fhdpT0TtC",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "可不可以 - 抖音热歌",
+      "artists": [
+       "张紫豪"
+      ],
+      "artist_ids": [
+       "5jSVLmsy6qY87JIaqWTGY0"
+      ],
+      "album": "可不可以 (抖音热歌)",
+      "duration_ms": 240889
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "kugou:508653848"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-2WBVjfhKzYXc6fhdpT0TtC-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T05:56:13.502Z",
+    "backendCommit": "172ce7af63fffacac47738c50fc76ff16dd6570b",
+    "latency": "recorded",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
