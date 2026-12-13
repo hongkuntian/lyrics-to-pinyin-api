@@ -144,9 +144,10 @@ export function createSpotifyLyricsService(dependencies={}) {
           if(!localizations.some(v=>v.key===key)&&localizations.length<1)localizations.push({...credits,key});
         };
         const timingContinuations=new WeakMap();
+        const timingSearches=[];
         const lookup=async(api,parentSignal,localization=null)=>{
           const label=api.name.replace(/[^a-zA-Z0-9_]/g,'');
-          let hintCandidate=null,stage='discovery';
+          let hintCandidate=null,stage='discovery',deferred;
           try {
             const localized=localization?.discovery?{...target,artistSearchNames:localization.names,artistDiscovery:localization.discovery}
               :localization?{...target,artist:localization.names.join(' & '),creditedArtistNames:localization.names}:target;
@@ -155,6 +156,7 @@ export function createSpotifyLyricsService(dependencies={}) {
               return [...new Map(snapshots.map(v=>[v.fingerprint,v])).values()];
             }}:{})};
             const {artist,title,...context}=searchTarget;
+            if(api.name==='LRCAPI')context.deferTimingSearch=search=>{deferred=search;};
             const validateSong=song=>{
                 if(!song)return null;
                 const sourceSong=song;
@@ -240,6 +242,12 @@ export function createSpotifyLyricsService(dependencies={}) {
             // verdict even when its plain sheet ties the preview from the hint.
             if(sourceVersion===3&&result&&(result.song.corroborationCheck||result.corroborationCheck)
               &&String(result.song.id)===String(hintCandidate?.song.id))return chooseLyricCandidate(result,hintCandidate);
+            // A hint or another provider can win a plain-text tie. Retain both
+            // admitted credit contexts independently of the tie winner.
+            if(deferred&&result&&!parentSignal.aborted)timingSearches.unshift(async (signal,pages)=>{
+              const found=validateSong(await deferred(signal,pages));
+              return found&&qualify(found.song,found.sourceSong.lyricsData);
+            });
             return chooseLyricCandidate(hintCandidate,result);
           }catch(error){
             if(parentSignal?.aborted)return null;
@@ -341,6 +349,19 @@ export function createSpotifyLyricsService(dependencies={}) {
           // available; every provider must validate its own recording anew.
           selected=chooseLyricCandidate(selected,await hedgedLookup(apis.filter(api=>localizations[0].discovery||independentProvider(api.name)!=='netease'),
             (api,signal)=>lookup(api,signal,localizations[0]),hedgeOptions()));
+        }
+        // Only spend remaining time after measured and native-name discovery.
+        if(timingSearches.length&&selected&&!selected.lyrics.instrumental&&!timingQuality(selected).usable&&Date.now()<deadline&&!req.lyricDelivery?.signal?.aborted) {
+          const extra=await withDeadline(signal=>measure('LRCAPI_timing',async()=>{
+            const pages=new Map();
+            for(const search of timingSearches) {
+              signal.throwIfAborted();
+              const found=await search(signal,pages).catch(()=>null);
+              if(found&&timingQuality(found).usable)return found;
+            }
+          }),
+            Math.min(providerTimeoutMs,Math.max(1,deadline-Date.now())),req.lyricDelivery?.signal).catch(()=>null);
+          selected=chooseLyricCandidate(selected,extra);
         }
         if(!selected)return timedOut?{status:504,body:{code:'provider_timeout'}}:unavailable?{status:502,body:{code:'provider_unavailable'}}
           :mismatch?{status:409,body:{code:'recording_mismatch',reason:mismatch}}:{status:404,body:{code:'lyrics_absent'}};

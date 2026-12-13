@@ -33,8 +33,8 @@ function similarity(a,b) {
   const left=parts(x),right=parts(y);
   return left.size+right.size?2*[...left].filter(v=>right.has(v)).length/(left.size+right.size):0;
 }
-// Match the player's preview test. A bundled plain transcription has no
-// timing advantage over a provider whose words load only on preview.
+// Give known usable lines a head start over plain or unknown timing.
+// A validated measured preview can then lead the prefilled picker.
 function score(candidate,hints) {
   if(!hints)return 0;
   const namesMatch=sameSpotifyRecordingNames({...candidate,creditedArtistNames:candidate.artists},
@@ -43,10 +43,15 @@ function score(candidate,hints) {
   const duration=delta===null?0.5:1/(1+delta/10);
   const album=hints.album&&normalizedAlbum(hints.album);
   const sameRelease=album&&candidate.album&&album===normalizedAlbum(candidate.album);
-  return {namesMatch,durationMatches:delta!==null&&delta<=3,
+  const timed=namesMatch&&usableLineTiming(candidate.lines,Math.min(candidate.duration??86400,hints.duration??86400));
+  const durationMatches=delta!==null&&delta<=3;
+  // Within the same release and recording window, timing outweighs the
+  // entire duration tie-break. Keep weaker matches below this group.
+  const bonus=timed&&sameRelease&&durationMatches&&sameRecordingVersions(candidate,hints)?1:timed?0.05:0;
+  return {namesMatch,durationMatches,
     score:4*similarity(candidate.title,hints.title)+4*similarity(candidate.artist,hints.artist)+duration
       +(sameRelease?0.5:0.5*similarity(candidate.album,hints.album))
-      +(namesMatch&&usableLineTiming(candidate.lines,Math.min(candidate.duration??86400,hints.duration??86400))?0.05:0)
+      +bonus
       -(isLatinScriptFallback({target:hints,lines:candidate.lines})?3:0)};
 }
 const rank=(candidate,hints)=>({...candidate,...(hints?score(candidate,hints):{namesMatch:false,durationMatches:false,score:0})});
@@ -172,6 +177,65 @@ function agreesWithReference(lines,reference,duration) {
     &&Math.abs(line.timestamp-reference[i].timestamp)<=0.5);
 }
 
+// Two independently credited line sheets can point to the same measured
+// performance even when the providers split lines differently. Compare every
+// line at its own text boundary. A repeated chorus must match in order.
+function anchored(lines,reference) {
+  const starts=new Map();
+  let words='';
+  for(const row of lines)for(const segment of row.vocalTiming.segments) {
+    const text=normalizeRecordingText(segment.text);
+    if(!text)continue;
+    starts.set(words.length,segment.start);
+    words+=text;
+  }
+  let offset=0;
+  for(const row of reference) {
+    const text=normalizeRecordingText(row.text);
+    if(!starts.has(offset)||Math.abs(starts.get(offset)-row.timestamp)>0.5||!words.startsWith(text,offset))return false;
+    offset+=text.length;
+  }
+  return words.length===offset;
+}
+
+function sameRelease(c,h) {
+  return c.album&&normalizedAlbum(c.album)===normalizedAlbum(h.album)
+    &&sameSpotifyTitle(c.title,h.title)&&sameRecordingVersions(c,h);
+}
+
+// Inspect at most one additional QQ edition. An ordinary matching release
+// needs no reference. A cross-credit suggestion needs both line sheets.
+async function measuredQQ(ranked,h,readPreview) {
+  const songs=ranked.filter(c=>c.provider==='qq'&&c.artists?.length===1&&sameRelease(c,h));
+  const direct=songs.filter(c=>c.namesMatch&&c.durationMatches);
+  if(direct.length>1)return;
+  let [c]=direct,references;
+  if(!direct.length) {
+    const sheets=ranked.filter(c=>c.provider==='lrclib'&&sameRelease(c,h)&&(c.durationMatches||c.duration>h.duration+3)
+      &&usableLineTiming(c.lines,h.duration)&&sung(c.lines).length>=8);
+    const candidates=[];
+    for(const song of songs) {
+      if(!song.durationMatches&&!(song.duration>h.duration+3))continue;
+      const nearby=sheets.filter(s=>s.durationMatches===song.durationMatches&&Math.abs(s.duration-song.duration)<=2);
+      const groups=[nearby.filter(s=>s.namesMatch)];
+      if(!song.namesMatch) {
+        const artist=normalizeRecordingText(song.artist);
+        groups.push(nearby.filter(s=>!s.namesMatch&&normalizeRecordingText(s.artist)===artist));
+      }
+      if(groups.every(group=>group.length))candidates.push({song,groups});
+    }
+    if(candidates.length!==1)return;
+    c=candidates[0].song;
+    references=candidates[0].groups;
+  }
+  const preview=await readPreview('qq',c.itemID);
+  if(!preview||preview.title!==c.title||preview.artist!==c.artist||preview.album!==c.album||preview.duration!==c.duration
+    ||!usableLineTiming(preview.lines,h.duration)||!preview.lines.every(l=>validVocalTiming(l,{duration:h.duration})))return;
+  if(isLatinScriptFallback({target:h,lines:preview.lines}))return;
+  if(references&&!references.every(group=>group.some(s=>anchored(preview.lines,sung(s.lines)))))return;
+  return {...c,...preview};
+}
+
 // A line sheet can help find word timing without authorizing it. Check one
 // unambiguous edition per provider, retaining the source's labels and clock.
 async function measuredChoices(ranked,h,artistIDs,namesForArtist,loadSource,deadline) {
@@ -180,10 +244,17 @@ async function measuredChoices(ranked,h,artistIDs,namesForArtist,loadSource,dead
   // A reviewed result can still be buried by conflicting line sheets or
   // translated credits. Check its current preview alongside the reference.
   const reviewed=ranked.find(c=>reviewedQQDetailTitle(h,c));
-  const preview=(provider,itemID)=>optional(signal=>loadSource({provider,itemID,hints:h},signal));
-  const checked=reviewed&&preview('qq',reviewed.itemID);
+  // The first eligible edition owns the provider slot even if preview fails.
+  const previews=new Map();
+  const preview=(provider,itemID)=>{
+    if(!previews.has(provider))previews.set(provider,{itemID,work:optional(signal=>loadSource({provider,itemID,hints:h},signal))});
+    const entry=previews.get(provider);
+    return entry.itemID===itemID?entry.work:null;
+  };
+  const checked=reviewed?preview('qq',reviewed.itemID):measuredQQ(ranked,h,preview);
   const others=await referenceChoices(ranked,h,artistIDs,namesForArtist,optional,preview,reviewed?['netease']:['qq','netease']);
   const current=await checked;
+  if(current&&!reviewed)return [current,...others.filter(c=>c.provider!=='qq')];
   if(current&&current.title===reviewedQQDetailTitle(h,current)
     &&usableLineTiming(current.lines,h.duration)&&current.lines.every(l=>validVocalTiming(l,{duration:h.duration})))
     return [{...reviewed,...current},...others];

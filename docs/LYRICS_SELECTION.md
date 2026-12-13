@@ -488,13 +488,35 @@ retains its existing precedence on the device.
 LRCLIB may return plain text before a timed duplicate. A plain artist search
 with album and duration evidence stays available while the existing title
 variants run. When Spotify can try a localized credit using artist IDs or ISRC,
-leave that lookup its time budget. Promotion requires an admitted recording, the same normalized
-release, duration agreement within 0.5 s, matching lyrics and a complete,
-ordered timeline within both clocks. Exact ties discard a plain duplicate
+try that credit and all measured providers first. If only plain text remains,
+use the remaining request budget for title variants even if a cached hint or
+another provider won the tie. Check the same pages against both admitted
+credits, starting with the localized name. Promotion
+requires an admitted recording, the same normalized release, matching lyrics
+and a complete, ordered timeline within both clocks. Durations must agree
+within 0.5 s. Spotify can also use the ordinary three-second recording gate
+when both releases match the requested album and the normalized lyrics
+are identical. Exact ties discard a plain duplicate
 only for identical words and duration. Competing timelines remain ambiguous.
-In manual search, bundled plain text earns no bonus. Usable timing helps
-break close matches after title and artist checks. A suggestion remains
-text-only until the listener selects timing.
+
+Keep readable text available while searching. A failed preview or the last
+word provider returning empty must leave an outstanding line provider its
+remaining upgrade window. For equally suitable native, complete results,
+prefer measured words, then synchronized lines, then readable text. Preserve
+listener reviews, manual choices and the request deadline. An unverified
+suggestion always stays text-only, even if the provider supplied timestamps.
+
+In manual search, a complete timeline within both durations outweighs small
+duration differences on the same named recording, version and release.
+Known timing outranks unknown timing in that group. Inspect a unique matching
+QQ listing for measured timing before ranking LRCLIB lines first. Within the
+ordinary duration window or on a longer release, a line sheet under the
+listener's credit can corroborate a fresh QQ preview. Require the same title, album
+and version, at least eight timed rows and durations within two seconds of
+QQ. A different provider credit needs a second sheet under that credit.
+The entire normalized text and every line start must match a QQ segment
+boundary within 500 ms, in order, even across different line breaks.
+This changes the picker order only. It grants no playback authority.
 
 For a Spotify search with the prefilled song and artist, the manual picker
 queries QQ and NetEase with the base search title so a soundtrack caption
@@ -550,7 +572,7 @@ revision, row and segment counts and all measured rows must fit playback.
 
 QQ must agree with the Spotify catalog length within 0.5 s unless the
 review also pins a catalog-length LRCLIB sheet. This second route applies
-only when QQ is over three seconds shorter than the catalog. For 起風了 the
+only when QQ is more than 0.5 s shorter than the catalog. For 起風了 the
 phone reported 282.038 s, QQ listed 311 s and Spotify listed 323.795 s.
 The review compared all 482 normalized sung characters in order against
 LRCLIB 8562204, after removing QQ's opening title and artist credit.
@@ -561,7 +583,7 @@ spanning the first and last quarters of the cues. Keep QQ's own timing.
 
 Never stretch cues, infer this exception from a duration gap alone, or
 substitute the longer catalog request. This covers 神話．情話, 東風破,
-刚刚好, 醒不来的梦, 画心Ⅱ and 起風了. 我們不一樣 uses the ordinary reviewed allowance
+刚刚好, 醒不来的梦, 画心Ⅱ, 起風了, 剛好遇見你 and 如果这就是爱情. 我們不一樣 uses the ordinary reviewed allowance
 for its localized artist credit. See the exact requests and replay results
 in `docs/research/reported-song-corpus.json`.
 

@@ -2,7 +2,8 @@ import {chooseLyricCandidate,timingQuality,hasCompleteMeasuredVocalTiming,measur
 import {isLatinScriptFallback} from './lyric-script.js';
 import {needsCompletenessDiscovery} from './lyric-completeness.js';
 // At most two lookups run at once. Only the caller's validated results compete.
-// Timed lyrics win immediately; untimed lyrics leave a short window for timing.
+// Within the upgrade budget, plain text still needs a line provider even
+// once the last word provider has failed. A usable line needs only words.
 export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,wordTimingGraceMs=0,scriptGraceMs=Math.max(untimedGraceMs,wordTimingGraceMs),completenessGraceMs=scriptGraceMs,chooseCandidate=chooseLyricCandidate,signal,onCandidate,continueCandidate}={}) {
   return new Promise(resolve=> {
     let next=0, active=0, finished=false, untimed=null, hedgeTimer, graceTimer,wordTimer,scriptTimer,completenessTimer,wordDeadline=null,scriptDeadline=null,completenessDeadline=null,lineWordStarted=false;
@@ -79,16 +80,16 @@ export function hedgedLookup(apis, lookup, {delayMs=350, untimedGraceMs=350,word
             // Plain text is immediately readable too. Its short presentation
             // grace must not abort a capable source inside the already-configured
             // word opportunity. Repeated plain progress cannot reset it.
-            if(wordTimingGraceMs>0&&!untimed.lyrics.instrumental&&capableRemaining())keepWordOpportunity();
+            if(wordTimingGraceMs>0&&!untimed.lyrics.instrumental&&(capableRemaining()||!timingQuality(untimed).usable))keepWordOpportunity();
             else if(wordDeadline===null&&!graceTimer)graceTimer=setTimeout(()=>finish(untimed),untimedGraceMs);
             // Keep the existing provider schedule independent of presentation
             // formatting. This is the same successor launch as below.
             launch();
           }
-          if(onCandidate) {try{await onCandidate(untimed);}catch{finish(untimed);return;}if(finished)return;}
+          if(onCandidate) {try{await onCandidate(untimed);}catch{/* Optional preview only. */}if(finished)return;}
         }
         if(!continued)launch();
-        if((active===0 && next>=queue.length)||(wordDeadline!==null&&!capableRemaining())) finish(untimed);
+        if((active===0 && next>=queue.length)||(wordDeadline!==null&&!capableRemaining()&&timingQuality(untimed).usable)) finish(untimed);
       });
     };
     const abort=()=>finish(untimed);signal?.addEventListener('abort',abort,{once:true});

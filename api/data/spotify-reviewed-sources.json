@@ -687,6 +687,204 @@
         "https://lrclib.net/api/get/8562204"
       ],
       "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-6ctSpunCZTLtBLmuBQffOH-app-remote-qq-109191643",
+      "reviewedDate": "2026-12-13",
+      "reason": "Duo saved this QQ choice with timing and zero offset at 187.048 s. The 303 normalized sung characters match LRCLIB 3693755 in order and all 44 corresponding starts agree within 412 ms. The last cue ends at 177.028 s.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "6ctSpunCZTLtBLmuBQffOH",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "剛好遇見你",
+          "artists": [
+            "Li Yugang"
+          ],
+          "artist_ids": [
+            "3PI2UCRk6X5prLnFr05QQK"
+          ],
+          "album": "剛好遇見你",
+          "duration_ms": 187048
+        }
+      },
+      "shortClock": {
+        "revision": "3a62c89f525660d6c76c42441c4960a5915969a518499ba31d615919048d808c",
+        "rows": 48,
+        "cues": 303,
+        "catalogDurationMS": 201538,
+        "lineReference": {
+          "provider": "lrclib",
+          "id": "3693755",
+          "durationMS": 202000,
+          "anchors": [
+            [0, 13160],
+            [8, 18820],
+            [15, 21970],
+            [22, 25020],
+            [30, 31260],
+            [37, 34100],
+            [44, 37370],
+            [52, 40630],
+            [59, 43760],
+            [66, 46760],
+            [72, 50010],
+            [79, 52990],
+            [86, 56130],
+            [91, 59220],
+            [98, 74670],
+            [106, 80520],
+            [113, 83430],
+            [120, 86640],
+            [128, 92630],
+            [135, 95690],
+            [142, 98790],
+            [150, 102190],
+            [157, 105360],
+            [164, 108260],
+            [170, 111430],
+            [177, 114540],
+            [184, 117440],
+            [189, 120920],
+            [196, 124170],
+            [203, 126780],
+            [210, 129700],
+            [217, 132840],
+            [223, 136000],
+            [230, 138970],
+            [237, 142060],
+            [242, 145370],
+            [249, 151370],
+            [257, 154430],
+            [264, 157600],
+            [271, 160530],
+            [277, 163700],
+            [284, 166720],
+            [291, 169530],
+            [296, 173040]
+          ]
+        }
+      },
+      "source": {
+        "provider": "qq",
+        "id": "109191643",
+        "title": "刚好遇见你",
+        "displayTitle": "刚好遇见你",
+        "subtitle": null,
+        "album": "刚好遇见你",
+        "albumID": "1686568",
+        "duration": 200,
+        "artists": [
+          {
+            "id": "19329",
+            "name": "李玉刚"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/6ctSpunCZTLtBLmuBQffOH",
+        "https://y.qq.com/n/ryqq/songDetail/000LBcVm0d9raf",
+        "https://lrclib.net/api/get/3693755"
+      ],
+      "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-2rOusrdWoPjNCkLmFQHJhb-app-remote-qq-770724",
+      "reviewedDate": "2026-12-13",
+      "reason": "Duo saved QQ timing with zero offset at 277.730 s. The 405 normalized sung characters match LRCLIB 9841623 in order and all 36 line starts agree within 415 ms. The last cue ends at 268.302 s.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "2rOusrdWoPjNCkLmFQHJhb",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "如果这就是爱情",
+          "artists": [
+            "Jane Zhang"
+          ],
+          "artist_ids": [
+            "7qJmFr579WC8MMGj4PiWdu"
+          ],
+          "album": "我相信",
+          "duration_ms": 277730
+        }
+      },
+      "shortClock": {
+        "revision": "924d04fc8af72e32ff8c2040e47c54a74db3a2a7c167e5534da82786703adff0",
+        "rows": 52,
+        "cues": 405,
+        "catalogDurationMS": 282760,
+        "lineReference": {
+          "provider": "lrclib",
+          "id": "9841623",
+          "durationMS": 282760,
+          "anchors": [
+            [0, 16130],
+            [9, 22590],
+            [18, 28930],
+            [30, 36520],
+            [40, 41880],
+            [50, 48090],
+            [60, 54100],
+            [70, 60620],
+            [76, 66620],
+            [89, 73620],
+            [100, 79510],
+            [114, 85700],
+            [125, 91970],
+            [138, 98770],
+            [149, 104740],
+            [163, 111020],
+            [176, 123770],
+            [185, 129810],
+            [194, 136220],
+            [206, 143640],
+            [216, 148850],
+            [226, 155220],
+            [238, 161550],
+            [248, 167690],
+            [254, 174240],
+            [267, 180560],
+            [278, 187250],
+            [292, 193390],
+            [303, 199420],
+            [316, 206160],
+            [327, 211970],
+            [341, 218250],
+            [354, 238960],
+            [367, 245610],
+            [378, 251570],
+            [392, 258030]
+          ]
+        }
+      },
+      "source": {
+        "provider": "qq",
+        "id": "770724",
+        "title": "如果这就是爱情",
+        "displayTitle": "如果这就是爱情",
+        "subtitle": null,
+        "album": "我相信",
+        "albumID": "64986",
+        "duration": 282,
+        "artists": [
+          {
+            "id": "4607",
+            "name": "张靓颖"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/2rOusrdWoPjNCkLmFQHJhb",
+        "https://y.qq.com/n/ryqq/songDetail/002vghem1otEWQ",
+        "https://lrclib.net/api/get/9841623"
+      ],
+      "requiresArtistIDs": true
     }
   ]
 }

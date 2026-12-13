@@ -446,6 +446,8 @@ function assertReviewedText(entries) {
   const host=hostOf(entry.url),provider=providerOf(host);
   const json=provider?parseJSON(entry):null;if(!json)continue;
   for(const {path,key,parentKey,value} of strings(host,json)) {
+   // NetEase's fixed no-artist status. Never allow arbitrary error prose.
+   if(provider==='netease'&&path==='$.message'&&value==='无相关艺人')continue;
    if(!decodedForms(value).some(isText)||isLyricField(host,key,parentKey,value)||isMetadataField(host,path)||REVIEWED_TEXT[provider].test(path))continue;
    throw new UnredactableResponse(`unreviewed text in ${path} of a ${host} response; drop the field if the backend never reads it, or add it to METADATA_PATHS or REVIEWED_TEXT in scripts/lib/lyric-redaction.mjs`);
   }

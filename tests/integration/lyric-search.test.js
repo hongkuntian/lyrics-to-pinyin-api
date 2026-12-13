@@ -237,3 +237,75 @@ test('manual Spotify search ranks the reviewed listing above conflicting line sh
  assert.equal((await first(request,qq,{...preview,artist:'其他'})).provider,'lrclib');
  assert.equal((await first(request,qq,{...preview,lines:lines.map(({text,timestamp})=>({text,timestamp}))})).provider,'lrclib');
 });
+
+test('unregistered Spotify QQ preview beats LRCLIB lines and plain text in either order without overriding identity',async()=>{
+ const h={...hints,spotifyItemID:'p'.repeat(22)};
+ const body={action:'search_lyrics',query:h.title+' '+h.artist,providers:['lrclib','qq'],hints:h};
+ const plain={...record,id:1,duration:h.duration,syncedLyrics:null},timed={...record,id:2,duration:282};
+ const qq={id:'3',title:h.title,artist:h.artist,creditedArtistNames:h.artists,album:h.album,duration:282};
+ const lines=[10,25].map(start=>({text:'歌',timestamp:start,vocalTiming:{end:start+1,
+  segments:[{text:'歌',start,end:start+1,utf16Start:0,utf16Length:1}]}}));
+ const preview={...qq,provider:'qq',itemID:qq.id,lines};
+ const run=async(source=preview,list=[qq],records=[plain,timed])=>(await call(fixture({searchLRCLIB:async()=>records,
+  searchQQ:async()=>list,previewQQ:async()=>source}),body)).body.candidates;
+ for(const order of [[plain,timed],[timed,plain]]){
+  const results=await run(preview,[qq],order);
+  assert.deepEqual(results.map(r=>r.itemID),['3','2','1']);
+  assert.equal(results[0].lines.length,2);
+  assert.equal(results[0].recordingBinding,undefined);
+ }
+ for(const changed of [null,{...preview,artist:'Cover'},{...preview,lines:lines.slice(0,1)},
+  {...preview,lines:lines.map(({text,timestamp})=>({text,timestamp}))}])
+  assert.equal((await run(changed))[0].itemID,'2');
+ for(const changed of [{title:h.title+' (Live)'},{album:'Other'},{duration:290}])
+  assert.equal((await run({...preview,...changed},[{...qq,...changed}]))[0].itemID,'2');
+ assert.equal((await run(null,[],[plain]))[0].itemID,'1');
+});
+
+test('unregistered short playback can surface an exact QQ performance corroborated across two credits and different line breaks',async()=>{
+ const h={...hints,artist:'Artist',artists:['Artist'],spotifyItemID:'t'.repeat(22)};
+ const body={action:'search_lyrics',query:h.title+' '+h.artist,providers:['lrclib','qq'],hints:h};
+ const qq={id:'3',title:h.title,artist:'歌手',creditedArtistNames:['歌手'],album:h.album,duration:300};
+ const lines=Array.from({length:16},(_,i)=>{const start=15+i*2,text='歌'+i;
+  return {text,timestamp:start,vocalTiming:{end:start+1,segments:[{text,start,end:start+1,utf16Start:0,utf16Length:text.length}]}};
+ });
+ const sheet=(artistName,id,step,duration)=>({...record,artistName,id,duration,syncedLyrics:lines.map((l,i)=>
+  i%step?'':'[00:'+l.timestamp+'.10]'+lines.slice(i,i+step).map(row=>row.text).join('')).filter(Boolean).join('\n')});
+ const a=sheet(h.artist,1,2,301),b=sheet(qq.artist,2,1,299);
+ const run=async(sheets,rows=lines,listing=[qq])=>(await call(fixture({searchLRCLIB:async()=>sheets,
+  searchQQ:async()=>listing,previewQQ:async()=>({...qq,itemID:qq.id,provider:'qq',lines:rows})}),body)).body.candidates[0];
+ const first=await run([a,b]);
+ const direct={...qq,artist:h.artist,creditedArtistNames:h.artists};
+ const ordinary=fixture({searchLRCLIB:async()=>[a],searchQQ:async()=>[direct],
+  previewQQ:async()=>({...direct,itemID:direct.id,provider:'qq',lines})});
+ assert.equal((await call(ordinary,body)).body.candidates[0].itemID,'3');
+ assert.equal(first.itemID,'3');assert.equal(first.durationMatches,false);assert.equal(first.namesMatch,false);
+ assert.equal(first.recordingBinding,undefined);
+ for(const bad of [[a],[b],[a,{...b,artistName:'其他'}],[a,{...b,syncedLyrics:b.syncedLyrics.replace('歌13','歌21')}],
+  [a,{...b,syncedLyrics:b.syncedLyrics.replace('41.10','42.10')}],[a,{...b,albumName:'Live'}]])
+  assert.equal((await run(bad)).provider,'lrclib');
+ assert.equal((await run([a,b],lines.slice(0,-1))).provider,'lrclib');
+ assert.equal((await run([a,b],lines,[qq,{...qq,id:'4'}])).provider,'lrclib');
+});
+
+test('剛好遇見你 at 201.538 seconds ranks corroborated QQ first without assigning a Spotify binding',async()=>{
+ const title='剛好遇見你',artist='Li Yugang';
+ const hints={title,artist,artists:[artist],album:title,duration:201.538,spotifyItemID:'6ctSpunCZTLtBLmuBQffOH'};
+ const body={action:'search_lyrics',query:title+' '+artist,providers:['lrclib','qq'],hints};
+ const qq={id:'109191643',title:'刚好遇见你',artist:'李玉刚',creditedArtistNames:['李玉刚'],album:'刚好遇见你',duration:200};
+ const lines=Array.from({length:8},(_,i)=>{const start=13+i*4,text='測試'+i;
+  return {text,timestamp:start,vocalTiming:{end:start+1,segments:[{text,start,end:start+1,utf16Start:0,utf16Length:text.length}]}};
+ });
+ const syncedLyrics=lines.map(l=>'[00:'+l.timestamp+'.10]'+l.text).join('\n');
+ const a={id:10131504,artistName:artist,trackName:title,albumName:title,duration:200,syncedLyrics};
+ const b={...a,id:3693755,artistName:'李玉剛',duration:202};
+ const run=async sheets=>(await call(fixture({searchLRCLIB:async()=>sheets,searchQQ:async()=>[qq],
+  previewQQ:async()=>({...qq,provider:'qq',itemID:qq.id,lines})}),body)).body.candidates[0];
+ const first=await run([a,b]);
+ assert.equal(first.itemID,qq.id);
+ assert.equal(first.namesMatch,false);
+ assert.equal(first.durationMatches,true);
+ assert.equal(first.recordingBinding,undefined);
+ for(const bad of [[a],[a,{...b,artistName:'李先生'}],[a,{...b,syncedLyrics:syncedLyrics.replace('41.10','42.10')}]])
+  assert.equal((await run(bad)).provider,'lrclib');
+});

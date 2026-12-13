@@ -434,13 +434,18 @@ export function findLyricsRecording(songs, request) {
 }
 
 export function preferTimedLyrics(best,songs,request) {
-  if(!best || best.lyricsData?.lines?.some(line=>Number.isFinite(line.timestamp) && line.timestamp>=0)) return best;
+  if(!best||usableLineTiming(best.lyricsData?.lines,Math.min(best.duration,request.duration)))return best;
   if(!Number.isFinite(request.duration) || !Number.isFinite(best.duration) || !best.album) return best;
   const original=lyricText(best);
   if(!original) return best;
   const candidates=songs.filter(song=> {
     if(recordingScore(song,request)<0 || !song.album || normalizedAlbum(song.album)!==normalizedAlbum(best.album)
-       || !Number.isFinite(song.duration) || Math.abs(song.duration-best.duration)>0.5) return false;
+       || !Number.isFinite(song.duration))return false;
+    // Inside Spotify's ordinary gate, prefer timing over a closer metadata
+    // duration only for the requested release and an exact transcription.
+    if(Math.abs(song.duration-best.duration)>0.5&&(request.recordingProvider!=='spotify'
+      ||normalizedAlbum(request.album??'')!==normalizedAlbum(best.album)
+      ||Math.abs(song.duration-request.duration)>3||lyricText(song)!==original))return false;
     const lines=song.lyricsData?.lines?.filter(line=>line.text?.trim()) || [];
     if(!usableLineTiming(lines,Math.min(song.duration,request.duration)))return false;
     const candidate=lyricText(song);

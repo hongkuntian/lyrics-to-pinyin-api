@@ -43,25 +43,33 @@ test('a short-clock candidate needs the reviewed measured sheet on cache and lib
   assert.equal(validSpotifyCandidate(candidate,recording,{...response,...changed}),false);
 });
 
-test('a shorter QQ release must still follow the independent catalog-length line sheet after saving',async()=>{
+for(const [slug,id,count,rows,start] of [
+ ['qifengle','127524204',54,58,24.771],
+ ['ganghaoyujianni','109191643',44,48,13.137],
+ ['ruguozhejiushiaiqing','770724',36,52,16.335]
+])test(slug+': a shorter QQ release must still follow the independent catalog-length line sheet after saving',async()=>{
  const {readFileSync}=await import('node:fs'),{gunzipSync}=await import('node:zlib');
  const {QQMusicAPI}=await import('../../api/music-apis/qq.js');
  const {decodeBody}=await import('../../scripts/lib/provider-traffic.mjs');
- const cassette=JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/provider-cassettes/spotify-qifengle-app-remote.json.gz',import.meta.url))));
+ const cassette=JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/provider-cassettes/spotify-'+slug+'-app-remote.json.gz',import.meta.url))));
  const entry=cassette.interactions.find(e=>new URL(e.url).hostname==='u.y.qq.com');
  const {recording}=cassette.request,target=spotifySearchRequest(recording);
  const registry=JSON.parse(readFileSync(new URL('../../api/data/spotify-reviewed-sources.json',import.meta.url)));
  const review=registry.recordings.find(r=>r.request.item_id===recording.item_id);
- assert.equal(review.shortClock.lineReference.anchors.length,54);
- const {song,lyrics}=await new QQMusicAPI().previewLyrics('127524204',{fetchFn:async()=>new Response(decodeBody(entry))});
- assert.equal(lyrics.lines.length,58);
- assert.equal(lyrics.lines[0].timestamp,24.771);
- const bound=bindReviewedSpotifySource(song,{albumID:14413572,displayTitle:'起风了',subtitle:'BILIBILI 11周年演讲'},target);
+ assert.equal(review.shortClock.lineReference.anchors.length,count);
+ const {song,lyrics}=await new QQMusicAPI().previewLyrics(id,{fetchFn:async()=>new Response(decodeBody(entry))});
+ assert.equal(lyrics.lines.length,rows);
+ assert.equal(lyrics.lines[0].timestamp,start);
+ const {albumID,displayTitle,subtitle}=review.source;
+ const bound=bindReviewedSpotifySource(song,{albumID,displayTitle,subtitle},target);
  // Like the corpus replay, restore the revision of the unredacted sheet.
- const timing={...lyrics.timingSource,revision:'b5ec2737d4b529e2c355daa027b09642bb2f4052cf84f7fe1d08aba89cd53893'};
+ const timing={...lyrics.timingSource,revision:review.shortClock.revision};
  const response={song,metadata:{source:'QQMusicAPI',lyric_timing:timing},lines:lyrics.lines};
  assert.ok(validSpotifyCandidate(bound,recording,response));
- for(const i of [0,28,57]) {
+ // A provider may split one reference line into several measured rows.
+ const rowForSegment=lyrics.lines.flatMap((l,i)=>l.vocalTiming.segments.map(()=>i));
+ for(const [segmentIndex] of review.shortClock.lineReference.anchors) {
+  const i=rowForSegment[segmentIndex];
   const shifted=structuredClone(response),row=shifted.lines[i];
   row.timestamp+=1;row.vocalTiming.end+=1;
   for(const segment of row.vocalTiming.segments){segment.start+=1;segment.end+=1;}

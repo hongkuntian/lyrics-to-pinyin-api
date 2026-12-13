@@ -57,7 +57,7 @@ test('unavailable words and cancellation preserve already-readable plain text wi
  }
 });
 
-test('instrumental or non-capable fallback retains the ordinary untimed grace',async t=>{
+test('instrumental fallback retains the ordinary untimed grace',async t=>{
  t.mock.timers.enable({apis:['setTimeout','Date']});
  const gate=deferred(),published=[],instrumental={...untimed,lyrics:{instrumental:true,lines:[]}};
  const work=hedgedLookup([plain,capable],async api=>api===plain?instrumental:gate.promise,
@@ -182,4 +182,35 @@ test('partial measured coverage survives deadline without resetting it or invent
   {wordTimingGraceMs:10,chooseCandidate:chooseLyricCandidate,onCandidate:c=>published.push(c)});
  await until(()=>published.length);t.mock.timers.tick(10);assert.equal(await work,sparse);
  gate.resolve(measured);await new Promise(r=>setImmediate(r));assert.deepEqual(published,[sparse]);
+});
+
+test('a failed word provider cannot close the last line-timing opportunity on plain text',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date']});
+ for(const outcome of ['lines','timeout']) {
+  const gate=deferred(),published=[];let lastSignal;
+  const work=hedgedLookup([plain,capable,{name:'LRCAPI'}],async(api,signal)=>{
+   if(api===plain)return untimed;
+   if(api===capable)return null;
+   lastSignal=signal;
+   return gate.promise;
+  },{delayMs:1,untimedGraceMs:10,wordTimingGraceMs:100,chooseCandidate:chooseLyricCandidate,onCandidate:c=>published.push(c)});
+  await until(()=>lastSignal&&published.length);
+  t.mock.timers.tick(20);
+  assert.equal(lastSignal.aborted,false);
+  if(outcome==='lines')gate.resolve(line);else t.mock.timers.tick(80);
+  assert.equal(await work,outcome==='lines'?line:untimed);
+  gate.resolve(null);
+ }
+});
+
+test('a failed plain preview does not cancel the pending upgrade',async()=>{
+ const gate=deferred(),preview=deferred();
+ const work=hedgedLookup([plain,capable],async api=>api===plain?untimed:gate.promise,{
+  wordTimingGraceMs:500,chooseCandidate:chooseLyricCandidate,
+  onCandidate:async c=>{if(c===untimed){preview.resolve();throw Error('preview unavailable');}}
+ });
+ await preview.promise;
+ await new Promise(r=>setImmediate(r));
+ gate.resolve(measured);
+ assert.equal(await work,measured);
 });

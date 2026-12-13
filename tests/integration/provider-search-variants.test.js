@@ -81,3 +81,11 @@ test('LRCLIB checks title variants for a timed duplicate of a plain direct resul
   assert.equal(song.id,expected);
  }
 });
+
+test('LRCLIB keeps searching after an exact hit with a single repeated timestamp',async()=>{
+ const broken={id:10,trackName:'Song',artistName:'Artist',albumName:'Song',duration:185,syncedLyrics:'[00:10]一起唱\n[00:10]慢慢听'};
+ const good={...broken,id:11,duration:185.1,syncedLyrics:'[00:10]一起唱\n[00:20]慢慢听'};
+ const fetchFn=async url=>({ok:true,json:async()=>new URL(url).pathname==='/api/get'?broken:[good]});
+ const song=await new LRCAPI().searchSong('Artist','Song',{album:'Song',duration:185,fetchFn});
+ assert.equal(song.id,11);
+});

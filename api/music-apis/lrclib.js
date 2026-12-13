@@ -1,7 +1,7 @@
 import {BaseMusicAPI} from './base.js';
 import {fetchJSON} from '../utils/fetch-json.js';
 import {parseLRC} from '../utils/lrc.js';
-import {findRecording,findLyricsRecording,preferTimedLyrics,recordingScore,searchTitle,japaneseThemeSearchTitle,sameRecordingNames,recordingNames,RecordingMismatchError} from '../utils/recording-match.js';
+import {findRecording,findLyricsRecording,preferTimedLyrics,usableLineTiming,recordingScore,searchTitle,japaneseThemeSearchTitle,sameRecordingNames,recordingNames,RecordingMismatchError} from '../utils/recording-match.js';
 import chinese from 'chinese-conv';
 import {cleanLyrics,hasUsableLyrics} from '../utils/lyric-quality.js';
 import {isRejectedLyrics,isRejectedRecordingLyrics} from '../utils/rejected-lyrics.js';
@@ -41,11 +41,15 @@ export class LRCAPI extends BaseMusicAPI {
       try { add(await fetchJSON(`${this.baseURL}/get?${new URLSearchParams(params)}`,context)); }
       catch(error) { if(error.status===429) throw error;if(error.status!==404) failure=error; }
       const exact=attempt();
-      if(exact && !needsDiscovery(exact) && (exact.instrumental || exact.lyricsData?.lines?.some(line=>Number.isFinite(line.timestamp) && line.timestamp>=0))) return exact;
+      if(exact && !needsDiscovery(exact) && (exact.instrumental || usableLineTiming(exact.lyricsData?.lines,Math.min(context.duration,exact.duration)))) return exact;
     }
-    const search=async params=>{
-      const data=await fetchJSON(`${this.baseURL}/search?${new URLSearchParams(params)}`,context);
-      for(const song of data) add(song);
+    const search=async (params,options=context,pages)=>{
+      const url=`${this.baseURL}/search?${new URLSearchParams(params)}`;
+      // The two credit passes can interpret the same title results differently.
+      // Reuse only the raw response inside this one optional lookup.
+      const page=pages?.get(url)??fetchJSON(url,options);
+      pages?.set(url,page);
+      for(const song of await page) add(song);
     };
     try { await search({artist_name:queryArtist,track_name:title}); } catch(error) { if(error.status===429) {const fallback=attempt();if(fallback)return fallback;throw error;}failure=error; }
     const direct=attempt();
@@ -54,8 +58,17 @@ export class LRCAPI extends BaseMusicAPI {
     // Let Spotify's artist-ID/ISRC search try the native credit first. A
     // title-only detour can consume that lookup's deadline (e.g. 愛你).
     const localizes=context.recordingProvider==='spotify'&&(context.creditedArtistIDs||context.isrc);
-    const plain=!localizes&&direct&&!needsDiscovery(direct)&&!direct.instrumental&&direct.album&&Number.isFinite(context.duration)
-      &&Number.isFinite(direct.duration)&&direct.lyricsData?.lines?.every(line=>line.timestamp==null);
+    const plain=direct&&!needsDiscovery(direct)&&!direct.instrumental&&direct.album&&Number.isFinite(context.duration)
+      &&Number.isFinite(direct.duration)&&!usableLineTiming(direct.lyricsData?.lines,Math.min(context.duration,direct.duration));
+    const base=searchTitle(title),simple=simplifyRecordingScript(base), variants=/\p{Script=Han}/u.test(base) ? [...new Set([simple,chinese.tify(simple)])]:[base];
+    if(plain&&localizes){
+      context.deferTimingSearch?.(async (signal,pages)=>{
+        await Promise.allSettled(variants.map(track_name=>search({track_name},{...context,signal},pages)));
+        const upgrade=preferTimedLyrics(direct,[...records.values()],request);
+        return upgrade===direct?null:upgrade;
+      });
+      return direct;
+    }
     if(direct&&!plain&&!needsDiscovery(direct))return direct;
     // LRCLIB's literal title query can hide the same Japanese theme under a
     // full-series OP description. One artist-bound query broadens discovery;
@@ -68,7 +81,6 @@ export class LRCAPI extends BaseMusicAPI {
     }
     // Discovery may be broad; acceptance still requires verified recording
     // names and duration. LRCLIB search is script-sensitive.
-    const base=searchTitle(title),simple=simplifyRecordingScript(base), variants=/\p{Script=Han}/u.test(base) ? [...new Set([simple,chinese.tify(simple)])]:[base];
     const results=await Promise.allSettled(variants.map(track_name=>search({track_name})));
     for(const result of results) if(result.status==='rejected') failure=result.reason;
     if(plain)return preferTimedLyrics(direct,[...records.values()],request);

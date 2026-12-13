@@ -979,8 +979,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5gYdQ3w6gpLGeHmvNsMH5A.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T15:54:49.241Z",
-    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "recordedAt": "2026-12-13T19:35:28.438Z",
+    "backendCommit": "7706d945014bfafa7a6d5b6685ca34c8837efc95",
     "latency": "instant",
     "faithful": true
    }
@@ -1790,6 +1790,132 @@
     "recordedAt": "2026-12-13T18:53:59.212Z",
     "backendCommit": "6810d8934b05ac33432fb92bcaf86d84b9c3de88",
     "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-ganghaoyujianni-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/6ctSpunCZTLtBLmuBQffOH",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "The 187.048 s Duo request fell back to reading. The selected 200 s QQ sheet fits and agrees with 44 independent starts."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "6ctSpunCZTLtBLmuBQffOH",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "剛好遇見你",
+      "artists": [
+       "Li Yugang"
+      ],
+      "artist_ids": [
+       "3PI2UCRk6X5prLnFr05QQK"
+      ],
+      "album": "剛好遇見你",
+      "duration_ms": 187048
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:109191643:qrc",
+    "minRows": 48,
+    "maxRows": 48
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-ganghaoyujianni-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T19:17:39.619Z",
+    "backendCommit": "ea8c5d8d93a0594395ba1ae55e1d7116a095c701",
+    "latency": "recorded",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-wohuainiande-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/7z2M7DsEjZjwXBkWG3zd21",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Suggested LRCLIB lyrics were shown without timing on Duo. The 289 s QQ edition continues singing beyond this 253.180 s recording. Preserve reading until a fitting edition can be verified."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "7z2M7DsEjZjwXBkWG3zd21",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "我懷念的",
+      "artists": [
+       "Stefanie Sun"
+      ],
+      "artist_ids": [
+       "0SIXZXJCAhNU8sxK0qm7hn"
+      ],
+      "album": "逆光",
+      "duration_ms": 253180
+     }
+    }
+   },
+   "expect": {
+    "outcome": "none"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-wohuainiande-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T19:18:05.866Z",
+    "backendCommit": "ea8c5d8d93a0594395ba1ae55e1d7116a095c701",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-ruguozhejiushiaiqing-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2rOusrdWoPjNCkLmFQHJhb",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Duo showed a reading-only LRCLIB suggestion. Its selected QQ 770724 fits the 277.730 s playback with all 36 LRCLIB reference starts independently checked."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "2rOusrdWoPjNCkLmFQHJhb",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "如果这就是爱情",
+      "artists": [
+       "Jane Zhang"
+      ],
+      "artist_ids": [
+       "7qJmFr579WC8MMGj4PiWdu"
+      ],
+      "album": "我相信",
+      "duration_ms": 277730
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:770724:qrc",
+    "minRows": 52,
+    "maxRows": 52
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-ruguozhejiushiaiqing-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T19:34:36.814Z",
+    "backendCommit": "7706d945014bfafa7a6d5b6685ca34c8837efc95",
+    "latency": "recorded",
     "faithful": true
    }
   }

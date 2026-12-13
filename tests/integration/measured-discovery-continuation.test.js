@@ -181,3 +181,133 @@ test('Zhang Yuan exact-source QRC with literal ampersands reaches the final meas
   [['A&B ',10,10.5],['sing',10.6,11.1]],[['C&D ',30,30.5],['reply',30.6,31.1]]
  ]);
 });
+
+test('unregistered App Remote requests prefer QQ words, then LRCLIB lines, then readable text',async()=>{
+ const recording={...spotify,item_id:'R'.repeat(22),metadata:{...spotify.metadata,artists_complete:false,observation:'app_remote'}};
+ const base={title:native.title,artist:apple.artist,album:native.album,duration:258.954,creditedArtistNames:[apple.artist]};
+ for(const synced of [false,true])for(const first of ['qq','lrclib'])for(const state of ['valid','cover','offline','wrong clock']) {
+  const gate=deferred();
+  const make=(source,id)=>({name:source==='qq'?'QQMusicAPI':'LRCAPI',supportsVocalTiming:source==='qq',
+    searchSong:async()=>{
+      if(first!==source)await gate.promise;
+      if(source==='qq'&&state==='offline'){gate.resolve();throw Error('offline');}
+      const candidate={...base,source,id};
+      if(source==='qq'&&state==='cover')Object.assign(candidate,{artist:'Other',creditedArtistNames:['Other']});
+      if(source==='qq'&&state==='wrong clock')candidate.duration+=15;
+      if(first===source)setImmediate(gate.resolve);
+      return candidate;
+    },getLyrics:async()=>source==='qq'?qrc(id):{source,songId:id,lines:line().lines.map(l=>synced?l:{...l,timestamp:null})}});
+  const apis=[make('qq',91),make('lrclib',92)];
+  if(first==='lrclib')apis.reverse();
+  const service=createMusicRomanizeService({redis:null,getAvailableAPIsFn:()=>apis,logger:{info(){},error(){}},hedgeDelayMs:0});
+  const res=createMockRes();
+  await service({method:'POST',body:{recording,options:{lyric_sources_version:3}}},res);
+  assert.equal(res.statusCode,200);
+  const body=res.body;
+  assert.equal(body.recordingBinding.source.provider,state==='valid'?'qq':'lrclib');
+  assert.equal(body.recordingBinding.synchronizationEligible,state==='valid'||synced);
+  assert.equal(body.lines.filter(l=>l.vocalTiming).length,state==='valid'?2:0);
+  if(state==='valid')assert.equal(body.metadata.lyric_timing.source,'qq:91:qrc');
+  verifySpotifyBinding(body.recordingBinding,recording,sourceCapsule(body),SELECTION_REVISION,body);
+ }
+});
+
+test('Spotify checks deferred title variants only after measured and native-credit discovery leave LRCLIB plain',async()=>{
+ const {LRCAPI}=await import('../../api/music-apis/lrclib.js');
+ const recording={...spotify,item_id:'V'.repeat(22),metadata:{...spotify.metadata,artists_complete:false,
+  artist_ids:['G'.repeat(22)],observation:'app_remote'}};
+ const plain={id:71,artistName:apple.artist,trackName:native.title,albumName:native.album,duration:259,
+  plainLyrics:'第一句測試文字\n第二句測試文字'};
+ const timed={...plain,id:72,duration:257,syncedLyrics:'[00:10]第一句測試文字\n[00:30]第二句測試文字'};
+ for(const [other,expected,earlierPlain] of [[timed,72],[{...timed,artistName:'Cover'},71],[null,71],[timed,72,true]]) {
+  const api=new LRCAPI(),events=[];
+  const fetchFn=async url=>{
+   const u=new URL(url);
+   if(u.pathname==='/api/get')return {ok:true,json:async()=>plain};
+   if(u.searchParams.has('artist_name'))return {ok:true,json:async()=>[plain]};
+   events.push('variants');
+   return other?{ok:true,json:async()=>[other]}:{ok:false,status:404};
+  };
+  api.searchSong=(a,t,c)=>LRCAPI.prototype.searchSong.call(api,a,t,{...c,fetchFn});
+  const noQQ={name:'QQMusicAPI',supportsVocalTiming:true,searchSong:async()=>{events.push('QQ');return null;}};
+  const plainProvider={name:'NeteaseAPI',supportsVocalTiming:true,searchSong:async()=>({
+    title:native.title,artist:apple.artist,creditedArtistNames:[apple.artist],album:native.album,duration:259,id:73,source:'netease'}),
+    getLyrics:async()=>({source:'netease',songId:73,lines:line().lines.map(l=>({...l,timestamp:null}))})};
+  const service=createMusicRomanizeService({redis:null,logger:{info(){},error(){}},getAvailableAPIsFn:()=>earlierPlain?[plainProvider,api,noQQ]:[api,noQQ],
+   resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>{events.push('localized');return null;}});
+  const res=createMockRes();
+  await service({method:'POST',body:{recording,options:{lyric_sources_version:3}}},res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.song.id,expected);
+  assert.equal(res.body.recordingBinding.synchronizationEligible,expected===72);
+  assert.ok(events.includes('localized')&&events.includes('QQ'));
+  assert.ok(events.indexOf('variants')>Math.max(events.indexOf('localized'),events.indexOf('QQ')));
+  assert.ok(events.filter(e=>e==='variants').length<=2);
+ }
+});
+
+test('a revalidated plain LRCLIB source hint still allows a later timed title variant',async()=>{
+ const {LRCAPI}=await import('../../api/music-apis/lrclib.js');
+ const recording={...spotify,item_id:'H'.repeat(22),metadata:{...spotify.metadata,artists_complete:false,
+  artist_ids:['G'.repeat(22)],observation:'app_remote'}};
+ const plain={id:71,artistName:apple.artist,trackName:native.title,albumName:native.album,duration:259,
+  plainLyrics:'第一句測試文字\n第二句測試文字'};
+ const timed={...plain,id:72,duration:257,syncedLyrics:'[00:10]第一句測試文字\n[00:30]第二句測試文字'};
+ const api=new LRCAPI(),values=new Map(),writes=[];
+ let available=false,hints=0;
+ const fetchFn=async url=>{
+  const u=new URL(url),ok=data=>({ok:true,json:async()=>data});
+  if(u.pathname==='/api/get/71'){hints++;return ok(plain);}
+  if(u.pathname==='/api/get')return ok(plain);
+  return ok(u.searchParams.has('artist_name')||!available?[plain]:[timed]);
+ };
+ api.searchSong=(a,t,c)=>LRCAPI.prototype.searchSong.call(api,a,t,{...c,fetchFn});
+ api.getRecording=(id,c)=>LRCAPI.prototype.getRecording.call(api,id,{...c,fetchFn});
+ const call=async()=>{
+  const service=createMusicRomanizeService({redis:{},logger:{info(){},error(){}},getAvailableAPIsFn:()=>[api],
+   getCachedFn:async(_,k)=>values.get(k),setCachedFn:async(_,k,v)=>{if(v.hints)values.set(k,structuredClone(v));},
+   waitUntilFn:p=>writes.push(p),resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>null});
+  const res=createMockRes();
+  await service({method:'POST',body:{recording,options:{lyric_sources_version:3}}},res);
+  await Promise.all(writes);
+  return res.body;
+ };
+ assert.equal((await call()).song.id,71);
+ available=true;
+ const reopened=await call();
+ assert.equal(hints,1);
+ assert.equal(reopened.song.id,72);
+ assert.equal(reopened.recordingBinding.synchronizationEligible,true);
+});
+
+test('two plain credit searches share one timed title lookup and recheck both credits',async()=>{
+ const {LRCAPI}=await import('../../api/music-apis/lrclib.js');
+ const recording={...spotify,item_id:'T'.repeat(22),metadata:{...spotify.metadata,artists_complete:false,
+  artist_ids:['G'.repeat(22)],observation:'app_remote'}};
+ for(const credit of [native.artist,apple.artist]) {
+  const api=new LRCAPI(),queries=[],variants=[];
+  const plain={id:71,artistName:apple.artist,trackName:native.title,albumName:native.album,duration:259,
+   plainLyrics:'第一句測試文字\n第二句測試文字'};
+  const fetchFn=async url=>{
+   const u=new URL(url),name=u.searchParams.get('artist_name');
+   const entry=name===native.artist?{...plain,artistName:name,id:73}:plain;
+   if(u.pathname==='/api/get')return {ok:true,json:async()=>entry};
+   if(name){queries.push(name);return {ok:true,json:async()=>[entry]};}
+   variants.push(u.searchParams.get('track_name'));
+   return {ok:true,json:async()=>[{...plain,artistName:credit,id:72,syncedLyrics:'[00:10]第一句測試文字\n[00:30]第二句測試文字'}]};
+  };
+  api.searchSong=(a,t,c)=>LRCAPI.prototype.searchSong.call(api,a,t,{...c,fetchFn});
+  const localized={name:'NeteaseAPI',supportsVocalTiming:true,searchSong:async(a,t,c)=>{
+   c.onVerifiedArtistCredits({names:[native.artist],aliases:[apple.artist]});return null;
+  }};
+  const service=createMusicRomanizeService({redis:null,logger:{info(){},error(){}},getAvailableAPIsFn:()=>[localized,api],
+   resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>null});
+  const res=createMockRes();
+  await service({method:'POST',body:{recording,options:{lyric_sources_version:3}}},res);
+  assert.deepEqual(queries,[apple.artist,native.artist]);
+  assert.equal(res.body.song.id,72);
+  assert.equal(res.body.recordingBinding.synchronizationEligible,true);
+  assert.equal(variants.length,new Set(variants).size);
+  assert.ok(variants.length>0&&variants.length<=2);
+ }
+});

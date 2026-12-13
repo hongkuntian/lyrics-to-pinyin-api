@@ -48,3 +48,15 @@ test('an exact plain duplicate cannot veto a single complete LRCLIB timeline',()
  for(const songs of [[plain,same,divergent],[other,same],[plain,other,same]])
   assert.throws(()=>findLyricsRecording(songs,request),{reason:'duplicate_candidates'});
 });
+
+test('Spotify plain and unusable LRCLIB copies yield to the full same release within the playback gate',()=>{
+ const target={...request,recordingProvider:'spotify',creditedArtistNames:['Artist'],creditedArtistsComplete:false};
+ const valid={...timed,duration:187};
+ const broken={...plain,lyricsData:{lines:[{text:text.slice(0,60),timestamp:10},{text:text.slice(60),timestamp:10}]}};
+ for(const backup of [plain,broken]) {
+  for(const copies of [[backup,valid],[valid,backup]])assert.equal(findLyricsRecording(copies,target),valid);
+  for(const change of [{duration:189},{album:'Other'},{artist:'Other'},{title:'Song (Live)'},
+    {lyricsData:{lines:[{text:'other',timestamp:5},{text:'words',timestamp:70}]}}])
+   assert.equal(findLyricsRecording([backup,{...valid,...change}],target),backup);
+ }
+});

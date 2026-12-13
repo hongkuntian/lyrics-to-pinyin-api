@@ -268,3 +268,10 @@ test('a QRC title tag and split metadata heading survive compatibility spelling 
  assert.ok(plain.startsWith('[ti:星光Ⅱ]\n'+heading+'\n'));
  assert.ok(!plain.includes('春天的花开在山上'));
 });
+
+test('NetEase artist lookup accepts only the reviewed no-match label as new message text',()=>{
+ const reply=message=>json('https://netease.example.vercel.app/search?keywords=x',{code:404,message});
+ const [saved]=redactInteractions([reply('无相关艺人')],{request,key:KEY});
+ assert.equal(bodyOf(saved).message,'无相关艺人');
+ assert.throws(()=>redactInteractions([reply('无相关艺人测试歌词')],{request,key:KEY}),/unreviewed text/);
+});

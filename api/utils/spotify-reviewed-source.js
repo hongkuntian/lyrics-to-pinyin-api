@@ -32,7 +32,7 @@ const sourceSignature=s=>({provider:s.source,id:String(s.id),title:s.title,artis
 function matchesCatalog(clock,seconds) {
  const ref=clock.lineReference;
  if(!ref)return close(seconds,clock.catalogDurationMS/1000);
- return seconds*1000<clock.catalogDurationMS-3000&&ref.provider==='lrclib'&&/^[1-9]\d*$/.test(ref.id)
+ return seconds*1000<clock.catalogDurationMS-500&&ref.provider==='lrclib'&&/^[1-9]\d*$/.test(ref.id)
   &&within(ref.durationMS,clock.catalogDurationMS,500)&&Array.isArray(ref.anchors)&&ref.anchors.length>=8
   &&ref.anchors[0][0]<clock.cues/4&&ref.anchors.at(-1)[0]>clock.cues*3/4;
 }

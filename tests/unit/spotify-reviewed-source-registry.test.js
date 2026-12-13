@@ -24,7 +24,7 @@ test('a duration allowance is named only where the reviewed source needs it, and
    const {catalogDurationMS,lineReference}=entry.shortClock;
    assert.ok(gap>3&&Math.abs((lineReference?.durationMS??entry.source.duration*1000)-catalogDurationMS)<=500,entry.id);
    if(lineReference) {
-    assert.ok(entry.source.duration*1000<catalogDurationMS-3000);
+    assert.ok(entry.source.duration*1000<catalogDurationMS-500);
     assert.equal(lineReference.provider,'lrclib');
     assert.ok(lineReference.anchors.length>=8);
     assert.ok(lineReference.anchors[0][0]<entry.shortClock.cues/4);
