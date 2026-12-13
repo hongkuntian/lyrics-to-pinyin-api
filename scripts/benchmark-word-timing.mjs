@@ -186,7 +186,7 @@ async function freshIDReplay(source,request,{signal,fetchFn}) {
 async function fingerprints(root) {
  const paths=['api/music-apis','api/utils/vendor'];const files=[];
  for(const path of paths)try{for(const name of await readdir(join(root,path)))if(name.endsWith('.js'))files.push(join(path,name));}catch{}
- files.push(...['lyric-selection','vocal-timing','hedged-lookup','recording-match','lyric-quality','lyric-annotations','kugou-krc','qq-qrc'].map(n=>`api/utils/${n}.js`));
+ files.push(...['lyric-selection','vocal-timing','hedged-lookup','recording-match','lyric-quality','lyric-annotations','kugou-krc','qq-qrc','millisecond-boundaries'].map(n=>`api/utils/${n}.js`));
  const hashes={};for(const file of files.sort())try{hashes[file]=sha(await readFile(join(root,file)));}catch{}
  return {files:hashes,SHA256:sha(hashes)};
 }

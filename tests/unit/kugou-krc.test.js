@@ -52,3 +52,53 @@ test('Kugou literal quote escapes are normalized before cue offsets and revision
  assert.deepEqual(escaped,literal);assert.equal(validVocalTiming(escaped.lines[0],{duration:240}),true);
  assert.equal(escaped.lines[0].vocalTiming.segments[1].utf16Start,10);
 });
+// Row shapes from a reported Kugou edition (timings kept, text replaced):
+// one-millisecond overlaps between adjacent words and a final word that ends
+// one millisecond past its row. Each used to drop every cue of its row.
+test('one-millisecond Kugou word overlaps keep the row cues at the next supplied start',()=>{
+ const overlap='[21821,3086]<0,182,0>a<182,180,0>b<362,180,0>c<542,180,0> <721,241,0>d<963,440,0>e<1403,360,0>f<1762,281,0>g<2043,361,0>h<2403,682,0>i';
+ const line=parse(overlap).lines[0];
+ assert.ok(line.vocalTiming,'row keeps its cues');
+ assert.equal(validVocalTiming(line,{duration:240}),true);
+ assert.equal(line.vocalTiming.segments.length,10);
+ assert.deepEqual(line.vocalTiming.segments.slice(3,5).map(s=>[s.text,s.start,s.end]),[[' ',22.363,22.542],['d',22.542,22.783]]);
+ const exact=parse(overlap.replace('<542,180,0>','<542,179,0>'));
+ assert.deepEqual(parse(overlap).lines,exact.lines);
+ assert.notEqual(parse(overlap).timingSource.revision,exact.timingSource.revision);
+});
+test('a final Kugou word one millisecond past its row extends only the row envelope',()=>{
+ const row='[110410,3525]<0,371,0>a<371,233,0>b<604,300,0>c<904,393,0>d<1297,211,0>e<1508,211,0> <1719,464,0>f<2183,449,0>g<2632,894,0>h';
+ const result=parse(row),line=result.lines[0];
+ assert.equal(line.vocalTiming.end,113.936);assert.equal(line.vocalTiming.segments.at(-1).end,113.936);
+ assert.equal(validVocalTiming(line,{duration:240}),true);
+ const exact=parse(row.replace('[110410,3525]','[110410,3526]'));
+ assert.deepEqual(result.lines,exact.lines);assert.notEqual(result.timingSource.revision,exact.timingSource.revision);
+ assert.equal(parseKRC('[9000,1000]<0,1001,0>A',{songId:'42',duration:10}).lines[0].vocalTiming,undefined);
+});
+// The app keys saved timing offsets on this revision: sheets whose cues the
+// boundary rule does not touch must keep the revision they had before it.
+test('Kugou sheets without one-millisecond boundaries keep their earlier timing revision',()=>{
+ assert.equal(parse().timingSource.revision,'e49e54f0bbe81166d61c734ffc0a0f47caaee2a1ed7b9cd2e5dcf87b56043062');
+});
+test('Kugou boundary joining skips zero-duration spaces and leaves exact rows untouched',()=>{
+ const row='[50537,3399]<0,312,0>a<312,272,0>b<584,255,0>c<839,400,0>d<1239,633,0>e<1872,0,0> <1872,208,0>f<2080,234,0>g<2314,230,0>h<2544,207,0>i<2751,232,0>j<2983,416,0>k';
+ const line=parse(row).lines[0];
+ assert.equal(line.text,'abcde fghijk');assert.equal(line.vocalTiming.end,53.936);
+ assert.deepEqual(line.vocalTiming.segments.map(s=>[s.start,s.end]),[[50.537,50.849],[50.849,51.121],[51.121,51.376],[51.376,51.776],[51.776,52.409],
+  [52.409,52.617],[52.617,52.851],[52.851,53.081],[53.081,53.288],[53.288,53.52],[53.52,53.936]]);
+});
+test('Kugou boundary joining cannot rescue larger overlaps, reversed starts, collapsed intervals, larger overruns or broken graphemes',()=>{
+ for(const row of [
+  '[1000,1000]<0,502,0>A<500,500,0>B',
+  '[1000,1000]<500,100,0>A<400,100,0>B',
+  '[1000,1000]<0,1,0>A<0,50,0>B',
+  '[1000,1000]<0,501,0>e<500,500,0>́',
+  '[1000,1000]<0,500,0>A<500,502,0>B',
+  '[1000,1000]<0,501,0>A<500,501,0>B<1000,2,0>C',
+ ])assert.equal(parse(row).lines[0].vocalTiming,undefined,row);
+});
+test('a whole sheet of one-millisecond Kugou boundaries keeps every row measured',()=>{
+ const rows=['[12135,5000]<0,500,0>a<499,501,0>b<1000,4001,0>c','[17636,4000]<0,1001,0>d<1000,1000,0>e<2000,2001,0>f','[21821,3086]<0,1543,0>g<1542,1544,0>h'];
+ const result=parse(rows.join('\n'));
+ assert.equal(result.lines.length,3);assert.ok(result.lines.every(l=>l.vocalTiming&&validVocalTiming(l,{duration:240})));
+});

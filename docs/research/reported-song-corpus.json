@@ -1391,6 +1391,50 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-2S7Lzg7lgCUKUafPJT5EKq-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2S7Lzg7lgCUKUafPJT5EKq",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Karaoke: first line swept word by word, a good chunk of later lines had no word timing (Kugou KRC 1 ms boundaries dropped row cues)"
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "2S7Lzg7lgCUKUafPJT5EKq",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "當你",
+      "artists": [
+       "Cyndi Wang"
+      ],
+      "artist_ids": [
+       "3AroL2oDPiAnMpTmIQv3KP"
+      ],
+      "album": "My! Cyndi!",
+      "duration_ms": 263750
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "kugou:863934370"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-2S7Lzg7lgCUKUafPJT5EKq-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T08:41:38.697Z",
+    "backendCommit": "7647845e2da17cd0a0509d5de7bfacf3d7eb7f4c",
+    "latency": "recorded",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×1"
+    ]
+   }
   }
  ],
  "unrecorded": {

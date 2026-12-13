@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {joinMillisecondBoundaries} from './millisecond-boundaries.js';
 import {decryptQRC} from './vendor/qq-qrc-codec.js';
 import {validVocalTiming,validTimingTimestamp,timingDurationLimit,MAX_LYRIC_SECONDS} from './vocal-timing.js';
 
@@ -108,17 +109,9 @@ export function parseQRC(raw,{songId,duration=MAX_SECONDS,durationResolution=0}=
   }
   text+=h[3].slice(cursor);
   if(/\([^()]*,/u.test(text)||text.length>2000||!text.trim()||invalidUnicode(text))return null;
-  // QQ can overlap adjacent words by exactly one integer millisecond. Join
-  // only that boundary at the next supplied start; larger conflicts still
-  // fail the shared validator. Keep the raw intervals in the revision input.
-  if(!bad)for(let i=0;i<segments.length-1;i++) {
-   const a=integerSegments[i],b=integerSegments[i+1];
-   if(a[4]===b[3]+1&&a[3]<b[3])segments[i].end=b[3]/1000;
-  }
-  // Some QQ rows end one source millisecond before their final measured word.
-  // Use that supplied endpoint for the enclosing envelope only; the original
-  // row endpoint remains in the revision and larger conflicts stay invalid.
-  const finalEnd=integerSegments.at(-1)?.[4],envelopeEnd=!bad&&finalEnd===end+1?finalEnd:end;
+  // One-millisecond word and row-end boundaries (millisecond-boundaries.js);
+  // the raw intervals stay in the revision input.
+  const envelopeEnd=bad?end:joinMillisecondBoundaries(segments,integerSegments,end);
   const line={text,timestamp:start/1000,vocalTiming:{end:envelopeEnd/1000,segments}};
   if(bad||!validVocalTiming(line,{duration,durationResolution}))delete line.vocalTiming;
   sheet.push([text,start,end,line.vocalTiming?integerSegments:null]);lines.push(line);if(lines.length>MAX_ROWS)return null;

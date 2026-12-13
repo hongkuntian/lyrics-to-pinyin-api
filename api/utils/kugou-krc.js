@@ -1,7 +1,12 @@
 import {inflateSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {validVocalTiming,MAX_LYRIC_SECONDS} from './vocal-timing.js';
+import {joinMillisecondBoundaries} from './millisecond-boundaries.js';
 
+// Seeds every Kugou timing revision. The app keys saved timing offsets on that
+// revision, so keep it unless the hashed sheet's meaning changes: a parser fix
+// already changes the revision of exactly the sheets whose kept cues change.
+// Cache invalidation belongs to VOCAL_SELECTION_CAPABILITY (lyric-selection.js).
 export const KUGOU_ACQUISITION_CAPABILITY='kugou-krc-2:escaped-quotes-1';
 const maxBytes=524288;
 // Public KRC container format, independently documented by LyricsKit. This is
@@ -24,7 +29,8 @@ const number=value=>/^-?\d+$/.test(value)?Number(value):NaN;
 
 // KRC is its own complete lyric edition. Token starts are offsets from the
 // line, unlike YRC's absolute starts. Preserve words even when optional cues
-// are invalid; never shift/clamp measured times or graft them onto sibling LRC.
+// are invalid; never graft measured times onto sibling LRC, and never shift
+// or clamp them beyond the one-millisecond boundaries joined below.
 export function parseKRC(raw,{songId,duration=MAX_LYRIC_SECONDS}={}) {
  if(typeof raw!=='string'||Buffer.byteLength(raw)>maxBytes||/\p{Surrogate}/u.test(raw)
   ||!/^\d{1,20}$/.test(String(songId))||!Number.isFinite(duration)||duration<=0||duration>MAX_LYRIC_SECONDS)return null;
@@ -52,7 +58,10 @@ export function parseKRC(raw,{songId,duration=MAX_LYRIC_SECONDS}={}) {
    integerSegments.push([utf16Start,part.length,part,at,at+durationMS]);
   }
   if(/<[^<>]*,/u.test(text)||text.length>2000||!text.trim())return null;
-  const line={text,timestamp:start/1000,vocalTiming:{end:end/1000,segments}};
+  // Kugou rounds cues like QQ: join only one-millisecond word and row-end
+  // boundaries. The raw intervals stay in the revision input.
+  const envelopeEnd=bad?end:joinMillisecondBoundaries(segments,integerSegments,end);
+  const line={text,timestamp:start/1000,vocalTiming:{end:envelopeEnd/1000,segments}};
   if(bad||!validVocalTiming(line,{duration}))delete line.vocalTiming;
   sheet.push([text,start,end,line.vocalTiming?integerSegments:null]);lines.push(line);
   if(lines.length>250)return null;

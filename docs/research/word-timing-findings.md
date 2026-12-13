@@ -97,6 +97,19 @@ larger overlaps, reversed times, broken text ranges and duration violations stil
 lose optional cues. An anonymized multirow fixture reproduces Mojito's 89-to-404
 cue recovery with complete meaningful-grapheme coverage and unchanged words.
 
+Kugou KRC rounds the same way: adjacent words overlap by exactly one millisecond,
+and a row's final word can end one millisecond past the row. Until 13 December
+2026 only the QRC parser joined these boundaries, so each such KRC row lost every
+cue. 當你 (Spotify `2S7Lzg7lgCUKUafPJT5EKq`, Kugou `863934370`) kept 14 of 55
+rows and 124 of 485 words, and Karaoke swept only those rows. Both parsers now
+share `api/utils/millisecond-boundaries.js`. The rule and its limits are the
+QRC rule above. The selection capability (`kugou-krc-3`) invalidates cached
+responses and verified contexts; stored library documents refresh on ordinary
+expiry (five minutes while word coverage is incomplete) or an explicit reload.
+The Kugou revision seed is unchanged, so only sheets whose kept cues change get
+a new timing revision, and saved timing offsets on every other Kugou sheet stay.
+The reported-song case replays the recovered 485 of 485 words.
+
 Meaningful coverage counts graphemes containing letters or numbers, not silent
 punctuation or spaces. Complete coverage means all such text in the returned
 source edition has valid measured cues. It does not prove that the edition
