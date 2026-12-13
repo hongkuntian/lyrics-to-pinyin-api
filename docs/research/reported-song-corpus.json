@@ -36,13 +36,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1089186523-us.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:43:31.806Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:43:32.502Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×3"
-    ]
+    "faithful": true
    },
    "note": "The 2026-11 fix served Kugou 468823329 with quarantined timing; providers now return the full 32-row LRCLIB 2695481 with line timing, which also meets the report."
   },
@@ -83,13 +80,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:33:28.090Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:43:25.290Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×4"
-    ]
+    "faithful": true
    }
   },
   {
@@ -130,13 +124,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-7dIi9GxNOaCJ75ZDLIQo70.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:33:46.214Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:43:36.506Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×1"
-    ]
+    "faithful": true
    },
    "note": "The 2026-11-02 fix served LRCLIB 9684459; LRCLIB 16449012 (Japanese, line-timed) now wins, which also meets the report."
   },
@@ -164,8 +155,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1455596862-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:34:08.888Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:43:46.467Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    }
@@ -204,16 +195,12 @@
     "outcome": "word-timed",
     "source": "qq:97773"
    },
-   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `晴天 Jay Chou` and `晴天 ジェイ・チョウ` both return 0 items (live, `晴天 周杰伦` lists 97773). Only the legacy search reaches QQ 97773, so LRCLIB 17787 is still served with line timing. It closes when the legacy search answers again, or with a Smartbox query under the artist's Chinese name.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-5pIcwtJYNJx93l420oR2Vm.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:34:36.338Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:43:45.949Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "faithful": true
    }
   },
   {
@@ -250,16 +237,13 @@
     "outcome": "word-timed",
     "source": "qq:403778"
    },
-   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `不能说的秘密 Jay Chou` and `不能說的秘密 ジェイ・チョウ` both return 0 items. Only the legacy search reaches QQ 403778, so LRCLIB 5708214 is still served with line timing. It closes when the legacy search answers again, or with a Smartbox query under the artist's Chinese name.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-77jIEebt4z9WzaI6LsntDG.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:35:05.931Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
-    "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "recordedAt": "2026-12-13T15:51:40.991Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "recorded",
+    "faithful": false,
+    "divergence": "recorded replay: [\"line-timed\",\"lrclib:5708214\",34,34,0,\"zh\",null] vs live [\"word-timed\",\"qq:403778:qrc\",34,34,342,\"zh\",\"cmn\"]; 7 unrecorded requests"
    }
   },
   {
@@ -286,13 +270,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1443711905-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:35:26.025Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:44:00.007Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -317,17 +298,14 @@
     "outcome": "line-timed",
     "source": "netease:2643800682"
    },
+   "open": "Re-recorded 2026-12-13 on da85398, which reads QQ's legacy search from shc.y.qq.com: 3 of 3 live runs met (NetEase 2643800682, 6.4–13.4 s) and each legacy search answered in 0.5–2.4 s, so the stall below no longer reproduces. The deadline that discards an admitted candidate is still unfixed. Earlier: Intermittent. Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints) while QQ's legacy search still answered HTTP 500. The recording met (NetEase 2643800682, line timing), but 3 of the 4 live runs on 15cdc7f that day answered 504 provider_timeout at 16.2–19.4 s. Smartbox lists nothing for any of the request's three artist passes (Eason Chan, 陈奕迅, 진혁신), so the QQ recovery never applies, and QQ's stalled legacy search (about 5.2 s to HTTP 500) holds each pass open. The 16 s request deadline (api/music-romanize.js `Date.now()+16000`) then ends the lookup with 504 although NetEase 2643800682 was already admitted and selected. A deadline that discards an admitted candidate is a separate bug; this case stays open until it is fixed.",
    "cassette": "tests/fixtures/provider-cassettes/apple-6763663750-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:35:56.797Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:44:25.936Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×3"
-    ]
-   },
-   "open": "Intermittent. Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints) while QQ's legacy search still answered HTTP 500. The recording met (NetEase 2643800682, line timing), but 3 of the 4 live runs on 15cdc7f that day answered 504 provider_timeout at 16.2–19.4 s. Smartbox lists nothing for any of the request's three artist passes (Eason Chan, 陈奕迅, 진혁신), so the QQ recovery never applies, and QQ's stalled legacy search (about 5.2 s to HTTP 500) holds each pass open. The 16 s request deadline (api/music-romanize.js `Date.now()+16000`) then ends the lookup with 504 although NetEase 2643800682 was already admitted and selected. A deadline that discards an admitted candidate is a separate bug; this case stays open until it is fixed."
+    "faithful": true
+   }
   },
   {
    "caseID": "apple-6774677706-ca",
@@ -353,13 +331,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-6774677706-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:36:26.791Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:44:29.371Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×4"
-    ]
+    "faithful": true
    }
   },
   {
@@ -386,13 +361,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-615959497-us.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:36:53.287Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
-    "latency": "recorded",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "recordedAt": "2026-12-13T15:44:48.330Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
+    "faithful": true
    }
   },
   {
@@ -419,13 +391,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1482174811-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:37:17.971Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:44:35.402Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -464,14 +433,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-0n7Ij8XEDfYYFRgBQjNjnf.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:37:40.814Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:44:52.368Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2",
-     "musicbrainz.org 503×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -545,8 +510,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5bcbAT32LJS87hklgOxUqM.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:37:50.487Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:44:59.344Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    },
@@ -590,8 +555,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-6dMFbxf7TdjTy4KxnZJl7w.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:37:58.613Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:01.039Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    }
@@ -632,13 +597,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-0IWeil6nmTB1YjEksoOHvW.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:38:13.198Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:12.529Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -676,8 +638,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-6h9km3YJWVABKCV6SVF9LS-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:38:21.403Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:08.048Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    }
@@ -703,16 +665,13 @@
    "expect": {
     "outcome": "word-timed"
    },
-   "open": "No provider sheet is admitted on 2026-12-10; the report (a Kugou word-timed sheet exists) was answered in its thread but never fixed. Re-recorded on backend 15cdc7f (the every-search QQ recovery) during the QQ legacy outage (c.y.qq.com 500×3): still no sheet is admitted. It stays open until a Kugou word-timed sheet is admitted.",
+   "open": "No provider sheet is admitted on 2026-12-10; the report (a Kugou word-timed sheet exists) was answered in its thread but never fixed. Re-recorded on backend 15cdc7f (the every-search QQ recovery) during the QQ legacy outage (c.y.qq.com 500×3): still no sheet is admitted. Re-recorded 2026-12-13 on da85398 with QQ's legacy search answering again (shc.y.qq.com, 4 of 4 searches HTTP 200): still no sheet is admitted. It stays open until a Kugou word-timed sheet is admitted.",
    "cassette": "tests/fixtures/provider-cassettes/apple-6822884207-us.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:38:59.691Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
-    "latency": "recorded",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×3"
-    ]
+    "recordedAt": "2026-12-13T15:45:39.761Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
+    "faithful": true
    }
   },
   {
@@ -750,8 +709,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-1pzWTdNiR4m93WR3YaGhnB-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:39:20.055Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:16.161Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    }
@@ -792,8 +751,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-20JBo7uOYHUbCAq2D7DDEf.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:39:25.920Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:23.149Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "recorded",
     "faithful": true
    },
@@ -835,14 +794,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2b3xiEbYupj2QpQPNP9o1R-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:39:41.468Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:41.705Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2",
-     "musicbrainz.org 503×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -878,16 +833,12 @@
     "outcome": "word-timed",
     "source": "qq:358725565"
    },
-   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `一路生花 - Live Angela Chang` and `一路生花 - Live アンジェラ・チャン` both return 0 items (live, `一路生花 张韶涵` lists 358725565). Only the legacy search reaches QQ 358725565, so production still answers 502 (no lyrics). It closes when the legacy search answers again, or with a Smartbox query under the artist's Chinese name and the title without ` - Live`.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-2rTpQlobAboACLfHJQgPtr-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:40:01.654Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:46:05.372Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "faithful": true
    }
   },
   {
@@ -923,16 +874,12 @@
     "outcome": "word-timed",
     "source": "qq:705148995"
    },
-   "open": "Re-recorded 2026-12-10 on backend 15cdc7f (every QQ search recovers from its deferred Smartbox hints when the legacy search fails or stalls) while QQ's legacy search (c.y.qq.com client_search_cp) still answered HTTP 500. That recovery reads only what Smartbox lists, and Smartbox lists nothing for this request's queries: `红尘慌慌 (《百花杀》影视剧主题曲/片尾曲) Zhou Shen` and its `チャーリー・ジョウ` query both return 0 items (live, `红尘慌慌 Zhou Shen` lists 705148995). Only the legacy search reaches QQ 705148995, so LRCLIB 41776446 is still served with line timing. It closes when the legacy search answers again, or with a Smartbox query on the title without its parenthetical.",
    "cassette": "tests/fixtures/provider-cassettes/spotify-3W8F4cWZ63V5SZIRIyXSBi-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:40:24.336Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:45:54.026Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "faithful": true
    },
    "note": "The 2026-12-04 fix served LRCLIB 36930561 (line timing); QQ 705148995 word timing now wins."
   },
@@ -960,13 +907,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-1723398483-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:40:43.232Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:46:15.881Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "faithful": true
    }
   },
   {
@@ -993,8 +937,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/apple-893291710-ca.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:41:07.132Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:46:16.020Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    }
@@ -1035,13 +979,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5gYdQ3w6gpLGeHmvNsMH5A.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:43:52.079Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:54:49.241Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "faithful": true
    }
   },
   {
@@ -1079,13 +1020,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5WD10VSuBAm2YxnaiqQ3eA-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:42:26.722Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
+    "recordedAt": "2026-12-13T15:46:37.402Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×1"
-    ]
+    "faithful": true
    }
   },
   {
@@ -1124,13 +1062,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T09:42:55.658Z",
-    "backendCommit": "15cdc7feb1ce55f8db800279b3f17572869a2aed",
-    "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×4"
-    ]
+    "recordedAt": "2026-12-13T15:47:00.888Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "recorded",
+    "faithful": true
    },
    "note": "Fixed by backend 39ebb03: the selected QQ source's own 粤语 label gives metadata.language_details.provider_dialect yue. song.language stays zh; the app reads the estimate from app main b6580095."
   },
@@ -1170,8 +1105,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-1ook7sIUeq8RPk7BYNlukK-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-10T14:56:08.792Z",
-    "backendCommit": "c636f0f112d50b6caf2a999ee974e1ead6c8d807",
+    "recordedAt": "2026-12-13T15:47:09.349Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "recorded",
     "faithful": true
    }
@@ -1212,9 +1147,9 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-12q8LH0H5fweYlJXmArgVC-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-11T05:38:01.115Z",
-    "backendCommit": "6c8c1de373553f1944f473a15a598b05ac527d0d",
-    "latency": "recorded",
+    "recordedAt": "2026-12-13T15:47:31.930Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
     "faithful": true
    }
   },
@@ -1255,8 +1190,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-4BIday5gdHWGTfALlisMZj-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-11T07:23:05.478Z",
-    "backendCommit": "6077a4c008f9a28b8f74feb268eaa2cdbbdbc22d",
+    "recordedAt": "2026-12-13T15:47:29.924Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    },
@@ -1299,8 +1234,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-0dA9lQtuXkJj6NomKD1jQq-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-12T19:17:26.968Z",
-    "backendCommit": "6fc9cc32e4c0123cb1dd138d9f0ba06c746a791a",
+    "recordedAt": "2026-12-13T15:47:39.202Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
    }
@@ -1342,13 +1277,10 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-3laQCYN1wsqFNoeedSedhp-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T05:09:52.469Z",
-    "backendCommit": "c63a8e37cd5daa992fc7e14d1b7de01ee6d76e63",
+    "recordedAt": "2026-12-13T15:47:52.231Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
-    "faithful": true,
-    "providerFailures": [
-     "c.y.qq.com 500×2"
-    ]
+    "faithful": true
    },
    "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. LRCAPI supplies no dialect field. The app regression AutomaticPronunciationTests.timeCapsuleUsesTheSameLyricEvidenceAsUnrelatedRecordings covers the general line-ending pronunciation estimate for this recording and unrelated recordings. QQ Smartbox answered during recording while its legacy search returned HTTP 500."
   },
@@ -1386,8 +1318,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2WBVjfhKzYXc6fhdpT0TtC-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T06:05:32.760Z",
-    "backendCommit": "8047264641e91867a6d5ed66971e5a395689bdd7",
+    "recordedAt": "2026-12-13T15:47:43.927Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "recorded",
     "faithful": true
    }
@@ -1423,17 +1355,138 @@
    },
    "expect": {
     "outcome": "word-timed",
-    "source": "kugou:863934370"
+    "source": "qq:277974776"
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2S7Lzg7lgCUKUafPJT5EKq-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T08:41:38.697Z",
-    "backendCommit": "7647845e2da17cd0a0509d5de7bfacf3d7eb7f4c",
-    "latency": "recorded",
+    "recordedAt": "2026-12-13T15:47:59.621Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
+    "faithful": true
+   },
+   "note": "Recorded first on 2026-12-13 at 7647845 while QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, so Kugou 863934370 was expected (55/55 rows, 485/485 words since 6e2d2d5). With the legacy search read from shc.y.qq.com (da85398), QQ 277974776 (当你 · 王心凌 · My! Cyndi!, 263 s, 66/66 rows, 485/485 words) is found first and served. Kugou 863934370 still serves when QQ's search fails: a live run at 15:47 UTC that day, whose shc.y.qq.com search answered HTTP 500 after 6.6 s, served it with 485/485 words. The KRC one-millisecond rule stays covered by tests/unit/kugou-krc.test.js."
+  },
+  {
+   "caseID": "spotify-5Vno9JgXecYMq0HeCiuDos-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/5Vno9JgXecYMq0HeCiuDos",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "iPad, Spotify Default (App Remote), build 3455: \"Lyrics took too long to load. Try again in a moment…\""
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "5Vno9JgXecYMq0HeCiuDos",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "我相信",
+      "artists": [
+       "楊培安"
+      ],
+      "artist_ids": [
+       "5zxmrXIwrLuSfIJM3Dz6y1"
+      ],
+      "album": "午夜兩點半的我",
+      "duration_ms": 246340
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-5Vno9JgXecYMq0HeCiuDos-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T15:58:31.385Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
     "faithful": true,
     "providerFailures": [
-     "c.y.qq.com 500×1"
+     "musicbrainz.org 503×2"
     ]
+   }
+  },
+  {
+   "caseID": "spotify-4GKpv9f2Rqa9rThTJVivSM-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/4GKpv9f2Rqa9rThTJVivSM",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "iPad, Spotify Default (App Remote), build 3455: \"The lyrics service is unavailable…\""
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "4GKpv9f2Rqa9rThTJVivSM",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "聽媽媽的話",
+      "artists": [
+       "Jay Chou"
+      ],
+      "artist_ids": [
+       "2elBjNSdBE2Y3f0j1mjrql"
+      ],
+      "album": "依然范特西",
+      "duration_ms": 265573
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-4GKpv9f2Rqa9rThTJVivSM-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T15:57:37.975Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-34GSbu5gyOvcRYb8H06hZC-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/34GSbu5gyOvcRYb8H06hZC",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "iPad, Spotify Default (App Remote), build 3455: \"The lyrics service is unavailable. Try again in a moment…\""
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "34GSbu5gyOvcRYb8H06hZC",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "成全",
+      "artists": [
+       "Rene Liu"
+      ],
+      "artist_ids": [
+       "6qzfo7jiO4OrhxrvPFPlWX"
+      ],
+      "album": "年華",
+      "duration_ms": 276395
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-34GSbu5gyOvcRYb8H06hZC-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T15:57:49.779Z",
+    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "latency": "instant",
+    "faithful": true
    }
   }
  ],

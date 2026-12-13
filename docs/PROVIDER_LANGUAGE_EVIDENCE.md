@@ -318,12 +318,17 @@ lists only 吻別's (twice) and 珊瑚海's, and 珊瑚海's 718486 has only a
 line-timed sheet and shares its hints with that unreadable item anyway.
 
 The legacy search itself has been read from `shc.y.qq.com` since 2026-12-13.
-The outage above belongs to `c.y.qq.com`: the same `client_search_cp` request
-answers there with HTTP 500, mostly after about 5.7 s, while `shc.y.qq.com`
-answers it with the same rows (from a US network the two names resolve to
-different Tencent addresses). On 2026-12-13, 8 of 8 queries failed on
-`c.y.qq.com` and 8 of 8 listed 30 rows on `shc.y.qq.com` in 1.6–4.4 s (`吻别`
-lists 105648715 first, `Jay Chou 晴天` 97773, as the pre-outage QQ answers did).
+The outage above belonged to `c.y.qq.com`: the same `client_search_cp` request
+answered there with HTTP 500, mostly after about 5.7 s, while `shc.y.qq.com`
+answered it with the same rows (from a US network the two names resolve to
+different Tencent addresses). On 2026-12-13 from 15:23 to 15:42 UTC, 16 of 16
+queries failed on `c.y.qq.com` and 16 of 16 listed 30 rows on `shc.y.qq.com`
+(median 2.1 s, at most 4.4 s; `吻别` lists 105648715 first, `Jay Chou 晴天`
+97773, as the pre-outage QQ answers did). That day's corpus recordings sent 108
+legacy searches to `shc.y.qq.com`: 107 answered (median 2.2–2.7 s, at most
+6.4 s) and one answered HTTP 500 after 6.6 s. `c.y.qq.com` answered again from
+about 16:00 UTC (16 of 16, median 3.3 s, at most 5.6 s, the same first rows),
+still slower than `shc.y.qq.com` in the same rounds (median 1.8 s, at most 3.1 s).
 Smartbox stays on `c.y.qq.com`, which answers it in about 0.7 s. Without the
 legacy list QQ could not find a row for an artist Smartbox knows only by a
 Chinese name: Smartbox lists nothing for `听妈妈的话 Jay Chou` or `成全 Rene Liu`, and
