@@ -499,14 +499,21 @@ text-only until the listener selects timing.
 For a Spotify search with the prefilled song and artist, the manual picker
 queries QQ and NetEase with the base search title so a soundtrack caption
 doesn't bury the recording. A unique, longer LRCLIB line sheet with matching
-names and album can guide comparison when no names match within three
-seconds. Each provider gets at most one unambiguous preview within the
-original search deadline. Require the same version, duration within 0.5 s
-of the reference, and the original performer or a common native name
-verified through a single NetEase artist profile. A measured preview moves
-up only if every cue fits playback and all sung rows (at least eight) agree
-in text, order and start within 0.5 s. This changes picker order only. It
-preserves all source labels, the duration warning and the listener's timing
+names, album and version can guide comparison when its line times fit
+playback and no names match within three seconds. Each provider gets at
+most one unambiguous preview within the original search deadline. Require
+the same version, duration within 0.5 s of the reference, and the original
+performer or a common native name verified through a single NetEase artist
+profile. A preview compared this way moves up only if every cue fits
+playback and all sung rows (at least eight) agree in text, order and start
+within 0.5 s.
+
+Even with competing line sheets, a QQ listing already reviewed for this
+Spotify item, observed duration, album and credit can lead the picker.
+Require the matching search listing, a fresh preview matching the reviewed
+detail and word timing on every row that fits playback. The picker lacks
+Spotify artist IDs and cannot establish recording identity. Both ranking
+rules preserve the source labels, duration warning and listener's timing
 choice. Edited queries and automatic text recovery skip these previews.
 
 Spotify has a separate metadata-only registry in

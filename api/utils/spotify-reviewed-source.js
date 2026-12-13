@@ -58,6 +58,21 @@ function reviewFor(request,provider) {
 // The reviewed source ID for this exact Spotify request at one provider, or
 // null.
 export const reviewedSpotifySourceID=(request,provider)=>reviewFor(request,provider)?.source.id??null;
+// Discovery hints omit the Spotify artist IDs. This lookup can order a
+// manual search result, never satisfy reviewFor or bind a recording.
+export function reviewedQQDetailTitle(hints,candidate) {
+ if(candidate.provider!=='qq')return null;
+ const entry=recordings.find(({request,source})=>{
+  const m=request.metadata;
+  return request.item_id===hints.spotifyItemID&&m.observation==='app_remote'
+   &&m.title===hints.title&&m.album===hints.album&&m.duration_ms/1000===hints.duration
+   &&same(hints.artists,m.artists)&&m.artists.length===1&&m.artists[0]===hints.artist
+   &&source.provider==='qq'&&source.id===candidate.itemID&&source.duration===candidate.duration
+   &&source.album===candidate.album&&[source.displayTitle,source.title].includes(candidate.title)
+   &&candidate.artist===source.artists.map(a=>a.name).join(' & ');
+ });
+ return entry?.source.title??null;
+}
 const label=value=>typeof value==='string'&&value?normalizeRecordingText(value):null;
 // The whole reviewed listing in a fresh read, as the provider returned it
 // (`listing`): QQ's display title and its subtitle (`《神话》电影主题曲`) name

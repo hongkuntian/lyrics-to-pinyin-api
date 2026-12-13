@@ -198,7 +198,9 @@ test('manual Spotify search finds a localized measured release behind a soundtra
  assert.ok(results.some(r=>r.itemID==='2'));
  for(const changes of [{namesForArtist:async()=>['李河']},{previewQQ:async()=>null},{previewQQ:async()=>{throw Error('down')}},
   {previewQQ:async()=>({...preview,artist:'另一人'})},{previewQQ:async()=>({...preview,lines:lines.slice(0,-1)})},
-  {previewQQ:async()=>({...preview,lines:lines.map((l,i)=>i===11?{...l,timestamp:l.timestamp+1}:l)})},
+  {previewQQ:async()=>({...preview,lines:lines.map((l,i)=>i===11?{
+   ...l,timestamp:l.timestamp+1,vocalTiming:{end:l.vocalTiming.end+1,
+    segments:l.vocalTiming.segments.map(s=>({...s,start:s.start+1,end:s.end+1}))}}:l)})},
   {searchLRCLIB:async()=>[reference,{...reference,id:7,duration:228}]},
   {searchQQ:async()=>[cover,{...qq,title:'星光II (Live)'}]}])
   assert.equal((await run(changes))[0].itemID,'1');
@@ -207,4 +209,31 @@ test('manual Spotify search finds a localized measured release behind a soundtra
  const fail=async()=>{throw Error('unexpected preview')};
  const edited=await run({searchNetEase:async q=>{assert.equal(q,'自定搜索');return []},previewQQ:fail},{...body,query:'自定搜索'});
  assert.equal(edited[0].itemID,'1');
+});
+
+test('manual Spotify search ranks the reviewed listing above conflicting line sheets only after checking the preview',async()=>{
+ const artist='Da Zhuang',title='我們不一樣',duration=268.347;
+ const hints={title,artist,artists:[artist],album:title,duration,spotifyItemID:'5jAzbbwO0LlXUEE0iL02aQ'};
+ const request={action:'search_lyrics',providers:['lrclib','qq'],query:title+' '+artist,hints};
+ const lineSheet={...record,trackName:title,artistName:artist,albumName:title,duration:271};
+ const qq={id:'202658270',title:'我们不一样',artist:'大壮',creditedArtistNames:['大壮'],album:'我们不一样',duration:270};
+ const lines=[10,20].map(start=>({text:'歌',timestamp:start,vocalTiming:{end:start+1,
+  segments:[{text:'歌',start,end:start+1,utf16Start:0,utf16Length:1}]}}));
+ const preview={...qq,provider:'qq',itemID:qq.id,title:'我们不一样 (《这！就是街舞》第八期背景音乐)',lines};
+ const first=async(body=request,listing=qq,source=preview)=>{
+  const service=fixture({searchLRCLIB:async()=>[lineSheet,{...lineSheet,id:2}],
+   searchQQ:async()=>[listing],previewQQ:async()=>source});
+  return (await call(service,body)).body.candidates[0];
+ };
+ const top=await first();
+ assert.equal(top.itemID,qq.id);
+ assert.equal(top.namesMatch,false);
+ assert.equal(top.recordingBinding,undefined);
+ assert.equal(top.lines.length,2);
+ for(const changed of [{album:'other'},{duration:268.348},{spotifyItemID:'b'.repeat(22)}])
+  assert.equal((await first({...request,hints:{...hints,...changed}})).provider,'lrclib');
+ assert.equal((await first({...request,query:'大壮'})).provider,'lrclib');
+ assert.equal((await first(request,{...qq,id:'1'})).provider,'lrclib');
+ assert.equal((await first(request,qq,{...preview,artist:'其他'})).provider,'lrclib');
+ assert.equal((await first(request,qq,{...preview,lines:lines.map(({text,timestamp})=>({text,timestamp}))})).provider,'lrclib');
 });

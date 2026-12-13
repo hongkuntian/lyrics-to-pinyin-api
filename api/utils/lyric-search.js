@@ -8,6 +8,7 @@ import {cleanLyrics} from './lyric-quality.js';
 import {validLyricStructure} from './lyric-annotations.js';
 import {searchTitle,sameSpotifyTitle,sameRecordingVersions,sameSpotifyRecordingNames,normalizeRecordingText,normalizedAlbum,usableLineTiming} from './recording-match.js';
 import {isRejectedLyrics,isRejectedRecordingLyrics} from './rejected-lyrics.js';
+import {reviewedQQDetailTitle} from './spotify-reviewed-source.js';
 import {validVocalTiming} from './vocal-timing.js';
 import {isLatinScriptFallback} from './lyric-script.js';
 
@@ -176,6 +177,20 @@ function agreesWithReference(lines,reference,duration) {
 async function measuredChoices(ranked,h,artistIDs,namesForArtist,loadSource,deadline) {
   // A slow second preview cannot erase a successful first one.
   const optional=work=>Date.now()<deadline?withDeadline(work,Math.max(1,deadline-Date.now())).catch(()=>null):null;
+  // A reviewed result can still be buried by conflicting line sheets or
+  // translated credits. Check its current preview alongside the reference.
+  const reviewed=ranked.find(c=>reviewedQQDetailTitle(h,c));
+  const preview=(provider,itemID)=>optional(signal=>loadSource({provider,itemID,hints:h},signal));
+  const checked=reviewed&&preview('qq',reviewed.itemID);
+  const others=await referenceChoices(ranked,h,artistIDs,namesForArtist,optional,preview,reviewed?['netease']:['qq','netease']);
+  const current=await checked;
+  if(current&&current.title===reviewedQQDetailTitle(h,current)
+    &&usableLineTiming(current.lines,h.duration)&&current.lines.every(l=>validVocalTiming(l,{duration:h.duration})))
+    return [{...reviewed,...current},...others];
+  return others;
+}
+
+async function referenceChoices(ranked,h,artistIDs,namesForArtist,optional,readPreview,providers) {
   const references=ranked.filter(c=>c.provider==='lrclib'&&c.namesMatch&&c.album
     &&sameRecordingVersions(c,h)&&normalizedAlbum(c.album)===normalizedAlbum(h.album)&&usableLineTiming(c.lines,h.duration));
   if(references.length!==1||!(references[0].duration>h.duration+3)
@@ -195,10 +210,10 @@ async function measuredChoices(ranked,h,artistIDs,namesForArtist,loadSource,dead
     const aliases=names.map(normalizeRecordingText),name=normalizeRecordingText(native[0].artist);
     if(aliases.includes(name)&&aliases.includes(normalizeRecordingText(h.artist)))artists.add(name);
   }
-  const checks=await Promise.all(['qq','netease'].map(async provider=>{
+  const checks=await Promise.all(providers.map(async provider=>{
     const matches=pool.filter(c=>c.provider===provider&&artists.has(normalizeRecordingText(c.artist)));
     if(matches.length!==1)return;
-    const c=matches[0],preview=await optional(signal=>loadSource({provider,itemID:c.itemID,hints:h},signal));
+    const c=matches[0],preview=await readPreview(provider,c.itemID);
     if(!preview||preview.artist!==c.artist||preview.title!==c.title||preview.album!==c.album
       ||preview.duration!==c.duration||!agreesWithReference(preview.lines,reference,h.duration))return;
     return {...c,...preview};
