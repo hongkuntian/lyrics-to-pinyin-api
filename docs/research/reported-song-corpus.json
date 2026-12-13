@@ -1304,6 +1304,52 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-3laQCYN1wsqFNoeedSedhp-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/3laQCYN1wsqFNoeedSedhp",
+   "report": {
+    "date": "2026-12-12",
+    "summary": "On the iPhone Duo, Only Love You by Danny Chan (Time Capsule) showed Mandarin pronunciation in Auto while Song Details named LRCAPI. The Spotify App Remote request at 212998 ms is stored and its LRCAPI document matches the screenshot opening."
+   },
+   "request": {
+    "recording": {
+     "item_id": "3laQCYN1wsqFNoeedSedhp",
+     "version": 3,
+     "metadata": {
+      "album": "Time Capsule",
+      "title": "Only Love You",
+      "origin": "spotify",
+      "artists": [
+       "Danny Chan"
+      ],
+      "artist_ids": [
+       "0Q43SYcicELiBaGB9N9aBI"
+      ],
+      "duration_ms": 212998,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "line-timed",
+    "dialect": "yue"
+   },
+   "open": "live result on 2026-12-13: expected provider dialect yue, got null",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-3laQCYN1wsqFNoeedSedhp-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-13T05:09:52.469Z",
+    "backendCommit": "c63a8e37cd5daa992fc7e14d1b7de01ee6d76e63",
+    "latency": "instant",
+    "faithful": true,
+    "providerFailures": [
+     "c.y.qq.com 500×2"
+    ]
+   },
+   "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. QQ Smartbox answered during recording while its legacy search returned HTTP 500."
   }
  ],
  "unrecorded": {
