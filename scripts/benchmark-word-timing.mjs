@@ -14,7 +14,7 @@ import {validSourceTiming,validVocalTiming,vocalCoverage,sourceDurationResolutio
 
 const ROOT=fileURLToPath(new URL('..',import.meta.url));
 const MAX_BYTES=524288;
-const ALLOWED=new Set(['lyrics.kugou.com','lrclib.net','netease-cloud-music-api-gules-mu.vercel.app','u.y.qq.com','c.y.qq.com']);
+const ALLOWED=new Set(['lyrics.kugou.com','lrclib.net','netease-cloud-music-api-gules-mu.vercel.app','u.y.qq.com','c.y.qq.com','shc.y.qq.com']);
 const sha=value=>createHash('sha256').update(typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)).digest('hex');
 const failure=error=>error?.code==='benchmark_timeout'||error?.code==='provider_timeout'?'timeout':error?.name==='AbortError'?'cancelled':error?.code==='recording_mismatch'?'recording_mismatch':error?.code==='module_unavailable'?'module_unavailable':'provider_unavailable';
 const fail=code=>Object.assign(new Error(code),{code});

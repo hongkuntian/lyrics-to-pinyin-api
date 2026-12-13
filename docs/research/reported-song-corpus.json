@@ -1282,7 +1282,7 @@
     "latency": "instant",
     "faithful": true
    },
-   "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. LRCAPI supplies no dialect field. The app regression AutomaticPronunciationTests.timeCapsuleUsesTheSameLyricEvidenceAsUnrelatedRecordings covers the general line-ending pronunciation estimate for this recording and unrelated recordings. QQ Smartbox answered during recording while its legacy search returned HTTP 500."
+   "note": "Production stored App Remote requests for this Spotify track at 212998 and 212999 ms. Both serve LRCAPI 25769607 and match the screenshot opening. The corpus uses the 212998 ms catalog match. The screenshot does not identify the phone’s exact cache key. LRCAPI supplies no dialect field. The app regression AutomaticPronunciationTests.timeCapsuleUsesTheSameLyricEvidenceAsUnrelatedRecordings covers the general line-ending pronunciation estimate for this recording and unrelated recordings."
   },
   {
    "caseID": "spotify-2WBVjfhKzYXc6fhdpT0TtC-app-remote",

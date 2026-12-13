@@ -13,12 +13,12 @@ import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 import {qualifyLyricTiming} from '../utils/timing-plausibility.js';
 import {titleLanguages} from '../utils/provider-dialect.js';
 
-// QQ's legacy search (client_search_cp) is read from shc.y.qq.com. Since
-// 2026-12-09 the same route on c.y.qq.com answers HTTP 500, mostly after about
-// 5.7 s, to every query, while shc.y.qq.com answers it with the same rows (8 of
-// 8 queries on 2026-12-13: c.y.qq.com 500 each time, shc.y.qq.com 30 rows in
-// 1.6-4.4 s). Smartbox stays on c.y.qq.com, which answers it.
-const maxBytes=512*1024,legacyOrigin='https://c.y.qq.com',legacySearchOrigin='https://shc.y.qq.com',musicuOrigin='https://u.y.qq.com';
+// QQ's legacy search (client_search_cp) is read from shc.y.qq.com. From
+// 2026-12-09 to about 15:45 UTC on 2026-12-13 the same route on c.y.qq.com
+// answered HTTP 500, mostly after about 5.7 s, to every query, while
+// shc.y.qq.com answered it with the same leading rows (8 of 8 queries on
+// 2026-12-13 listed 30 rows in 1.6-4.4 s). Smartbox stays on c.y.qq.com.
+const maxBytes=512*1024,smartboxOrigin='https://c.y.qq.com',legacySearchOrigin='https://shc.y.qq.com',musicuOrigin='https://u.y.qq.com';
 const comm={ct:24,cv:4747474,format:'json',inCharset:'utf-8',outCharset:'utf-8',notice:0,platform:'yqq.json',needNewCode:1,g_tk:5381,chid:'0'};
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const scalar=(v,max=500)=>typeof v==='string'&&!!v.trim()&&v.length<=max&&!/\p{Surrogate}|[\u0000-\u001f]/u.test(v);
@@ -39,7 +39,7 @@ function cancelled(signal){if(signal?.aborted)throw Object.assign(new Error('Loo
 async function requestJSON(url,payload,context) {
  cancelled(context.signal);const transport=context.fetchFn??fetch;
  try {
-  const expected=new URL(url).origin;if(![legacyOrigin,legacySearchOrigin,musicuOrigin].includes(expected))throw providerError();
+  const expected=new URL(url).origin;if(![smartboxOrigin,legacySearchOrigin,musicuOrigin].includes(expected))throw providerError();
   const response=await transport(String(url),{signal:context.signal,redirect:'error',size:maxBytes,
    method:payload?'POST':'GET',headers:{'User-Agent':'Lyrica/2.3.0',Referer:'https://y.qq.com/',...(payload?{'Content-Type':'application/json'}:{})},
    ...(payload?{body:JSON.stringify(payload)}:{})});
@@ -504,7 +504,7 @@ async function discover(query,context) {
 // otherwise, are kept in `state.deferred`: they are read only when the legacy
 // search fails or stalls (searchTitleRecords), never while it answers in time.
 async function smartboxHints(query,context,state) {
- const url=new URL('/splcloud/fcgi-bin/smartbox_new.fcg',legacyOrigin);
+ const url=new URL('/splcloud/fcgi-bin/smartbox_new.fcg',smartboxOrigin);
  for(const [key,value] of Object.entries({format:'json',is_xml:0,key:simplifyRecordingScript(query,{preserveOtherCJK:true})}))url.searchParams.set(key,value);
  const data=await requestJSON(url,undefined,context),group=data.data?.song;
  if(!object(group)||!Number.isSafeInteger(group.count)||!Array.isArray(group.itemlist)

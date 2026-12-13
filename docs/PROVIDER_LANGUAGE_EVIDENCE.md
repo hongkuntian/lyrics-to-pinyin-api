@@ -320,7 +320,7 @@ line-timed sheet and shares its hints with that unreadable item anyway.
 The legacy search itself has been read from `shc.y.qq.com` since 2026-12-13.
 The outage above belonged to `c.y.qq.com`: the same `client_search_cp` request
 answered there with HTTP 500, mostly after about 5.7 s, while `shc.y.qq.com`
-answered it with the same rows (from a US network the two names resolve to
+answered it with the same leading rows; the full 30-row lists can differ in order (from a US network the two names resolve to
 different Tencent addresses). On 2026-12-13 from 15:23 to 15:42 UTC, 16 of 16
 queries failed on `c.y.qq.com` and 16 of 16 listed 30 rows on `shc.y.qq.com`
 (median 2.1 s, at most 4.4 s; `吻别` lists 105648715 first, `Jay Chou 晴天`
