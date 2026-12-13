@@ -44,7 +44,11 @@ function assignments(credits,groups) {
  if(credits.length===groups.length)visit(0,new Set(),[]);return found;
 }
 const native=v=>/[^\p{Script=Latin}\p{M}\p{N}\p{P}\p{Z}\s]/u.test(v);
-const scripts=['Han','Hiragana','Katakana','Hangul','Cyrillic','Arabic','Devanagari','Greek','Hebrew','Thai'].map(s=>new RegExp(`\\p{Script_Extensions=${s}}`,'u'));
+// A name shares the title's script only through a letter of that script.
+// Script_Extensions would also count punctuation that several scripts share:
+// the katakana middle dot (・) is listed under Han, so `ジェイ・チョウ` read as a
+// Han name for 聽媽媽的話 and QQ's Smartbox, searched under it, listed nothing.
+const scripts=['Han','Hiragana','Katakana','Hangul','Cyrillic','Arabic','Devanagari','Greek','Hebrew','Thai'].map(s=>new RegExp(`\\p{Script=${s}}`,'u'));
 function groupsFor(plan,r) {
  if(plan.apple)return plan.apple.groups;
  return r.creditedArtistIDs?.map((id,i)=>{

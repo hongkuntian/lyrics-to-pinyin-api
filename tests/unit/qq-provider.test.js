@@ -508,7 +508,7 @@ test('QQ resolves exact structured metadata with anonymous fixed-origin QRC requ
  assert.deepEqual(song.lyricsData.lines[1].vocalTiming.segments,[{utf16Start:0,utf16Length:6,text:'Second',start:1,end:1.5}]);
  assert.equal(ctx.calls.length,3);const [suggestions,lookup,download]=ctx.calls;
  assert.equal(suggestions.url.pathname,'/splcloud/fcgi-bin/smartbox_new.fcg');assert.equal(suggestions.url.searchParams.get('key'),'Synthetic Test');
- assert.equal(lookup.url.origin,'https://c.y.qq.com');assert.equal(lookup.url.pathname,'/soso/fcgi-bin/client_search_cp');assert.equal(lookup.url.searchParams.get('w'),'Test Synthetic');assert.equal(lookup.url.searchParams.get('format'),'json');assert.equal(lookup.url.searchParams.get('n'),'30');
+ assert.equal(suggestions.url.origin,'https://c.y.qq.com');assert.equal(lookup.url.origin,'https://shc.y.qq.com');assert.equal(lookup.url.pathname,'/soso/fcgi-bin/client_search_cp');assert.equal(lookup.url.searchParams.get('w'),'Test Synthetic');assert.equal(lookup.url.searchParams.get('format'),'json');assert.equal(lookup.url.searchParams.get('n'),'30');
  assert.equal(download.url.origin,'https://u.y.qq.com');assert.equal(download.init.method,'POST');assert.equal(download.payload.req.module,'music.musichallSong.PlayLyricInfo');assert.equal(download.payload.req.method,'GetPlayLyricInfo');
  assert.deepEqual(download.payload.req.param,{songId:123,crypt:1,qrc:1,lrc_t:0,qrc_t:0,roma:0,roma_t:0,trans:0,trans_t:0,needSingingAnnotations:false,type:1});
  assert.equal(download.payload.comm.ct,24);assert.equal(download.payload.comm.cv,4747474);

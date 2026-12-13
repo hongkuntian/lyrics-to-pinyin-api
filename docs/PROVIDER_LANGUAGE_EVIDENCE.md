@@ -316,3 +316,18 @@ read within the request's duration (`state.unresolved`; 珊瑚海's
 shows nothing lost by that choice: of the 14 winners the outage cost, Smartbox
 lists only 吻別's (twice) and 珊瑚海's, and 珊瑚海's 718486 has only a
 line-timed sheet and shares its hints with that unreadable item anyway.
+
+The legacy search itself has been read from `shc.y.qq.com` since 2026-12-13.
+The outage above belongs to `c.y.qq.com`: the same `client_search_cp` request
+answers there with HTTP 500, mostly after about 5.7 s, while `shc.y.qq.com`
+answers it with the same rows (from a US network the two names resolve to
+different Tencent addresses). On 2026-12-13, 8 of 8 queries failed on
+`c.y.qq.com` and 8 of 8 listed 30 rows on `shc.y.qq.com` in 1.6–4.4 s (`吻别`
+lists 105648715 first, `Jay Chou 晴天` 97773, as the pre-outage QQ answers did).
+Smartbox stays on `c.y.qq.com`, which answers it in about 0.7 s. Without the
+legacy list QQ could not find a row for an artist Smartbox knows only by a
+Chinese name: Smartbox lists nothing for `听妈妈的话 Jay Chou` or `成全 Rene Liu`, and
+聽媽媽的話 (Spotify 4GKpv9f2Rqa9rThTJVivSM) answered HTTP 502 when LRCLIB was down
+too. The handling above still covers a legacy search that fails or stalls on
+either host; at `shc.y.qq.com`'s usual 2 s the 1 s hedge starts more often,
+which adds requests but keeps the legacy rows' precedence.

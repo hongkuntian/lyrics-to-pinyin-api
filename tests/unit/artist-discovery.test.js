@@ -5,6 +5,8 @@ import {spotifySearchRequest} from '../../api/utils/song-library/spotify-recordi
 import {recordingScore} from '../../api/utils/recording-match.js';
 import {buildArtistIdentityEvidence} from '../../api/utils/artist-alias-recovery.js';
 import {recording,discoveryFixture,mbID,source} from '../helpers/artist-discovery.js';
+import {createArtistIdentityResolver} from '../../api/utils/artist-identities.js';
+import {claim} from '../helpers/artist-identities.js';
 const target=spotifySearchRequest(recording),start=1800000000000;
 const resolver=(f,options={})=>createArtistDiscoveryResolver({fetchFn:f.fetchFn,rateGate:async signal=>signal.throwIfAborted(),appleCatalog:null,now:()=>start,...options});
 test('missing Wikidata Spotify linkage resolves through exact reciprocal MusicBrainz IDs and caches its names',async()=>{
@@ -99,6 +101,27 @@ test('verified names prefer the title script and ambiguous contributor assignmen
  const plan=await resolver(f)(target);assert.deepEqual(artistDiscoveryNames(plan,target),['陳芳語']);
  const duo={...target,creditedArtistNames:['Kimberley Chen','Other Singer'],creditedArtistIDs:[...target.creditedArtistIDs,'0123456789ABCDEFGHIJKL']};
  assert.equal(await resolver(f)(duo),null,'one Spotify URL cannot supply two requested artists');
+});
+// 聽媽媽的話 (Spotify 4GKpv9f2Rqa9rThTJVivSM, App Remote, credit `Jay Chou`),
+// 2026-12-13. Jay Chou's Wikidata snapshot (Q238819, labels abridged) keeps its
+// names sorted, so ジェイ・チョウ (U+30B8) comes before 周杰伦 (U+5468). Its
+// katakana middle dot (・) is listed under Han in Script_Extensions, and the
+// continuation searched QQ's Smartbox under ジェイ・チョウ, which lists nothing.
+test('a title in one script searches a name with letters in that script, not one sharing only punctuation with it',async()=>{
+ const spotify='2elBjNSdBE2Y3f0j1mjrql';
+ const entity={id:'Q238819',type:'item',lastrevid:2400000000,labels:{en:{value:'Jay Chou'},ja:{value:'ジェイ・チョウ'},'zh-hant':{value:'周杰倫'},
+  'zh-hans':{value:'周杰伦'},ko:{value:'주걸륜'}},aliases:{},claims:{P1902:[claim(spotify)]}};
+ const fetchFn=async url=>new Response(JSON.stringify(new URL(url).hostname==='query.wikidata.org'
+  ?{results:{bindings:[{spotify:{type:'literal',value:spotify},entity:{type:'uri',value:'http://www.wikidata.org/entity/Q238819'}}]}}
+  :{entities:{Q238819:entity}}));
+ const [identity]=await createArtistIdentityResolver({fetchFn,now:()=>start})([spotify]);
+ assert.deepEqual(identity.names,['Jay Chou','ジェイ・チョウ','周杰伦','周杰倫','주걸륜']);
+ const request=title=>spotifySearchRequest({version:3,provider:'spotify',item_id:'4GKpv9f2Rqa9rThTJVivSM',metadata:{origin:'spotify',observation:'app_remote',
+  artists_complete:false,title,artists:['Jay Chou'],artist_ids:[spotify],album:'依然范特西',duration_ms:265573}});
+ for(const [title,name] of [['聽媽媽的話','周杰伦'],['ママの言うことを聞いて','ジェイ・チョウ'],['엄마 말 들어','주걸륜']]) {
+  const target=request(title),plan=await resolver(discoveryFixture())(target,{identities:[identity]});
+  assert.deepEqual(artistDiscoveryNames(plan,target),[name],title);
+ }
 });
 test('Apple ISRC localization binds the same recording and artist IDs; it never borrows Apple lyrics or document identity',async()=>{
  const request={...target,isrc:'TWABC1200001'},base={catalog_id:'520208666',title:target.title,album:target.album,duration:target.duration,isrc:request.isrc,artist_ids:['520340425'],artist_entities:[{id:'520340425',name:'Kimberley'}],artist:'Kimberley',content_rating:null};

@@ -21,6 +21,15 @@ name assignment; a sole contributor is anchored by the matching recording.
 Apple only supplies search metadata. The Spotify request, independent lyric
 source and immutable document identity remain unchanged.
 
+The continuation searches, for each contributor, one verified name other than
+the observed one: the first with a character Unicode assigns to a script the
+title also uses, else the first with any non-Latin letter, else the first
+other name. Punctuation that several scripts share does not count. The katakana
+middle dot (・) is listed under Han in Unicode's Script_Extensions, so before
+2026-12-13 a Han title chose `ジェイ・チョウ` over `周杰伦` (Wikidata names are
+sorted, and katakana sorts first) and QQ's Smartbox, searched under it, listed
+nothing for 聽媽媽的話 (Spotify 4GKpv9f2Rqa9rThTJVivSM).
+
 One bounded native-name continuation searches all eligible providers. Verified
 MusicBrainz/Wikidata snapshots retain the entity's current NetEase artist-ID and
 QQ singer-MID claims. QQ and NetEase can use those claims only through their
