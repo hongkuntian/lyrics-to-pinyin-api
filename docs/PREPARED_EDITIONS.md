@@ -4,7 +4,9 @@ Additive song-library actions and exact wire examples are in [the wire contract]
 
 ## Current qualification
 
-The pool inventory is **46 recordings / 92 Apple variants**. None has been qualified/published by this change. [Source review](prepared-editions-source-review.md) records the commercial pilot's concrete permission dependency; ordinary lyric access and technical cache TTLs do not authorize advance generation and persistent shared derivatives. No new license is claimed. No commercial source acquisition or paid bulk preparation is authorized by these scripts alone. Public Spotify links remain off. Root owns native listening/inspector parity and end-to-end app acceptance.
+On 13 December 2026 the owner confirmed Lyrica can share the prepared content for these **46 recordings / 92 Apple variants** under ordinary playback source rules (app decision ONB-D25). Keep the [prior source review](prepared-editions-source-review.md) as historical evidence. There is no separate license record or listening pass for this release.
+
+The private import uses `rights.policy = "onboarding-46"`, `reference = "ONB-D25"`, `reviewer = "owner"`, `sharingConfirmed = true`, the exact provider and item, worldwide availability, empty territories and null expiry. The owner specified no end date. The catalog digest limits this route to the reviewed pool. Keep five-minute online grants and withdrawal checks. Use the SHA-256 of the recording review for `recordingEvidence.reference`, set `listeningVerified = false` and verify full measured timing, aliases and document bindings. Use the native selector evidence digest for `parityReference`. Verify all five translation targets and all native word batches, including the translated words. Standalone character and whole-line explanations are optional. Retain protected evidence outside Git. The default offline acquisition and independent reading requirements below still apply to other work.
 
 ## Offline workflow
 
