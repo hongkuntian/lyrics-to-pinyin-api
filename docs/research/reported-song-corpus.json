@@ -2049,6 +2049,94 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-luosha-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/13oqCmAiYITrjbiDaYLIpn",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Spotify landscape Karaoke at 00:16. The saved automatic result was LRCLIB 12446774 with 32 timed lines. QQ 304267447 had 39 lines and 208 word cues."
+   },
+   "request": {
+    "recording": {
+     "item_id": "13oqCmAiYITrjbiDaYLIpn",
+     "version": 3,
+     "metadata": {
+      "album": "《长歌行》影视原声大碟",
+      "title": "落砂 - 电视剧《长歌行》插曲",
+      "origin": "spotify",
+      "artists": [
+       "Jin Wenqi"
+      ],
+      "artist_ids": [
+       "4ieCG6ylz8VnMkGMkiWpbd"
+      ],
+      "duration_ms": 207602,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:304267447:qrc",
+    "minRows": 39,
+    "maxRows": 39,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-luosha-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-14T01:16:06.863Z",
+    "backendCommit": "23e7f26ab76b5e5885fb149b3d2f3f493d7e66d6",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-yongbushiliandeai-live-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/2afwRzNiZPHOw4FawJTtlV",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Spotify landscape Karaoke at 00:48. NetEase 1479507262 supplied 30 line starts. QQ 276618759 for the same live performance has 315 word cues."
+   },
+   "request": {
+    "recording": {
+     "item_id": "2afwRzNiZPHOw4FawJTtlV",
+     "version": 3,
+     "metadata": {
+      "album": "2020中国好声音 第3期 (Live)",
+      "title": "永不失联的爱 - Live",
+      "origin": "spotify",
+      "artists": [
+       "單依純"
+      ],
+      "artist_ids": [
+       "7rXM91kSsqGzvYANukdQJD"
+      ],
+      "duration_ms": 263531,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:276618759:qrc",
+    "minRows": 30,
+    "maxRows": 30,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-yongbushiliandeai-live-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-14T01:14:58.165Z",
+    "backendCommit": "23e7f26ab76b5e5885fb149b3d2f3f493d7e66d6",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {

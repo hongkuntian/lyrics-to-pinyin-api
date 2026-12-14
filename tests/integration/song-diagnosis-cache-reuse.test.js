@@ -124,3 +124,43 @@ test('a first lookup is forecast with the acquisition production runs for it, fr
  assert.deepEqual([refusedEntry.reused,refusedEntry.response],[false,null]);
  assert.equal(await count(store.db,'lyric_documents'),0,'the forecast writes nothing');
 });
+
+test('Spotify 落砂 keeps lines without native-name discovery, then upgrades to QQ once and reopens with all word cues',async t=>{
+ const row=(await songs.loadCorpus()).cases.find(c=>c.caseID==='spotify-luosha-app-remote');
+ const recording=songs.recordingOf(row.request),cassette=await songs.readCassette(row.cassette);
+ trackContentDigests(cassette.contentDigests??null);t.after(()=>trackContentDigests(null));
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const requests=[];
+ const loadLyrics=async(request,{refresh,sourceVersion})=>{
+  requests.push(refresh);
+  const player=new traffic.CassettePlayer(cassette,{latency:'instant'});
+  // Unavailable native-name discovery must not admit the differently credited QQ row.
+  const serviceOptions=requests.length===1?{resolveArtistDiscoveryFn:async()=>null}:{};
+  const result=await acquire(request,{traffic:player,refresh,sourceVersion,serviceOptions});
+  assert.deepEqual(player.misses,[]);
+  assert.ok(result.response,JSON.stringify(result.error));
+  return result.response;
+ };
+ const open=async()=>{
+  const res={code:200,setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
+  await createSongLibraryService({store,loadLyrics,logger:quiet,waitUntilFn:()=>{}})(
+   {method:'POST',lyricaUser:{id:'test'},headers:{},body:{action:'lyrics',recording,lyric_sources_version:3}},res);
+  assert.equal(res.code,200,res.body?.code);
+  assert.ok(res.body.document.recordingBinding);
+  return res.body.document;
+ };
+ const lines=await open();
+ assert.equal(String(lines.response.song.id),'12446774');
+ assert.equal(lines.response.lines.length,32);
+ assert.ok(lines.response.lines.every(l=>Number.isFinite(l.timestamp)&&!l.vocalTiming));
+ await store.db.query("UPDATE lyric_requests SET checked_at=now()-interval '6 minutes'");
+ const upgraded=await open(),reopened=await open();
+ assert.notEqual(upgraded.id,lines.id);
+ assert.equal(reopened.id,upgraded.id);
+ for(const {response} of [upgraded,reopened]){
+  assert.equal(response.metadata.lyric_timing.source,'qq:304267447:qrc');
+  assert.equal(response.lines.length,39);
+  assert.equal(response.lines.flatMap(l=>l.vocalTiming.segments).length,208);
+ }
+ assert.deepEqual(requests,[false,true]);
+});

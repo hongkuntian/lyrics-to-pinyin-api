@@ -230,12 +230,27 @@ function matchesTitleLabel(value,song) {
  const award=/^(.+?)\s*(?:\([0-9]{1,3}届格莱美获奖歌曲\)|（[0-9]{1,3}届格莱美获奖歌曲）)$/u.exec(value);
  return !!award&&matchesCoreTitle(award[1].trim(),song);
 }
+// The legacy search carries only the display title. Its bundled detail can
+// prove a primary sheet name without making the search row a fresh detail
+// for artist admission, explicit labels or a later recovery search.
+const legacyPrimary=new WeakMap();
+function bindLegacyPrimary(song,detail) {
+ if(detail?.code!==0||!object(detail.data?.track_info))return;
+ const fresh=metadata(detail.data.track_info,true),primary=fresh&&boundLabels.get(fresh)?.primary;
+ if(!primary||song.id!==fresh.id||song.qqMID!==fresh.qqMID||song.duration!==fresh.duration
+  ||song.title!==fresh.title||song.album!==fresh.album||song.explicit!==fresh.explicit||song.isrc!==fresh.isrc
+  ||!sameDescriptors(song.creditedArtistIDs,fresh.creditedArtistIDs)||!sameDescriptors(song.creditedArtistMIDs,fresh.creditedArtistMIDs)
+  ||!sameDescriptors(song.creditedArtistNames,fresh.creditedArtistNames))return;
+ const a=albumRefs.get(song),b=albumRefs.get(fresh);
+ if(a&&b&&a.id===b.id&&a.mid===b.mid)legacyPrimary.set(song,primary);
+}
 function matchesSheetTitle(value,song,context,sourceOnly=false) {
  if(matchesTitleLabel(value,song))return true;
  // The sheet header may carry the song's own primary name, `[ti:一路生花]`,
  // when fresh details add only the edition in the display title (metadata).
  // QQ's structured song name still has to match the title itself.
- const primary=boundLabels.get(song)?.primary;
+ const primary=boundLabels.get(song)?.primary??(context.recordingProvider==='spotify'&&legacyPrimary.has(song)
+  &&sameIdentityAlbum(song,context)&&compatible(song,context)?legacyPrimary.get(song):null);
  if(primary&&normalizeRecordingText(value)===normalizeRecordingText(primary))return true;
  // A row admitted through its album check may carry a sheet that names the
  // title without the bare dialect marker (`[ti:K歌之王]` for `K歌之王 (国语)`).
@@ -372,6 +387,7 @@ async function lyricPayload(song,qrc,context) {
   if(batch) {
    // The detail binds whether or not the lyric subresponse came back.
    bindDetailLanguage(song,batch.details);
+   bindLegacyPrimary(song,batch.details);
    // A row admitted by its language marker from stale search metadata is
    // accepted only while this fresh exact-ID detail passes the same identity
    // gates, checked before any sheet is accepted or requested again. A detail

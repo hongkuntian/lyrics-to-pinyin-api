@@ -55,8 +55,8 @@ function context(rows=[candidate()],lyrics={},extra={}) {
    if(key==='comm')continue;const param=entry.param;
    if(entry.method==='get_song_detail_yqq') {
     const raw=(extra.fastRows??rows).find(r=>r.songid===param.song_id)??rows[0];
-    result[key]={code:0,data:{track_info:{id:raw.detailID??raw.songid,mid:raw.detailMID??raw.songmid,name:raw.songname,title:raw.noDetailTitle?undefined:raw.detailTitle??raw.songname,subtitle:raw.subtitle??'',interval:raw.interval,
-     album:{id:raw.albumid,mid:raw.albummid,name:raw.albumname,...(raw.detailAlbumTitle!==undefined?{title:raw.detailAlbumTitle}:{})},singer:raw.singer,...(raw.explicit!==undefined?{explicit:raw.explicit}:{}),
+    result[key]={code:0,data:{track_info:{id:raw.detailID??raw.songid,mid:raw.detailMID??raw.songmid,name:raw.detailName??raw.songname,title:raw.noDetailTitle?undefined:raw.detailTitle??raw.songname,subtitle:raw.subtitle??'',interval:raw.detailInterval??raw.interval,
+     album:{id:raw.detailAlbumID??raw.albumid,mid:raw.albummid,name:raw.albumname,...(raw.detailAlbumTitle!==undefined?{title:raw.detailAlbumTitle}:{})},singer:raw.detailSinger??raw.singer,...(raw.explicit!==undefined?{explicit:raw.explicit}:{}),
      ...(Object.hasOwn(raw,'language')?{language:raw.language}:{})},...(Object.hasOwn(raw,'languageInfo')?{info:{lan:raw.languageInfo}}:{})}};
    }else result[key]=lyric(param);
   }
@@ -385,6 +385,25 @@ test('QQ bilingual source headers require freshly bound full display lists, pres
  const ctx=context([],{123:{hex:bilingualQRC.group,fields:{singerName:'Test (테스트) & Guest (嘉宾)'}}},extra);
  const song=await search(ctx);assert.deepEqual(song.creditedArtistNames,['Test','Guest']);assert.equal(song.lyricsData.lines.length,2);
  const partial=context([],{123:{hex:bilingualQRC.group,fields:{singerName:'Test (테스트)'}}},extra);await assert.rejects(search(partial),{code:'recording_mismatch'});
+});
+test('a Spotify legacy QQ listing can verify the bare sheet title from its matching edition detail',async()=>{
+ const live=candidate('123',{songname:'Synthetic (Live)',detailName:'Synthetic'});
+ const target={recordingProvider:'spotify',title:'Synthetic - Live',album:'Example (Live)',creditedArtistNames:['Test'],creditedArtistsComplete:false};
+ const lookup=(row,extra={},songName=live.songname)=>search(context([row],{123:{fields:{songName}}},{...target,...extra}));
+ const song=await lookup(live);
+ assert.equal(song.title,live.songname);
+ assert.ok((await new QQMusicAPI().getLyrics(song.id,{...request,...target,song})).lines[0].vocalTiming);
+ await assert.rejects(new QQMusicAPI().getLyrics(song.id,{...request,...target,song,album:'Episode 2 (Live)'}),{code:'recording_mismatch'});
+ // Same sheet, but no fresh proof of the primary name and the exact edition.
+ for(const changes of [{detailID:124},{detailMID:'00000000000124'},{detailName:live.songname},
+  {detailTitle:'Synthetic'},{detailTitle:'Synthetic (Live Version) (Bonus)'},{detailInterval:121},
+  {detailAlbumID:3},{detailAlbumTitle:'Other'},{detailSinger:[{...live.singer[0],id:2}]},
+  {detailSinger:[{...live.singer[0],mid:'00000000000002'}]},{detailSinger:[{...live.singer[0],name:'Other'}]}]) {
+  await assert.rejects(lookup({...live,...changes}),{code:'recording_mismatch'},JSON.stringify(changes));
+ }
+ await assert.rejects(lookup(live,{title:'Synthetic',album:'Example'}),{code:'recording_mismatch'});
+ await assert.rejects(lookup(live,{album:'Episode 2 (Live)'}),{code:'recording_mismatch'});
+ await assert.rejects(lookup(live,{},'Synthetic'),{code:'recording_mismatch'});
 });
 test('a QQ duet sheet header may name only some of the song\'s own performers, never anyone else',async()=>{
  // The fixture sheets carry `[ar:Test]` and `[ar:Other]`.

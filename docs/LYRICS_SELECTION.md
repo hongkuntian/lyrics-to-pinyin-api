@@ -282,6 +282,16 @@ or `Stereo` (`一路生花 (Live)`, `- 2011 Remaster`, same credits). `(出版�
 `(Theme)`, `(OST)`, `(Bonus)` or any other annotation grants nothing; QQ's
 structured song-name echo must still match the title.
 
+For a Spotify legacy search result, the detail bundled with its first sheet
+can establish this same primary header name. The detail must confirm both
+song IDs, both album IDs, the full edition title, album name, duration,
+ordered singer IDs, MIDs and names, explicit flag and ISRC. The Spotify
+request must still match the release and pass recording admission. This
+permission applies only to the sheet title. It grants no performer identity
+or other label permissions. A detail mismatch gives no new permission.
+For example, QQ lists 永不失联的爱 (Live) with the same episode as Spotify,
+and its own lyric header uses the primary name 永不失联的爱.
+
 QQ can time the opening parenthesis, comma and closing parenthesis of a
 rights notice separately. After joining the tokens, accept ambiguous
 parenthesis-and-comma text only if the entire row matches the shared

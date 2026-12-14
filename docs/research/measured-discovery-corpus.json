@@ -1417,6 +1417,82 @@
         "rows": 37,
         "metadataOnly": true
       }
+    },
+    {
+      "caseID": "spotify-luosha-app-remote",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/13oqCmAiYITrjbiDaYLIpn",
+      "metadataEvidence": "Stored Spotify App Remote v3 request. A separate selected QQ document confirms the source timing.",
+      "request": {
+        "recording": {
+          "item_id": "13oqCmAiYITrjbiDaYLIpn",
+          "version": 3,
+          "metadata": {
+            "album": "《长歌行》影视原声大碟",
+            "title": "落砂 - 电视剧《长歌行》插曲",
+            "origin": "spotify",
+            "artists": [
+              "Jin Wenqi"
+            ],
+            "artist_ids": [
+              "4ieCG6ylz8VnMkGMkiWpbd"
+            ],
+            "duration_ms": 207602,
+            "observation": "app_remote",
+            "artists_complete": false
+          },
+          "provider": "spotify"
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-luosha-app-remote",
+        "observedAt": "2026-12-13",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "304267447",
+          "timing": "qq:304267447:qrc"
+        },
+        "rows": 39,
+        "metadataOnly": true
+      }
+    },
+    {
+      "caseID": "spotify-yongbushiliandeai-live-app-remote",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/2afwRzNiZPHOw4FawJTtlV",
+      "metadataEvidence": "Stored Spotify App Remote v3 request. A separate selected QQ document confirms the source timing.",
+      "request": {
+        "recording": {
+          "item_id": "2afwRzNiZPHOw4FawJTtlV",
+          "version": 3,
+          "metadata": {
+            "album": "2020中国好声音 第3期 (Live)",
+            "title": "永不失联的爱 - Live",
+            "origin": "spotify",
+            "artists": [
+              "單依純"
+            ],
+            "artist_ids": [
+              "7rXM91kSsqGzvYANukdQJD"
+            ],
+            "duration_ms": 263531,
+            "observation": "app_remote",
+            "artists_complete": false
+          },
+          "provider": "spotify"
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-yongbushiliandeai-live-app-remote",
+        "observedAt": "2026-12-13",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "276618759",
+          "timing": "qq:276618759:qrc"
+        },
+        "rows": 30,
+        "metadataOnly": true
+      }
     }
   ]
 }
