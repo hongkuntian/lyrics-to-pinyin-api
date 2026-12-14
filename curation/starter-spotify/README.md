@@ -1,6 +1,6 @@
 # Spotify starter recording curation
 
-The [manifest](recordings.json) covers the 46 recordings in [the approved pool](../../api/data/starter-songs.json) at backend commit `0a448b87734856f266044060ae2d420b8414b6cb`. It contains 37 verified counterparts and nine held leads as of 24 November 2026.
+The [manifest](recordings.json) covers the 46 recordings in [the approved pool](../../api/data/starter-songs.json) at backend commit `e749071001f867cfb08cb38a8ad81d874605ab4b`. It contains 37 verified counterparts and nine held leads. On 13 December 2026, La grenade replaced Pour un flirt. The other matches retain their 24 November checks.
 
 | Pool | Verified | Held | First example reviewed |
 | --- | ---: | ---: | --- |

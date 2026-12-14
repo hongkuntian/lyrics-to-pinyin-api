@@ -2191,61 +2191,58 @@
       }
     },
     {
-      "starterId": "fr-1444087654",
+      "starterId": "fr-1454643277",
       "status": "verified",
-      "checkedOn": "2026-11-24",
-      "version": "2001 Capitol Music France compilation cut",
+      "checkedOn": "2026-12-13",
+      "version": "Sainte-Victoire (Réédition), first track",
       "apple": [
         {
           "storefront": "ca",
-          "id": "1444087654",
-          "albumId": "1444087434",
-          "url": "https://music.apple.com/ca/album/_/1444087434?i=1444087654",
-          "artist": "Michel Delpech",
-          "title": "Pour un flirt",
-          "release": "Michel Delpech",
+          "id": "1454643277",
+          "albumId": "1454643273",
+          "url": "https://music.apple.com/ca/album/_/1454643273?i=1454643277",
+          "artist": "Clara Luciani",
+          "title": "La grenade",
+          "release": "Sainte-Victoire (Réédition)",
           "discNumber": 1,
-          "trackNumber": 21,
-          "durationMs": 204640
+          "trackNumber": 1,
+          "durationMs": 194493
         }
       ],
       "spotify": {
-        "id": "10TsFYqusA7KKiUC1IhPDw",
-        "url": "https://open.spotify.com/track/10TsFYqusA7KKiUC1IhPDw",
+        "id": "2S27CBHJVNym9kXf7RmSkA",
+        "url": "https://open.spotify.com/track/2S27CBHJVNym9kXf7RmSkA",
         "artists": [
-          "Michel Delpech"
+          "Clara Luciani"
         ],
-        "title": "Pour un flirt",
-        "release": "CD Story",
-        "releaseUrl": "https://open.spotify.com/album/3vlu5v98oGi4Qgj1XvwEgH",
-        "trackNumber": 21,
-        "durationMs": 204640,
+        "title": "La grenade",
+        "release": "Sainte-Victoire (Réédition)",
+        "releaseUrl": "https://open.spotify.com/album/5BnINulXJFyn86yZ0EfOPd",
+        "trackNumber": 1,
+        "durationMs": 194493,
         "marketCheck": {
           "country": "CA",
-          "pageListing": "listed"
+          "pageListing": "unconfirmed"
         }
       },
-      "review": "Apple calls the collection Michel Delpech. Spotify and Qobuz call it CD Story. Both primary pages credit the 2001 Capitol Music France compilation and end with Chez Laurette followed by Pour un flirt at identical durations.",
-      "additionalSources": [
-        "https://www.qobuz.com/be-fr/album/cd-story-michel-delpech/0073145497942"
-      ],
+      "review": "Both catalogs place La grenade first on the 15-track reissue. The recording and the next track, La baie, have identical durations across catalogs. The dates and Romance Musique credit also match.",
       "releaseEvidence": {
-        "appleLookup": "https://itunes.apple.com/lookup?country=ca&id=1444087434&entity=song&limit=200",
-        "appleDate": "1974-01-01",
-        "spotifyDate": "2001-01-01",
-        "appleCredit": "This Compilation ℗ 2001 Capitol Music France",
+        "appleLookup": "https://itunes.apple.com/lookup?country=ca&id=1454643273&entity=song&limit=200",
+        "appleDate": "2018-04-06",
+        "spotifyDate": "2018-04-06",
+        "appleCredit": "℗ 2019 Romance Musique",
         "spotifyCredits": [
-          "© 2001 Capitol Music France",
-          "This Compilation ℗ 2001 Capitol Music France"
+          "© 2019 Romance Musique",
+          "℗ 2019 Romance Musique"
         ],
-        "appleTrackCount": 21,
-        "spotifyTrackCount": 21,
+        "appleTrackCount": 15,
+        "spotifyTrackCount": 15,
         "adjacent": {
-          "side": "before",
-          "appleTitle": "Chez Laurette",
-          "spotifyTitle": "Chez Laurette",
-          "appleDurationMs": 209253,
-          "spotifyDurationMs": 209253
+          "side": "after",
+          "appleTitle": "La baie",
+          "spotifyTitle": "La baie",
+          "appleDurationMs": 230840,
+          "spotifyDurationMs": 230840
         }
       }
     },
