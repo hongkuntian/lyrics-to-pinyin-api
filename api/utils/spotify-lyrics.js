@@ -34,8 +34,8 @@ import {NETEASE_TITLE_CAPABILITY} from './netease-title-evidence.js';
 import {createArtistIdentityResolver,ARTIST_IDENTITY_CAPABILITY} from './artist-identities.js';
 import {requestArtistIdentities} from './request-artist-identities.js';
 import {createArtistDiscoveryResolver,ARTIST_DISCOVERY_CAPABILITY,artistDiscoveryNames} from './artist-discovery.js';
-import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY} from './spotify-reviewed-source.js';
-import {spotifyRecording,spotifyRequestHash,spotifySearchRequest,independentProvider,sourceCapsule,spotifyBinding,verifySpotifyBinding,attachSpotifyMatchEvidence,validSpotifyCandidate,bilingualArtistBinding} from './song-library/spotify-recording.js';
+import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY,spotifyTimingDefault,applySpotifyTimingDefault} from './spotify-reviewed-source.js';
+import {missingSpotifyTimingDefault,spotifyRecording,spotifyRequestHash,spotifySearchRequest,independentProvider,sourceCapsule,spotifyBinding,verifySpotifyBinding,attachSpotifyMatchEvidence,validSpotifyCandidate,bilingualArtistBinding} from './song-library/spotify-recording.js';
 
 // The same independent provider path serves durable acquisition and readable
 // fallback. Catalog names guide discovery; independent sources still qualify
@@ -53,7 +53,7 @@ export function createSpotifyLyricsService(dependencies={}) {
     const response=entry?.response,candidate=entry?.candidate;
     try {
       if(!candidate||String(candidate.id)!==String(response?.song?.id)||recordingScore(candidate,spotifySearchRequest(r))<0)return false;
-      if(!validSpotifyCandidate(candidate,r,response))return false;
+      if(missingSpotifyTimingDefault(r,response,sourceVersion)||!validSpotifyCandidate(candidate,r,response))return false;
       if(candidate.neteaseTitleEvidence&&candidate.source!=='netease')return false;
       if(candidate.qqLanguageMarkerEvidence&&(candidate.source!=='qq'||independentProvider(response.metadata?.source)!=='qq'
         ||candidate.title!==response.song?.title?.original))return false;
@@ -116,6 +116,9 @@ export function createSpotifyLyricsService(dependencies={}) {
         if(readableCached)return fromCache(cached,'MEMORY');
         const script=await detectLanguageFn(`${target.artist} ${target.title}`);
         const apis=getAvailableAPIsFn(script).filter(api=>independentProvider(api.name)&&(sourceVersion>=2||independentProvider(api.name)!=='qq'));
+        const preferred=spotifyTimingDefault(target);
+        const first=preferred&&apis.find(api=>independentProvider(api.name)===preferred.source.provider);
+        const remaining=first?apis.filter(api=>api!==first):apis;
         const canHint=apis.some(api=>['LRCAPI','NeteaseAPI','QQMusicAPI'].includes(api.name)&&typeof api.getRecording==='function');
         const sourceContext=!canHint||(options.refresh&&!apis.some(api=>['NeteaseAPI','QQMusicAPI'].includes(api.name)&&typeof api.getRecording==='function'))?null:await measure('verified_context_read',()=>contexts.read(r,'spotify'));
         let verifiedContext=options.refresh?null:sourceContext;
@@ -174,7 +177,11 @@ export function createSpotifyLyricsService(dependencies={}) {
                 return validate(`${label}_validation`,()=>{
                   const lyrics=cleanLyrics(raw,{duration:song.duration,title:song.title,artist:song.artist,artists:song.creditedArtistNames});
                   if(rejectRecordingLyricsFn(lyrics?.lines??[],target))throw new RecordingMismatchError('version_conflict');
-                  return hasUsableLyrics(lyrics,{duration:song.duration})?qualifyLyricTiming({song,lyrics,api,target}):null;
+                  if(!hasUsableLyrics(lyrics,{duration:song.duration}))return null;
+                  const candidate=qualifyLyricTiming({song,lyrics,api,target});
+                  if(api!==first)return candidate;
+                  const adjusted=applySpotifyTimingDefault(candidate,preferred);
+                  return adjusted&&timingQuality(adjusted).usable&&!needsCompletenessDiscovery(adjusted)?adjusted:null;
                 });
             };
             const qualify=(song,raw)=>{
@@ -200,7 +207,7 @@ export function createSpotifyLyricsService(dependencies={}) {
             // QQ ends optional App Remote identity work before this deadline.
             const searchMs=Math.max(1,Math.min(providerTimeoutMs,deadline-Date.now())),providerDeadlineAtMS=Date.now()+searchMs;
             const discovered=await withDeadline(async signal=>{
-              const fresh=await hintedRecording(api,searchTarget,hintContext,{signal,deadline:Math.min(deadline,Date.now()+providerTimeoutMs),budgetMs:sourceHintBudgetMs,neteaseBudgetMs:neteaseSourceHintBudgetMs,measure});
+              const fresh=api!==first&&await hintedRecording(api,searchTarget,hintContext,{signal,deadline:Math.min(deadline,Date.now()+providerTimeoutMs),budgetMs:sourceHintBudgetMs,neteaseBudgetMs:neteaseSourceHintBudgetMs,measure});
               signal.throwIfAborted();
               if(fresh){try{
                 const bound=validateSong(fresh.song);
@@ -338,7 +345,10 @@ export function createSpotifyLyricsService(dependencies={}) {
           publishedCandidate=candidate;req.lyricDelivery.publish(response,{requestID,serverTiming:timings.join(', ')});
         };
         const hedgeOptions=()=>({delayMs:hedgeDelayMs,untimedGraceMs,wordTimingGraceMs:Math.min(wordTimingGraceMs,Math.max(0,deadline-Date.now())),scriptGraceMs:Math.min(providerTimeoutMs,Math.max(0,deadline-Date.now())),chooseCandidate:chooseLyricCandidate,signal:req.lyricDelivery?.signal,onCandidate:publishCandidate,continueCandidate:candidate=>timingContinuations.get(candidate)});
-        let selected=await hedgedLookup(apis,lookup,hedgeOptions());
+        // Resolve the reviewed ID before a faster complete sheet can end the
+        // hedge or be published as a preview. Keep the same request deadline.
+        let selected=first&&await hedgedLookup([first],lookup,hedgeOptions());
+        if(!selected)selected=await hedgedLookup(remaining,lookup,hedgeOptions());
         if(needsTimingDiscovery(selected,{measured:apis.some(api=>api.supportsVocalTiming===true)})&&!localizations.length
           &&(target.creditedArtistIDs||target.isrc)&&Date.now()<deadline) {
           const discovery=await discoverArtists();
@@ -347,7 +357,7 @@ export function createSpotifyLyricsService(dependencies={}) {
         if(needsTimingDiscovery(selected,{measured:apis.some(api=>api.supportsVocalTiming===true)})&&localizations.length&&Date.now()<deadline) {
           // One bounded native-name continuation. A readable baseline stays
           // available; every provider must validate its own recording anew.
-          selected=chooseLyricCandidate(selected,await hedgedLookup(apis.filter(api=>localizations[0].discovery||independentProvider(api.name)!=='netease'),
+          selected=chooseLyricCandidate(selected,await hedgedLookup(remaining.filter(api=>localizations[0].discovery||independentProvider(api.name)!=='netease'),
             (api,signal)=>lookup(api,signal,localizations[0]),hedgeOptions()));
         }
         // Only spend remaining time after measured and native-name discovery.

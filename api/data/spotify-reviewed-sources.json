@@ -885,6 +885,99 @@
         "https://lrclib.net/api/get/9841623"
       ],
       "requiresArtistIDs": true
+    },
+    {
+      "id": "spotify-1ZeVIrCWzEmsJexkrgvjFv-qq-104838718",
+      "reviewedDate": "2026-12-14",
+      "reason": "Hebe Tien’s 2015 film single. QQ credits 田馥甄 on the Our Times soundtrack. The listener selected this word-timed sheet 2.8 seconds later on Spotify.",
+      "request": {
+        "version": 3,
+        "provider": "spotify",
+        "item_id": "1ZeVIrCWzEmsJexkrgvjFv",
+        "metadata": {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "小幸運",
+          "artists": [
+            "Hebe Tien"
+          ],
+          "artist_ids": [
+            "14bJhryXGk6H6qlGzwj3W5"
+          ],
+          "album": "小幸運",
+          "duration_ms": 265521
+        }
+      },
+      "source": {
+        "provider": "qq",
+        "id": "104838718",
+        "title": "小幸运",
+        "displayTitle": "小幸运",
+        "subtitle": "《我的少女时代》电影主题曲",
+        "album": "我的少女时代 电影原声带",
+        "albumID": "1187930",
+        "duration": 263,
+        "artists": [
+          {
+            "id": "4701",
+            "name": "田馥甄"
+          }
+        ]
+      },
+      "durationAllowance": 3,
+      "timingDefault": {
+        "revision": "be8946e2ca5c90d9cf6320d9123c29170d3f8d755e3d603a8c104b6c9c65a541",
+        "offsetMS": 2800
+      },
+      "provenance": [
+        "https://open.spotify.com/track/1ZeVIrCWzEmsJexkrgvjFv",
+        "https://y.qq.com/n/ryqq/songDetail/001zgoLn3UZwoX"
+      ],
+      "additionalMetadata": [
+        {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "小幸運",
+          "artists": [
+            "Hebe Tien"
+          ],
+          "album": "小幸運",
+          "duration_ms": 265522
+        },
+        {
+          "origin": "spotify",
+          "observation": "web_api",
+          "artists_complete": true,
+          "title": "小幸運",
+          "artists": [
+            "Hebe Tien"
+          ],
+          "artist_ids": [
+            "14bJhryXGk6H6qlGzwj3W5"
+          ],
+          "album": "小幸運",
+          "duration_ms": 265521,
+          "explicit": false
+        },
+        {
+          "origin": "spotify",
+          "observation": "web_api",
+          "artists_complete": true,
+          "title": "小幸運",
+          "artists": [
+            "Hebe Tien"
+          ],
+          "artist_ids": [
+            "14bJhryXGk6H6qlGzwj3W5"
+          ],
+          "album": "小幸運",
+          "duration_ms": 265521,
+          "explicit": false,
+          "isrc": "TWD951562101"
+        }
+      ]
     }
   ]
 }

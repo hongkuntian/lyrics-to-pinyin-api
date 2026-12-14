@@ -36,6 +36,7 @@ function outcomeLines(o,indent='  ') {
  const lang=o.languageAnalysis?` · language ${o.languageAnalysis.primary}${o.languageAnalysis.pronunciation_language?` (reading ${o.languageAnalysis.pronunciation_language}, ${o.languageAnalysis.pronunciation_basis})`:''}`:o.language?` · language ${o.language}`:'';
  const dialect=o.dialect?` · provider dialect ${o.dialect}`:'';
  return [`${indent}${o.provider??'?'} ${o.songID??''} “${o.title??''}” · ${o.timing?.source??(o.lineTimed?'line timing':'no timing')}${o.timing?.corroborated?' (corroborated)':''}`,
+  ...(o.offsetMS==null?[]:[`${indent}reviewed default · ${s(Math.abs(o.offsetMS)/1000)} ${o.offsetMS<0?'earlier':'later'}`]),
   `${indent}${o.rows} rows, ${o.timedRows} line-timed, ${o.measuredWords.covered}/${o.measuredWords.total} words measured${o.measuredWords.complete?' (complete)':''}${lang}${dialect}`,
   `${indent}translation rows ${o.translationRows} · credits ${o.credits} · recording verified ${o.recordingVerified} · cache lifetime ${o.lifetimeHours} h`];
 }

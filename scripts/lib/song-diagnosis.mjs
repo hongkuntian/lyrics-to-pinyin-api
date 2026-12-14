@@ -16,7 +16,7 @@ import {qualifyLyricCompleteness} from '../../api/utils/lyric-completeness.js';
 import {analyzeLyricLanguage,scriptsOf} from '../../api/utils/lyric-language.js';
 import {lyricLoader} from '../../api/song-library.js';
 import {lyricRequestKey,requestKey as libraryRequestKey,recordingRequest} from '../../api/utils/song-library/document.js';
-import {isSpotifyRecording,spotifyLyricPointer,spotifyBinding,verifySpotifyBinding,sourceCapsule} from '../../api/utils/song-library/spotify-recording.js';
+import {missingSpotifyTimingDefault,isSpotifyRecording,spotifyLyricPointer,spotifyBinding,verifySpotifyBinding,sourceCapsule} from '../../api/utils/song-library/spotify-recording.js';
 import {SongLibraryStore,digest} from '../../api/utils/song-library/store.js';
 import {summarizeResponse} from '../benchmark-catalog-word-timing.mjs';
 import {readableProviderDialect} from '../../api/utils/provider-dialect.js';
@@ -287,6 +287,7 @@ export function describeResponse(response,recording,{durableBinding=false}={}) {
   dialect:readableProviderDialect(response)?.metadata?.language_details?.provider_dialect?.language??null,languageAnalysis:response.metadata?.language_analysis?pick(response.metadata.language_analysis,['primary','pronunciation_language','pronunciation_basis','mixed']):null,
   translationRows:response.provider_translation?.lines?.length??0,credits:response.song_details?.credits?.length??0,
   quality:pick(response.quality??{},['synced','partial','instrumental']),
+  ...(response.metadata?.timing_correction?.basis==='reviewed_offset'?{offsetMS:response.metadata.timing_correction.offset_ms}:{}),
   timingCorrection:response.metadata?.timing_correction?.status??null,selectionRevision:response.metadata?.selection_revision??null,
   wordTimingUpgradeSupported:response.metadata?.word_timing_upgrade_supported??null,
   lifetimeHours:Math.round(lyricResponseLifetimeMs(response)/360000)/10};
@@ -396,7 +397,7 @@ export async function readLibraryState(recording,{db,stored,sourceVersion=appSou
   const age=Date.now()-new Date(doc.checkedAt??0).getTime();
   // Production judges the stored document against the normalized request (recordingRequest).
   let request=recording;try{request=recordingRequest(recording);}catch{}
-  const needsRefresh=lyricSourceNeedsRefresh(doc.response,request);
+  const needsRefresh=lyricSourceNeedsRefresh(doc.response,request)||missingSpotifyTimingDefault(request,doc.response,sourceVersion);
   // Described as production's public-content.js would hand it to this request,
   // so a Spotify document is judged by its durable binding. A document that
   // projection refuses is described as stored, and marked so.

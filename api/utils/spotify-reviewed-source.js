@@ -5,7 +5,10 @@ import {normalizeRecordingText,normalizedAlbum,sameRecordingVersions} from './re
 // Independent provider evidence only. Apple catalog admission and lyric bodies
 // are never transferred to a Spotify request.
 const require=createRequire(import.meta.url);
-const {recordings}=require('../data/spotify-reviewed-sources.json');
+// Each approved observation keeps its own credit, duration and flags.
+// Share one decision for the same playback ID and independent source.
+const recordings=require('../data/spotify-reviewed-sources.json').recordings.flatMap(entry=>
+ [entry,...(entry.additionalMetadata??[]).map(metadata=>({...entry,request:{...entry.request,metadata}}))]);
 export const SPOTIFY_REVIEWED_SOURCE_CAPABILITY='reviewed-spotify-source-1';
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'
  ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
@@ -40,6 +43,8 @@ function matchesCatalog(clock,seconds) {
 // apply the catalog tolerance to that observed duration or replace it.
 function matchesClock(entry,request) {
  const m=entry.request.metadata,clock=entry.shortClock;
+ if(entry.timingDefault)return !clock&&request.duration===m.duration_ms/1000
+  &&same(request.creditedArtistIDs,m.artist_ids)&&request.isrc===m.isrc&&request.explicit===m.explicit;
  if(!clock)return close(request.duration,m.duration_ms/1000);
  return entry.source.provider==='qq'&&m.observation==='app_remote'&&request.creditedArtistsComplete===false
   &&entry.requiresArtistIDs===true&&m.artist_ids?.length===1
@@ -148,4 +153,44 @@ export function validReviewedClockSheet(song,request,timing,lines) {
   &&lines.every(line=>validVocalTiming(line,{duration:request.duration}))
   &&lines.reduce((n,line)=>n+line.vocalTiming.segments.length,0)===entry.shortClock.cues
   &&matchesLineReference(entry.shortClock,lines);
+}
+
+// An optional default is a decision about one measured edition. The existing
+// review supplies both the playback identity and the independent listing.
+export function spotifyTimingDefault(request) {
+ const entry=reviewFor(request,'qq');
+ return entry?.timingDefault?entry:null;
+}
+
+const correctionFor=entry=>({basis:'reviewed_offset',status:'replacement',id:entry.id,
+ offset_ms:entry.timingDefault.offsetMS,source_fingerprint:entry.timingDefault.revision});
+
+// Only fresh, qualified provider lines enter here. Preserve the original
+// sourceRows and QRC digest. The Spotify binding hashes the shifted output.
+export function applySpotifyTimingDefault(candidate,entry) {
+ const {lyrics,song,target}=candidate;
+ const {revision,offsetMS}=entry.timingDefault;
+ if(lyrics.partial||lyrics.instrumental||candidate.timingCorrection||!reviewedSpotifySource(song,target)
+  ||lyrics.timingSource?.source!=='qq:'+entry.source.id+':qrc'||lyrics.timingSource.revision!==revision
+  ||!Number.isSafeInteger(offsetMS)||Math.abs(offsetMS)>30000)return null;
+ const shift=seconds=>(Math.round(seconds*1000)+offsetMS)/1000;
+ const move=cue=>({...cue,start:shift(cue.start),end:shift(cue.end),
+  ...(cue.syllables?{syllables:cue.syllables.map(move)}:{})});
+ const lines=[];
+ for(const line of lyrics.lines) {
+  if(!line.vocalTiming)return null;
+  const {end,segments}=line.vocalTiming;
+  const adjusted={...line,timestamp:shift(line.timestamp),vocalTiming:{...line.vocalTiming,end:shift(end),segments:segments.map(move)}};
+  if(!validVocalTiming(adjusted,{duration:target.duration})
+   ||!validVocalTiming(adjusted,{duration:song.duration,durationResolution:lyrics.durationResolution}))return null;
+  lines.push(adjusted);
+ }
+ return {...candidate,lyrics:{...lyrics,lines},timingCorrection:correctionFor(entry)};
+}
+
+export function validSpotifyTimingDefault(candidate,request,response) {
+ const entry=spotifyTimingDefault(request),timing=response.metadata?.lyric_timing;
+ return Boolean(entry&&reviewedSpotifySource(candidate,request)&&same(response.metadata.timing_correction,correctionFor(entry))
+  &&String(response.song.id)===entry.source.id&&timing?.source==='qq:'+entry.source.id+':qrc'
+  &&timing.revision===entry.timingDefault.revision&&response.lines.every(line=>validVocalTiming(line,{duration:request.duration})));
 }

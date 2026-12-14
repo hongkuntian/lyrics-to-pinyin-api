@@ -1,4 +1,4 @@
-import {validReviewedClockSheet} from '../spotify-reviewed-source.js';
+import {validReviewedClockSheet,validSpotifyTimingDefault,spotifyTimingDefault} from '../spotify-reviewed-source.js';
 import {permitsSpotifyTiming} from '../spotify-corroboration-cache.js';
 import {createHash} from 'node:crypto';
 import {LibraryError} from './store.js';
@@ -73,12 +73,20 @@ export function spotifySearchRequest(value) {
   return {recordingProvider:'spotify',recordingItemID:r.item_id,spotifyRequestHash:spotifyRequestHash(r),creditedArtistNames:[...m.artists],creditedArtistsComplete:m.artists_complete,...(m.artist_ids?{creditedArtistIDs:[...m.artist_ids]}:{}),artist:m.artists.join(' & '),title:m.title,
     ...(m.album!==undefined?{album:m.album}:{}),duration:m.duration_ms/1000,...(m.isrc?{isrc:m.isrc}:{}),...(m.explicit!==undefined?{explicit:m.explicit}:{})};
 }
-// Legacy source-only documents may predate structured candidate evidence.
-// When supplied, full credits and recovery proof must survive save/reopen.
 export function bilingualArtistBinding(candidate,requestHash,sourceHash) {
   return spotifyHash([BILINGUAL_ARTIST_POLICY,requestHash,sourceHash,candidate.artistAliasEvidence]);
 }
+// An ordinary fallback can still be read on failure, but cannot hide a
+// reviewed default on the next acquisition.
+export function missingSpotifyTimingDefault(recording,response,sourceVersion) {
+ return sourceVersion>=2&&isSpotifyRecording(recording)&&response.metadata?.timing_correction?.basis!=='reviewed_offset'
+  &&Boolean(spotifyTimingDefault(spotifySearchRequest(recording)));
+}
+// Legacy source-only documents may predate structured candidate evidence.
+// When supplied, full credits and recovery proof must survive save/reopen.
 export function validSpotifyCandidate(candidate,recording,response) {
+  if(response?.metadata?.timing_correction?.basis==='reviewed_offset'
+    &&!validSpotifyTimingDefault(candidate,spotifySearchRequest(recording),response))return false;
   const evidence=candidate?.artistAliasEvidence,marker=response?.metadata?.bilingual_artist_binding;
   if(evidence?.policy===BILINGUAL_ARTIST_POLICY||marker!==undefined) {
     if(evidence?.policy!==BILINGUAL_ARTIST_POLICY||typeof marker!=='string')return false;

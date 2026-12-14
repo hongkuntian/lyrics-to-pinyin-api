@@ -4,7 +4,7 @@ import {PreparedEditionStore} from './utils/prepared-editions/store.js';
 import {preparedActions} from './utils/prepared-editions/service.js';
 import {readPreparedContent,sharedPreparedReader} from './utils/prepared-editions/shared.js';
 import {withLyricsDelivery} from './utils/lyrics-delivery.js';
-import {isSpotifyRecording,spotifyBinding} from './utils/song-library/spotify-recording.js';
+import {isSpotifyRecording,spotifyBinding,missingSpotifyTimingDefault} from './utils/song-library/spotify-recording.js';
 import {withAppAuth} from './utils/app-auth/http.js';
 import {waitUntil} from '@vercel/functions';
 import {performance} from 'node:perf_hooks';
@@ -200,7 +200,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
           ||(reviewedWordTimingMarker(value.response)&&!matchesReviewedWordTiming(value.response,recording));
         const hasOverrunningTiming=value=>responseTimingRejectionReason(value.response,playbackDuration)===SOURCE_DURATION_OVERRUN;
         const publishStored=value=>{
-          if(!value||explicit||invalid(value)||!req.lyricDelivery)return;
+          if(!value||explicit||invalid(value)||!req.lyricDelivery||missingSpotifyTimingDefault(recording,value.response,sourceVersion))return;
           const readable=structuredClone(publicDocument(value,recording).response);
           if(value.sourceCapsule)readable.recordingBinding=spotifyBinding(recording,value.sourceCapsule,selectionRevision,value.response);
           req.lyricDelivery.publish(readable,{cache:'LIBRARY',serverTiming:timings.join(', ')});
@@ -208,7 +208,7 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
         let doc=await measure('document_read',readDocument);
         lyricCache='LIBRARY';
         publishStored(doc);
-        const stale=value=>!value || invalid(value)
+        const stale=value=>!value || invalid(value)||missingSpotifyTimingDefault(recording,value.response,sourceVersion)
           || Date.now()-new Date(value.checkedAt??0).getTime()>lyricResponseLifetimeMs(value.response,playbackDuration);
         if(explicit || stale(doc)) {
           lyricCache='MISS';
