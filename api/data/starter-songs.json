@@ -949,26 +949,26 @@
     ]
    },
    {
-    "id": "fr-1444087654",
-    "title": "Pour un flirt",
-    "artist": "Michel Delpech",
-    "year": 1971,
+    "id": "fr-1454643277",
+    "title": "La grenade",
+    "artist": "Clara Luciani",
+    "year": 2017,
     "recordings": [
      {
-      "catalog_id": "1444087654",
+      "catalog_id": "1454643277",
       "storefront": "ca",
-      "artist": "Michel Delpech",
-      "title": "Pour un flirt",
-      "album": "Michel Delpech",
-      "duration": 204.64
+      "artist": "Clara Luciani",
+      "title": "La grenade",
+      "album": "Sainte-Victoire (Réédition)",
+      "duration": 194.493
      },
      {
-      "catalog_id": "1444087654",
+      "catalog_id": "1454643277",
       "storefront": "fr",
-      "artist": "Michel Delpech",
-      "title": "Pour un flirt",
-      "album": "Michel Delpech",
-      "duration": 204.64
+      "artist": "Clara Luciani",
+      "title": "La grenade",
+      "album": "Sainte-Victoire (Réédition)",
+      "duration": 194.493
      }
     ]
    },
