@@ -60,3 +60,18 @@ test('trusted translation imports match native speaker turns, prefix text and so
  const withNote=rewrite(v=>{v.sourceNotes=[{sourceID:'L0001',sourceQuote:'Hi',kind:'ambiguous_reading',explanation:'A greeting.'}];});assert.equal(validateBundle(withNote),withNote);
  for(const mutate of [v=>{v.lines[0].startsTurn=false;},v=>{v.lines[0].text='Hi';},v=>{v.lines[0].text='Bob: Hi';},v=>{v.sourceNotes=[{}];},v=>{v.sourceNotes=[{sourceID:'L0001',sourceQuote:'Other',kind:'ambiguous_reading',explanation:'A greeting.'}];}])assert.throws(()=>validateBundle(rewrite(mutate)),/invalid_publication/);
 });
+test('owner approval covers only the frozen onboarding pool with exact mapped and measured recordings',()=>{
+ const b=bundle();
+ b.rights={policy:'onboarding-46',reference:'ONB-D25',reviewer:'owner',sharingConfirmed:true,source:b.rights.source,
+  worldwide:true,territories:[],expiresAt:null};
+ Object.assign(b.recordingEvidence,{listeningVerified:false,reference:'a'.repeat(64)});
+ b.coverage.parityReference='b'.repeat(64);
+ assert.equal(validateBundle(b),b);
+ const now=Date.now();
+ assert.equal(publicationGrant({state:'published',bundle:b,generation:'1'},'play',null,now,b.variants[0]).expiresAt,new Date(now+300000).toISOString());
+ for(const mutate of [v=>{v.rights.sharingConfirmed=false;},v=>{v.rights.reference='other';},v=>{v.rights.source.itemID='2';},
+  v=>{v.recordingEvidence.timingVerified=false;},v=>{v.recordingEvidence.reference='unverified';},v=>{v.coverage.parityReference='';},
+  v=>{v.variants[0].catalogID='9900000001';},v=>{v.songID='licensed-other';v.editionID=editionIdentity(v);}]) {
+  const other=structuredClone(b);mutate(other);assert.throws(()=>validateBundle(other),/invalid_publication/);
+ }
+});

@@ -1,5 +1,5 @@
 import {verifyReadingAids} from './reading-aids.js';
-import {validateBundle,variantKey,fail} from './core.js';
+import {validateBundle,variantKey,publicationExpiry,fail} from './core.js';
 const readingKey=songID=>'reading:'+songID;
 export class PreparedEditionStore{
  constructor(db){this.db=db;}
@@ -9,7 +9,7 @@ export class PreparedEditionStore{
    `jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb))`;
   return (await this.db.query(`SELECT (e.bundle - 'artifacts') || ${projection} AS bundle,e.generation::text,e.state FROM prepared_editions e WHERE edition_id=$1`,artifactID?[id,artifactID]:[id])).rows[0]??null;
  }
- async lookup(variant){return this.lookupKey(variantKey(variant));}
+ async lookup(variant,{descriptors=true}={}){return this.lookupKey(variantKey(variant),descriptors);}
  async lookupReading(songID,{descriptors=true}={}){return this.lookupKey(readingKey(songID),descriptors);}
  async lookupKey(key,descriptors=true){
   const artifactProjection=descriptors?" || jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb))":"";
@@ -21,7 +21,7 @@ export class PreparedEditionStore{
  async publish(bundle,{expectedGeneration=null,expectedHead=null}={}){
   validateBundle(bundle);
   await verifyReadingAids(bundle.artifacts.find(a=>a.kind==='document').content);
-  if(Date.parse(bundle.rights.expiresAt)<=Date.now())fail('rights_expired',409);
+  if(publicationExpiry(bundle.rights)<=Date.now())fail('rights_expired',409);
   return this.db.transaction(async db=>{
    await db.query('SELECT pg_advisory_xact_lock(71309,41)');
    const head=(await db.query('SELECT max(generation)::text AS generation FROM prepared_editions')).rows[0]?.generation??null;

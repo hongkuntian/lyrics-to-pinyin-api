@@ -34,3 +34,16 @@ test('checked profile metadata and deterministic verification reject shape-consi
 test('noncanonical JA/KO aliases cannot bypass required profile qualification',()=>{
  for(const language of ['ja-JP','ko-KR','JA','jpn','kor']){const doc=document('ja');doc.response.song.language=language;assert.throws(()=>validateReadingAids(doc),/unsupported_prepared_source_language/);}
 });
+test('the reviewed Japanese starter keeps the provider spelling and grapheme offsets in both profiles',async()=>{
+ const doc=document('ja');
+ doc.response.metadata.source='NeteaseAPI';doc.response.song.id=27621361;
+ const line=doc.structure.occurrences[0];line.lyricText=line.sourceText='永远に';
+ const prepared=await prepareReadingAids(doc);
+ await verifyReadingAids(prepared);
+ for(const [profile,aid] of [['ja-kana','えいえん'],['ja-hepburn','eien']]){
+  assert.deepEqual(prepared.preparedReadingAids[profile].lines[0].segments[0],
+   {lower:0,upper:2,source:'永远',reading:'えいえん',aid,status:'resolved'});
+ }
+ doc.response.song.id++;
+ await assert.rejects(prepareReadingAids(doc),/invalid_prepared_reading_aids/);
+});

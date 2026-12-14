@@ -48,7 +48,7 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
  // Withdrawal takes precedence over a stale generation: callers must close the page.
  const grant=publicationGrant(row,input.use,territory,now,input.variant);
  if(String(row.generation)!==input.generation)fail('publication_changed',409);
- if(input.variant){const latest=await store.lookup(input.variant);if(!latest||latest.bundle.editionID!==row.bundle.editionID)fail('publication_changed',409);}
+ if(input.variant){const latest=await store.lookup(input.variant,{descriptors:false});if(!latest||latest.bundle.editionID!==row.bundle.editionID)fail('publication_changed',409);}
  if(action==='prepared_grant')return {state:'ready',grant,artifacts:descriptors(row.bundle)};
  const value=row.bundle.artifacts.find(a=>a.id===input.artifactID);
  if(!value)fail('artifact_unavailable',404);
