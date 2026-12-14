@@ -102,6 +102,20 @@ test('a dash theme description may name its medium before or after the work',()=
  assert.deepEqual(parsed.rules,['theme_description_suffix']);assert.deepEqual(parsed.descriptions,['《步步驚心》電視劇片尾曲']);
  assert.equal(parseRecordingTitle('三寸天堂 - 《步步驚心》電視劇片尾曲').title,'三寸天堂 - 《步步驚心》電視劇片尾曲','only the Spotify projection strips it');
 });
+test('opening and closing theme labels keep the work and version of the Spotify soundtrack',()=>{
+ const title='光的方向 - 电视剧《长歌行》片头主题曲';
+ const parsed=parseRecordingTitle(title,{themeSuffix:true});
+ assert.equal(parsed.title,'光的方向');
+ assert.deepEqual(parsed.descriptions,['电视剧《长歌行》片头主题曲']);
+ assert.equal(parseRecordingTitle(title).title,title);
+ assert.ok(sameSpotifyTitle('光的方向 (《长歌行》电视剧片头曲)',title));
+ assert.equal(sameSpotifyTitle('光的方向 (《另一部》电视剧片头曲)',title),false);
+ assert.equal(sameSpotifyTitle('光的方向 (Live)',title),false);
+ for(const label of ['電視劇《甲》片頭主題曲','《甲》电影片尾主题曲','《甲》電視劇片尾主題歌','电视剧《甲》片头主题歌'])
+  assert.equal(stripThemeDescriptionSuffix('Song - '+label),'Song',label);
+ for(const label of ['电视剧《甲》片头主题曲 (Live)','电影《甲》片尾主题曲伴奏','《甲》片头主题曲','电视剧《甲》粤语片头主题曲','电视剧《甲」片头主题曲','网剧《甲》片头片尾曲'])
+  assert.equal(stripThemeDescriptionSuffix('Song - '+label),'Song - '+label,label);
+});
 // Round 3 of the bilingual-title change.
 test('Apple and other legacy requests also treat two different works as two songs',()=>{
  const base={artist:'Singer',album:'Album',duration:200};
@@ -679,4 +693,18 @@ test('a TV or theatrical soundtrack album label names its medium',()=>{
    ['Synthetic (From the Television Series "Alpha")','Alpha Made-for-TV Movie Soundtrack',false],['Synthetic (From the Television Series "Alpha")','Alpha Original Made-for-Television Movie Soundtrack',false],
    ['Synthetic (From the Motion Picture "Alpha")','Alpha Made-for-TV Movie Soundtrack',true]])
   assert.equal(score(title,album)>=0,admitted,`${title} ${album}`);
+});
+
+test('a theme naming one work and medium can identify two labels for its soundtrack',()=>{
+ const request={title:'光的方向 - 电视剧《长歌行》片头主题曲',album:'《长歌行》影视原声大碟'};
+ const source={title:'光的方向',album:'长歌行 电视剧原声带'};
+ assert.ok(sameIdentityAlbum(source,request));
+ assert.ok(sameIdentityAlbum({title:'光',album:'光影 電影原聲專輯'},
+  {title:'光 (《光影》电影主题曲)',album:'《光影》影視原聲帶'}));
+ for(const album of ['长歌行 电影原声带','长歌行2 电视剧原声带','长歌行 电视剧原声带 (Live)','长歌行 精选集','长歌行','长歌行 动画原声带'])
+  assert.equal(sameIdentityAlbum({...source,album},request),false,album);
+ for(const album of ['其他 影视原声大碟','长歌行 电影原声带','长歌行 电视原声精选','长歌行 影视原声带 (Deluxe)'])
+  assert.equal(sameIdentityAlbum(source,{...request,album}),false,album);
+ for(const title of ['光的方向','光的方向 (《长歌行》主题曲)','光的方向 (《长歌行》电影及电视剧主题曲)','光的方向 (《长歌行》电视剧主题曲) (《甲》电影主题曲)'])
+  assert.equal(sameIdentityAlbum(source,{...request,title}),false,title);
 });

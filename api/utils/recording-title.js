@@ -247,7 +247,7 @@ const isTitleDescription=value=>douyinDescription.test(value)
 // role, under the same quote grammar as a bracket description (no other quote
 // mark, none inside the work's name). Other dash subtitles stay part of the
 // title.
-const themeRole='(?:主題曲|主题曲|片尾曲|片頭曲|片头曲|插曲|主題歌|主题歌)';
+const themeRole='(?:(?:片[头頭尾])?主[題题][曲歌]|片[头頭尾]曲|插曲)';
 // The dash is found at its own position (after spacing), so a long spacing
 // run is read once.
 const themeDescriptionSuffix=new RegExp(`(?<=\\s)[-–—]\\s+(?:${medium}${pairedWork}|${pairedWork}\\s*${medium})${themeRole}\\s*$`,'u');

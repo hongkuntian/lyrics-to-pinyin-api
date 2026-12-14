@@ -168,16 +168,15 @@ function isLive(value) {
 const captionLiveMarker=[['\\(','\\)'],['\\[','\\]'],['（','）'],['【','】']]
   .map(([open,close])=>`(?<=${open}[^${open}${close}]*\\p{Script=Han})(?:live|现场|現場)\\s*版?(?=\\s*${close}\\s*$)`).join('|');
 const releaseLiveMarker=new RegExp(`(?:\\s*[-–—]\\s*(?:live|现场|現場)\\s*版?|\\s*(?:\\(\\s*(?:live|现场|現場)\\s*版?\\s*\\)|\\[\\s*(?:live|现场|現場)\\s*版?\\s*\\]|（\\s*(?:live|现场|現場)\\s*版?\\s*）|【\\s*(?:live|现场|現場)\\s*版?\\s*】))\\s*$|${captionLiveMarker}`,'iu');
-// ID-anchored admission requires the same album. Catalogs disagree about
-// repeating a recording's live version on the release label, so when both
-// titles are live versions one trailing release-level live marker is not a
-// different album. Every other label difference still is.
+// ID-anchored QQ admission requires the same album. Besides the two
+// soundtrack cases below, catalogs can disagree about repeating the live
+// marker on the release when both titles already identify a live version.
 export function sameIdentityAlbum(song,request) {
   if(typeof song?.album!=='string'||typeof request?.album!=='string')return false;
   const a=normalizedAlbum(song.album),b=normalizedAlbum(request.album);
   if(!a||!b)return false;
   if(a===b)return true;
-  if(soundtrackAlbumOfSingle(a,b,request.title))return true;
+  if(soundtrackAlbumOfSingle(a,b,request.title)||sameSoundtrackRelease(a,b,request.title))return true;
   if(!isLive(song.title??'')||!isLive(request.title??''))return false;
   const strip=value=>normalizedAlbum(unwrappedAlbum(value).normalize('NFKC').replace(releaseLiveMarker,''));
   const left=strip(song.album),right=strip(request.album);
@@ -215,6 +214,19 @@ function releasedInOtherMedium(title,album) {
 const withoutMediumRefusal=Symbol('withoutMediumRefusal');
 const soundtrackMediumConflict=(a,b)=>!a?.[withoutMediumRefusal]&&!b?.[withoutMediumRefusal]
   &&(releasedInOtherMedium(a?.title,b?.album)||releasedInOtherMedium(b?.title,a?.album));
+// One named film or series can have a generic 影视 soundtrack label on
+// Spotify and a medium-specific one on QQ. Require the title to supply that
+// medium independently and both albums to contain only the work and label.
+function sameSoundtrackRelease(sourceAlbum,requestAlbum,title) {
+  if(typeof title!=='string'||!requestAlbum.includes('影视原声'))return false;
+  const media=describedMedia(parseRecordingTitle(title,{themeSuffix:true}));
+  if(media.works.size!==1||media.both.size||media.workless.size)return false;
+  const [[work,kinds]]=media.works;
+  if(kinds.size!==1||!requestAlbum.startsWith(work)||!sourceAlbum.startsWith(work))return false;
+  const label=sourceAlbum.slice(work.length);
+  return /^影视原声(?:音乐|大碟|专辑|带|集)?$/u.test(requestAlbum.slice(work.length))
+    &&/^(?:电影|电视剧)原声(?:音乐|大碟|专辑|带|集)?$/u.test(label)&&kinds.has(mediumKind(label));
+}
 function soundtrackAlbumOfSingle(sourceAlbum,requestAlbum,requestTitle) {
   if(typeof requestTitle!=='string'||requestAlbum!==normalizeRecordingText(requestTitle))return false;
   const parsed=parseRecordingTitle(requestTitle,{themeSuffix:true}),works=descriptionWorks(parsed);

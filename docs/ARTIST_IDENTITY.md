@@ -170,7 +170,7 @@ live in `docs/research/artist-discovery-corpus.json`); `2rTpQlobAboACLfHJQgPtr`
 
 Release labels differ between catalogs for the same recording. QQ identity
 evidence (`sameIdentityAlbum`) and QQ's own edition check for Spotify requests
-accept two equivalences besides the same normalized album, and nothing else
+accept three equivalences besides the same normalized album, and nothing else
 (Apple requests and NetEase identity evidence keep the same normalized album):
 
 - Both titles are live versions and the albums differ only by one trailing
@@ -191,6 +191,13 @@ accept two equivalences besides the same normalized album, and nothing else
   description's (`X (《甲》主题曲)(电影插曲)` may be on `甲 电视剧原声带`); a work
   described in both media, in two parts (`X (《甲》电视剧主题曲 - 电影版)`) or in
   one (`X (《甲》电影及电视剧主题曲)`), is on neither medium's soundtrack.
+- The Spotify title identifies one work and one medium. The generic 影视
+  soundtrack label on the Spotify album and the 电影 or 电视剧 label on QQ
+  must follow that exact work name. QQ must agree with the title's medium.
+  The labels can end in 原声, 原声带, 原声大碟, 原声音乐, 原声专辑 or 原声集.
+  For example, 光的方向 - 电视剧《长歌行》片头主题曲 identifies the series,
+  so 《长歌行》影视原声大碟 matches 长歌行 电视剧原声带. Another series, a
+  film adaptation or a release with an extra edition label stays separate.
 
 LRCLIB discovery evidence keeps the exact album.
 

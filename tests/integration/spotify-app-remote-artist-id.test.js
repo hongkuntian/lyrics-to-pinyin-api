@@ -503,3 +503,18 @@ test('a solo row QQ has no sheet for still keeps the duet out',async()=>{
  const target=spotifySearchRequest(recording([artistIDs[0]]));
  await assert.rejects(api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>resolve(target.creditedArtistIDs)}),{code:'recording_mismatch'});
 });
+
+test('a soundtrack with differently labeled albums still needs QQ singer evidence and the correct edition',async()=>{
+ const search=({album='故事 电视剧原声带',ids,interval=120}={})=>{
+  const fixture=qqIdentityFixture();
+  Object.assign(fixture.recording.metadata,{title:'Synthetic - 《故事》電視劇片尾主題曲',album:'《故事》影視原聲大碟'});
+  fixture.detail.album.name=album;fixture.detail.interval=interval;
+  const target=appRemoteTarget(fixture,ids);
+  return fixture.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>fixture.resolve(target.creditedArtistIDs)});
+ };
+ const match=await search();
+ assert.equal(match.id,'123');
+ assert.equal(match.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
+ for(const changed of [{ids:null},{ids:[artistIDs[1]]},{album:'故事 电影原声带'},{album:'故事 电视剧原声带 (Live)'},{interval:124}])
+  await assert.rejects(search(changed),{code:'recording_mismatch'},JSON.stringify(changed));
+});

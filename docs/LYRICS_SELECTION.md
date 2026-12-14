@@ -285,7 +285,7 @@ syntax elsewhere still rejects the sheet. The `qrc-rights-notice-1`
 selection capability retires earlier lookup results without changing the
 revision of sheets that already parsed.
 
-The `release-equivalence-1` selection capability (with the release-label
+The `release-equivalence-2` selection capability (with the release-label
 equivalence in ARTIST_IDENTITY.md) invalidates old selection caches; failed
 lookups are not cached.
 
@@ -383,10 +383,11 @@ anchored description as presentation metadata while preserving its structured
 credits, version and duration checks. The description names one quoted work, a
 medium (drama, film, web series, animation or game) on either side of it, `-
 電視劇《X》片尾曲` or Spotify's `- 《X》電視劇片尾曲`, and an explicit theme role
-(主题曲, 片尾曲, 片头曲, 插曲, 主题歌). Like a bracketed description it is
-informational (its work counts only for the conflicting-works rule and the
-theme-single album equivalence), and QQ's edition check for Spotify requests
-treats it like a bracketed description. Arbitrary dash subtitles, a dash
+(主题曲, 片尾曲, 片头曲, 插曲, 主题歌, including 片头 and 片尾 before 主题曲 or
+主题歌). As with a bracketed description, its work and medium still count
+for conflicting works, media and the soundtrack album rules in
+[ARTIST_IDENTITY.md](ARTIST_IDENTITY.md). QQ's edition check for Spotify
+requests treats both forms alike. Arbitrary dash subtitles, a dash
 description without a medium or role, an instrumental and anything after the
 description are not removed. Reported case: Spotify `2b3xiEbYupj2QpQPNP9o1R`
 (Ivyan, `三寸天堂 - 《步步驚心》電視劇片尾曲`), whose exact LRCLIB sheet `8102142`

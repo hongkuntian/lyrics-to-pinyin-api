@@ -1961,6 +1961,50 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-guangdefangxiang-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/558uZdD1ajU7C8pagc7yIR",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Landscape Karaoke for 光的方向 at 0:10. Spotify catalog App Remote reconstruction. QQ 304010757 has the measured opening on the same television soundtrack."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "558uZdD1ajU7C8pagc7yIR",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "光的方向 - 电视剧《长歌行》片头主题曲",
+      "artists": [
+       "Zhang Bichen"
+      ],
+      "artist_ids": [
+       "7n6JzP9GxGVVzXG0t0gLu3"
+      ],
+      "album": "《长歌行》影视原声大碟",
+      "duration_ms": 185207
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:304010757:qrc",
+    "minRows": 32,
+    "maxRows": 32,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-guangdefangxiang-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-14T00:34:41.621Z",
+    "backendCommit": "bb5b1415c648cc2ae3918b67ccba8232ed64c178",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {

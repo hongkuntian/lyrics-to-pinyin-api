@@ -3889,6 +3889,44 @@
         "measuredCues": 355,
         "metadataOnly": true
       }
+    },
+    {
+      "caseID": "spotify-guangdefangxiang-app-remote",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/558uZdD1ajU7C8pagc7yIR",
+      "metadataEvidence": "Spotify catalog reconstruction of the landscape Karaoke report on 2026-12-13. App Remote supplies the artist ID and the dash title naming the opening theme. The same QQ soundtrack was saved as a manual source. Device request and audio synchronization unverified.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "558uZdD1ajU7C8pagc7yIR",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "光的方向 - 电视剧《长歌行》片头主题曲",
+            "artists": [
+              "Zhang Bichen"
+            ],
+            "artist_ids": [
+              "7n6JzP9GxGVVzXG0t0gLu3"
+            ],
+            "album": "《长歌行》影视原声大碟",
+            "duration_ms": 185207
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-guangdefangxiang-app-remote",
+        "observedAt": "2026-12-13",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "304010757",
+          "timing": "qq:304010757:qrc"
+        },
+        "rows": 32,
+        "metadataOnly": true
+      }
     }
   ]
 }

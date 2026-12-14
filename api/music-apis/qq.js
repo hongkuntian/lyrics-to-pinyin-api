@@ -293,8 +293,7 @@ function compatibleVersions(song,request) {
  if(!left||!right||!a||!b)return false;
  const qualified=parts=>descriptorSet(parts.descriptors.filter(label=>request.explicit!==true||label!=='explicit'));
  // The same album. For a Spotify request this includes one live version's
- // release-level live marker and a theme single's soundtrack album
- // (sameIdentityAlbum).
+ // release-level live marker and soundtrack label variants (sameIdentityAlbum).
  const sameAlbum=spotify?sameIdentityAlbum(song,request)
   :typeof song.album==='string'&&typeof request.album==='string'&&normalizedAlbum(song.album)===normalizedAlbum(request.album);
  return (sameAlbum||sameDescriptors(qualified(left),qualified(right)))

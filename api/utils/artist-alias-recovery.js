@@ -178,7 +178,7 @@ const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&
 export function identityEligible(song,request) {
   return request?.recordingProvider==='spotify'&&/^[A-Za-z0-9]{22}$/.test(request.recordingItemID??'')
     &&['netease','qq'].includes(song?.source)&&positiveID(song.id)&&text(song.album)&&text(request.album)
-    // QQ alone also accepts the two release-label equivalences.
+    // QQ alone also accepts the release-label equivalences.
     &&(song.source==='qq'?sameIdentityAlbum(song,request):normalizedAlbum(song.album)===normalizedAlbum(request.album))
     &&Array.isArray(request.creditedArtistNames)&&request.creditedArtistNames.length>0&&request.creditedArtistNames.length<=3
     &&request.creditedArtistNames.every(text)&&new Set(request.creditedArtistNames.map(normalizeRecordingText)).size===request.creditedArtistNames.length
