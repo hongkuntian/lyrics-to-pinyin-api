@@ -124,7 +124,7 @@ test('publication migration and late-role replay grant runtime reads only; no pu
 });
 test('runtime DB projections return metadata/descriptors or exactly one requested artifact, never the full corpus for a list',async t=>{
  const {preparedStore}=await setup(t),b=bundle(),p=await preparedStore.publish(b);
- const listed=await preparedStore.all();assert.equal(listed[0].bundle.artifacts,undefined);
+ const listed=await preparedStore.all();assert.equal(listed[0].bundle.artifacts,undefined);assert.equal(listed[0].bundle.coverage,undefined);
  const lookup=await preparedStore.lookup(b.variants[0]);assert.ok(lookup.bundle.artifacts.every(a=>a.content===undefined));
  const one=await preparedStore.edition(b.editionID,{artifactID:b.artifacts[0].id});assert.equal(one.bundle.artifacts.length,1);assert.deepEqual(one.bundle.artifacts[0],b.artifacts[0]);
  await preparedStore.withdraw(b.editionID,p.generation);assert.deepEqual(await preparedStore.all(),[]);
