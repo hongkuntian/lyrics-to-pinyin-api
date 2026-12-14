@@ -174,12 +174,30 @@ export function recoveredArtistNames(song,request) {
 }
 
 const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&&song?.source==='qq';
+// QQ sometimes files a self-titled single on the soundtrack. When the request
+// names no work, require the QQ subtitle and album to name the same work and
+// medium. This path still needs an independent Spotify-ID to QQ-MID link.
+export function qqIdentityRelease(song,request) {
+  if(sameIdentityAlbum(song,request))return true;
+  if(!incompleteCredit(song,request)||request.creditedArtistIDs?.length!==1||song.creditedArtistNames?.length!==1
+    ||!text(song.subtitle)||!text(song.album)||!text(song.title)||!text(request.title)||!text(request.album)
+    ||!Number.isInteger(song.duration)||song.duration!==Math.floor(request.duration))return false;
+  const label=value=>simplifyRecordingScript(value.normalize('NFKC')).trim();
+  const title=label(request.title);
+  if(!/^[\p{L}\p{M}\p{N} ]+$/u.test(title)||label(request.album)!==title||label(song.title)!==title)return false;
+  const role=label(song.subtitle).match(/^《([^《》]+)》(电视剧|电影)(?:插曲|(?:片[头尾])?主题曲|片[头尾]曲)$/u);
+  if(!role||!role[1].trim())return false;
+  const release=label(song.album);
+  if(!release.startsWith(role[1]))return false;
+  const suffix=release.slice(role[1].length).trimStart();
+  return suffix===role[2]+'原声带'||suffix===role[2]+'剧情原声带';
+}
 // Whether a row could carry identity evidence at all, before any identity is read.
 export function identityEligible(song,request) {
   return request?.recordingProvider==='spotify'&&/^[A-Za-z0-9]{22}$/.test(request.recordingItemID??'')
     &&['netease','qq'].includes(song?.source)&&positiveID(song.id)&&text(song.album)&&text(request.album)
     // QQ alone also accepts the release-label equivalences.
-    &&(song.source==='qq'?sameIdentityAlbum(song,request):normalizedAlbum(song.album)===normalizedAlbum(request.album))
+    &&(song.source==='qq'?qqIdentityRelease(song,request):normalizedAlbum(song.album)===normalizedAlbum(request.album))
     &&Array.isArray(request.creditedArtistNames)&&request.creditedArtistNames.length>0&&request.creditedArtistNames.length<=3
     &&request.creditedArtistNames.every(text)&&new Set(request.creditedArtistNames.map(normalizeRecordingText)).size===request.creditedArtistNames.length
     &&Array.isArray(request.creditedArtistIDs)&&request.creditedArtistIDs.length===request.creditedArtistNames.length
@@ -200,11 +218,22 @@ export function identityEligible(song,request) {
     // run, including the existing duration policy used by provider aliases.
     &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0;
 }
-function identitySupports(identity,performer,requested,requestedID,provider) {
+function identitySupports(identity,performer,requested,requestedID,provider,solo) {
   if(!(validArtistIdentity(identity)||validDiscoveryIdentity(identity))||identity.spotifyArtistID!==requestedID)return false;
   const names=new Set(identity.names.map(normalizeRecordingText));
-  if(!names.has(normalizeRecordingText(requested))||!names.has(normalizeRecordingText(performer.name)))return false;
-  if(provider==='qq')return (identity.version===2||identity.authority==='musicbrainz')&&identity.qqSingerMIDs.includes(performer.mid);
+  const credit=normalizeRecordingText(requested);
+  if(!names.has(credit))return false;
+  if(provider==='qq') {
+    if(!(identity.version===2||identity.authority==='musicbrainz')||!identity.qqSingerMIDs.includes(performer.mid))return false;
+    if(names.has(normalizeRecordingText(performer.name)))return true;
+    // A solo listing may concatenate two catalog labels. Neither a substring
+    // nor a transliteration is evidence for the other half of the name.
+    const parts=solo&&bilingualParts(performer.name);
+    if(!parts)return false;
+    const labels=[parts.han,parts.latin].map(normalizeRecordingText);
+    return labels.includes(credit)&&labels.every(label=>names.has(label));
+  }
+  if(!names.has(normalizeRecordingText(performer.name)))return false;
   if(identity.neteaseArtistIDs.length)return identity.neteaseArtistIDs.includes(performer.id);
   // Some entities lack a NetEase ID. Require two distinct fresh provider
   // profile names, including its canonical name; a shared homonym is insufficient.
@@ -222,7 +251,7 @@ function identityAssignments(performers,request,identities,provider) {
       if(p.names.some(name=>normalizeRecordingText(name)===normalizeRecordingText(requested)))
         visit(at+1,new Set([...used,i]),[...chosen,{...p,requested,requestedID,rule:'exact'}]);
       else {
-        const matched=identities.filter(identity=>identitySupports(identity,p,requested,requestedID,provider));
+        const matched=identities.filter(identity=>identitySupports(identity,p,requested,requestedID,provider,performers.length===1));
         if(matched.length===1)visit(at+1,new Set([...used,i]),[...chosen,{...p,requested,requestedID,rule:'catalog_artist_identity',identity:matched[0]}]);
       }
     }
@@ -232,17 +261,23 @@ function identityAssignments(performers,request,identities,provider) {
   };
   visit(0,new Set(),[]);return found;
 }
+// Bind the fresh subtitle only when release admission depended on it.
+function identitySource(song,request) {
+  const source=sourceSignature(song);
+  if(song.source==='qq'&&!sameIdentityAlbum(song,request))source.subtitle=song.subtitle;
+  return source;
+}
 export function buildArtistIdentityEvidence(song,performers,request,profiles,identities) {
   if(!identityEligible(song,request)||!Array.isArray(performers)||!Array.isArray(identities)||identities.length>3)return null;
   const entries=performers.map(p=>({id:String(p.id),...(song.source==='qq'?{mid:p.mid}:{}),name:p.name,names:(profiles.get(String(p.id))??[p.name]).slice(0,32)}));
   if(!validPerformers(entries,song))return null;
   const matches=identityAssignments(entries,request,identities,song.source);
   if(matches.length!==1||!matches[0].some(p=>p.rule==='catalog_artist_identity'))return null;
-  return {version:1,policy:song.source==='qq'?QQ_ARTIST_ID_ALIAS_POLICY:ARTIST_ID_ALIAS_POLICY,source:sourceSignature(song),request:requestSignature(request),performers:matches[0]};
+  return {version:1,policy:song.source==='qq'?QQ_ARTIST_ID_ALIAS_POLICY:ARTIST_ID_ALIAS_POLICY,source:identitySource(song,request),request:requestSignature(request),performers:matches[0]};
 }
 function recoveredIdentityNames(song,request) {
   const e=song.artistAliasEvidence;
-  if(!identityEligible(song,request)||e?.version!==1||!same(e.source,sourceSignature(song))||!same(e.request,requestSignature(request))
+  if(!identityEligible(song,request)||e?.version!==1||!same(e.source,identitySource(song,request))||!same(e.request,requestSignature(request))
     ||!validPerformers(e.performers,song))return null;
   const identities=e.performers.flatMap(p=>p.identity?[p.identity]:[]);
   const base=e.performers.map(({requested,requestedID,rule,identity,...p})=>p);

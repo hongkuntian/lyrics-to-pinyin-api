@@ -275,3 +275,14 @@ test('NetEase artist lookup accepts only the reviewed no-match label as new mess
  assert.equal(bodyOf(saved).message,'无相关艺人');
  assert.throws(()=>redactInteractions([reply('无相关艺人测试歌词')],{request,key:KEY}),/unreviewed text/);
 });
+
+test('a single Han title stays in the tag and heading without exempting that character in performed rows',()=>{
+ const heading='[0,1500]春 (0,200)(《山林》电视剧插曲)(200,600) - Test(800,700)';
+ const qrc='[ti:春]\n'+heading+'\n[ti:春风吹过我的窗前]\n[2000,1600]春风吹过我的窗前';
+ const [out]=redactInteractions([json('https://c.y.qq.com/lyric?id=1',{lyric:encryptQRC(qrc),code:0})],
+  {request:{recording:{metadata:{title:'春',artists:['Test']}}},key:KEY});
+ const plain=decryptQRC(bodyOf(out).lyric);
+ assert.ok(plain.startsWith('[ti:春]\n[0,1500]春 '));
+ assert.ok(!plain.includes('[ti:春风吹过我的窗前]'));
+ assert.ok(!plain.includes('[2000,1600]春'));
+});

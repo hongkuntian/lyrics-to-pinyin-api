@@ -7,7 +7,7 @@ import {decryptQRC} from '../utils/vendor/qq-qrc-codec.js';
 import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
 import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
-import {buildArtistIdentityEvidence} from '../utils/artist-alias-recovery.js';
+import {buildArtistIdentityEvidence,qqIdentityRelease} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource,validReviewedClockSheet} from '../utils/spotify-reviewed-source.js';
 import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 import {qualifyLyricTiming} from '../utils/timing-plausibility.js';
@@ -590,9 +590,9 @@ const readIdentities=(context,state)=>{
  if(!state.identities){state.identities=Promise.resolve().then(()=>context.resolveArtistIdentities({signal:context.signal}));state.identities.catch(()=>{});}
  return state.identities;
 };
-// Same-album rows only identity evidence could admit.
+// Release matches only identity evidence could admit.
 const identityCandidates=(records,request)=>[...records.values()].filter(song=>!compatible(song,request)
- &&sameIdentityAlbum(song,request)
+ &&qqIdentityRelease(song,request)
  &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0);
 // An incomplete App Remote credit with an observed ID, whose Smartbox rows
 // include no compatible row but some identity candidate.

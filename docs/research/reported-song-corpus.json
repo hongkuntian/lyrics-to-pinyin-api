@@ -2005,6 +2005,50 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-jie-tiaray-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/1ieyRUMe4VQJXAFa3LtBZB",
+   "report": {
+    "date": "2026-12-13",
+    "summary": "Spotify landscape Karaoke showed a manually selected QQ sheet for 界 at 01:01. Reconstructed from the Spotify catalog, with the saved QQ source confirmed independently."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "1ieyRUMe4VQJXAFa3LtBZB",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "界",
+      "artists": [
+       "TIA RAY"
+      ],
+      "artist_ids": [
+       "70paW48PtCtUjtndElrjrL"
+      ],
+      "album": "界",
+      "duration_ms": 231658
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:404527270:qrc",
+    "minRows": 37,
+    "maxRows": 37,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-jie-tiaray-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-14T00:58:33.333Z",
+    "backendCommit": "0c4d68d01f1cb0a47e6e4a653e94b87a35859c98",
+    "latency": "recorded",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {

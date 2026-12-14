@@ -377,6 +377,7 @@ export function createSpotifyLyricsService(dependencies={}) {
         // Late ordinary work cannot replace a newer explicit refresh in memory.
         const candidate={id:String(song.id),title:song.title,artist:song.artist,duration:song.duration,
           ...(song.neteaseTitleEvidence||song.artistAliasEvidence||song.qqLanguageMarkerEvidence?{source:song.source}:{}),
+          ...(song.artistAliasEvidence?.source?.subtitle?{subtitle:song.subtitle}:{}),
           ...Object.fromEntries(['neteaseTitleEvidence','artistAliasEvidence','qqLanguageMarkerEvidence'].filter(k=>song[k]!==undefined).map(k=>[k,structuredClone(song[k])])),
           ...Object.fromEntries(['album','providerAlbumID','creditedArtistNames','creditedArtistIDs','creditedArtistMIDs','isrc','explicit'].filter(k=>song[k]!==undefined).map(k=>[k,song[k]]))};
         const entry={response,candidate,metadata:{acquisition_started_at:acquisitionStartedAt}};

@@ -170,7 +170,7 @@ live in `docs/research/artist-discovery-corpus.json`); `2rTpQlobAboACLfHJQgPtr`
 
 Release labels differ between catalogs for the same recording. QQ identity
 evidence (`sameIdentityAlbum`) and QQ's own edition check for Spotify requests
-accept three equivalences besides the same normalized album, and nothing else
+share three equivalences besides the same normalized album
 (Apple requests and NetEase identity evidence keep the same normalized album):
 
 - Both titles are live versions and the albums differ only by one trailing
@@ -199,6 +199,15 @@ accept three equivalences besides the same normalized album, and nothing else
   so 《长歌行》影视原声大碟 matches 长歌行 电视剧原声带. Another series, a
   film adaptation or a release with an extra edition label stays separate.
 
+For an App Remote single with a bare title, QQ artist identity recovery also
+checks the fresh song subtitle. Both catalogs must show exactly that title,
+and Spotify must use it as the album name. QQ must list one singer and the
+same whole second as Spotify after truncating the Spotify milliseconds.
+The subtitle must give a quoted work, 电视剧 or 电影, and a theme, opening,
+closing or insert song role. The album must name the same work and medium
+followed by 原声带 or 剧情原声带. The stored candidate includes that subtitle
+and its identity evidence binds it for validation on reopen.
+
 LRCLIB discovery evidence keeps the exact album.
 
 Ordinary provider aliases remain the fast path. When a fresh NetEase performer
@@ -223,6 +232,9 @@ legacy search candidates that pass the unchanged non-artist and album gates
 receive one bounded fresh-detail batch, with exact song ID and MID echoes,
 before identity recovery. This also covers English credits absent from smartbox
 suggestions; unresolved fresh contenders and lyric-sheet ties still fail closed.
+For a solo QQ credit joining Han and Latin names, both complete names must
+occur in the same verified identity and one must match the Spotify credit.
+The singer MID requirement applies to this case too.
 QQ numeric singer IDs, singer MIDs, native names and the original Spotify artist IDs
 remain bound in the evidence through memory/Redis caches and durable library
 reopen. The QQ-specific recovery policy cannot be replayed as NetEase evidence.

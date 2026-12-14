@@ -234,15 +234,20 @@ function rowMask(text,phrases) {
 
 // One lyric sheet: rows of markup and text. Text is rewritten across the
 // row's segments as one string so a word split by timing tokens maps once.
-function rewriteSheet(sheet,phrases,permuter,phase) {
+function rewriteSheet(sheet,phrases,permuter,phase,singleTitle) {
  return sheet.split('\n').map(row=>{
   const parts=splitRow(row.replace(/\r$/,'')),cr=row.endsWith('\r')?'\r':'';
   const text=parts.filter(p=>p.text!==undefined).map(p=>p.text).join('');
   if(!text)return row;
+  // Single characters are too common to exempt in performed rows. Preserve
+  // the exact title tag and the first glyph of a time-zero title credit.
+  if(singleTitle&&text.trim()===singleTitle&&/^\s*\[ti:/i.test(row))return row;
   // A provider can spell a metadata title with a compatibility numeral
   // ([ti:星光Ⅱ] vs 星光II). Never normalize offsets in performed rows.
   if(/^\[ti:/i.test(row)&&phrases.some(name=>fold(name.normalize('NFKC'))===fold(text.trim().normalize('NFKC'))))return row;
   const mask=rowMask(text,phrases);
+  if(singleTitle&&/^\[0,\d+\]/.test(row)&&text.startsWith(singleTitle+' ')
+    &&phrases.some(name=>text.endsWith(' - '+name)))mask[0]=true;
   if(phase==='learn'){permuter.learn(text,mask);return row;}
   const rewritten=permuter.apply(text,mask);
   let at=0;
@@ -374,6 +379,8 @@ export function redactInteractions(interactions,{request,key=randomBytes(32)}={}
  // A QRC heading may split a metadata name across several timed tokens.
  const corpus=fold(sheets.join('\n').replace(new RegExp(TIMING_TOKEN.source,'g'),'').normalize('NFKC'));
  const phrases=metadataPhrases(interactions,request).filter(phrase=>corpus.includes(fold(phrase.normalize('NFKC'))));
+ const title=request?.recording?.metadata?.title;
+ const singleTitle=typeof title==='string'&&/^\p{Script=Han}$/u.test(title)?title:null;
  const permuter=new Permuter(key);
  // Original rows the rewrite changed: none of them may survive anywhere.
  const secrets=new Map(),verbatim=new Set();
@@ -381,7 +388,7 @@ export function redactInteractions(interactions,{request,key=randomBytes(32)}={}
   const json=parseJSON(entry);if(!json)return entry;
   const host=hostOf(entry.url);
   const rewritten=visitLyrics(host,json,sheet=>{
-   const out=rewriteSheet(sheet,phrases,permuter,phase);
+   const out=rewriteSheet(sheet,phrases,permuter,phase,singleTitle);
    if(phase==='apply'){const kept=new Set(performedRows(out).map(row=>row.key));for(const row of performedRows(sheet))kept.has(row.key)?verbatim.add(row.key):secrets.set(row.key,row.text);}
    return out;
   });

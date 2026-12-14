@@ -6,7 +6,7 @@ import {createMusicRomanizeService,SELECTION_REVISION} from '../../api/music-rom
 import {lyricLoader,createSongLibraryHandler} from '../../api/song-library.js';
 import {createMockReq,createMockRes} from '../helpers/mock-http.js';
 import {libraryDB} from '../helpers/library-db.js';
-import {verifySpotifyBinding,sourceCapsule,spotifyMatchEvidence,spotifyRequestHash,spotifySearchRequest} from '../../api/utils/song-library/spotify-recording.js';
+import {verifySpotifyBinding,validSpotifyCandidate,sourceCapsule,spotifyMatchEvidence,spotifyRequestHash,spotifySearchRequest} from '../../api/utils/song-library/spotify-recording.js';
 import {readFileSync} from 'node:fs';
 import {QQMusicAPI} from '../../api/music-apis/qq.js';
 import {QQ_ARTIST_ID_ALIAS_POLICY} from '../../api/utils/artist-alias-recovery.js';
@@ -517,4 +517,94 @@ test('a soundtrack with differently labeled albums still needs QQ singer evidenc
  assert.equal(match.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
  for(const changed of [{ids:null},{ids:[artistIDs[1]]},{album:'故事 电影原声带'},{album:'故事 电视剧原声带 (Live)'},{interval:124}])
   await assert.rejects(search(changed),{code:'recording_mismatch'},JSON.stringify(changed));
+});
+
+function soundtrackSingle() {
+ const f=qqIdentityFixture();
+ Object.assign(f.recording.metadata,{album:'Synthetic',duration_ms:120658,observation:'app_remote',artists_complete:false});
+ f.entity.labels.native.value='林晓';
+ f.detail.singer[0].name='林曉English Test';
+ f.detail.singer[0].title='Test'; // The synthetic QRC header uses this display credit.
+ f.detail.subtitle='《故事》电视剧插曲';
+ f.detail.album.name='故事 电视剧剧情原声带';
+ return f;
+}
+test('QQ can verify both names of a joined credit without treating a partial string as an artist',async()=>{
+ const f=soundtrackSingle();
+ f.detail.album.name='Synthetic';
+ const target=appRemoteTarget(f);
+ const search=()=>f.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>f.resolve(target.creditedArtistIDs)});
+ const song=await search();
+ assert.equal(song.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
+ assert.equal(song.artistAliasEvidence.source.subtitle,undefined);
+ for(const name of ['李明English Test','林晓Other Artist','林晓English Test Band']) {
+  f.detail.singer[0].name=name;
+  await assert.rejects(search(),{code:'recording_mismatch'},name);
+ }
+});
+test('a Spotify single can use a timed QQ soundtrack with the same artist ID, subtitle work and whole second',async()=>{
+ const f=soundtrackSingle(),service=deadlineService(f.api,f.resolve);
+ const load=async()=>{
+  const res=createMockRes();
+  await service(createMockReq({body:{recording:f.recording,options:{lyric_sources_version:3}}}),res);
+  return res;
+ };
+ const res=await load();
+ assert.equal(res.statusCode,200);
+ const candidate=spotifyMatchEvidence(res.body);
+ assert.equal(candidate.id,'123');
+ assert.equal(candidate.artistAliasEvidence.policy,QQ_ARTIST_ID_ALIAS_POLICY);
+ assert.equal(candidate.subtitle,f.detail.subtitle);
+ assert.ok(res.body.lines.some(l=>l.vocalTiming));
+ const stored=JSON.parse(JSON.stringify(candidate));
+ assert.ok(validSpotifyCandidate(stored,f.recording,res.body));
+ for(const subtitle of [undefined,'《别处》电视剧插曲','《故事》电影插曲','《故事》电视剧片尾曲'])
+  assert.equal(validSpotifyCandidate({...stored,subtitle},f.recording,res.body),false);
+ const requests=f.calls.length;
+ const reopened=await load();
+ assert.equal(f.calls.length,requests);
+ assert.equal(reopened.statusCode,200);
+ assert.equal(spotifyMatchEvidence(reopened.body).subtitle,f.detail.subtitle);
+});
+test('a soundtrack single reopens through the library with the same word cues and no provider lookup',async t=>{
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const f=soundtrackSingle(),load=lyricLoader(deadlineService(f.api,f.resolve));
+ let lookups=0;
+ const read=async()=>{
+  const handler=createSongLibraryHandler({store,loadLyrics:(...args)=>{
+   if(++lookups>1)throw new Error('unexpected provider lookup');
+   return load(...args);
+  },authStore:{authenticate:async()=>({id:'reader-a'}),limit:async()=>{}},logger:{info(){},error(){}}});
+  const res=createMockRes();
+  await handler(createMockReq({body:{action:'lyrics',recording:f.recording,lyric_sources_version:3},headers:{authorization:'Bearer lyrica_s_fixture'}}),res);
+  assert.equal(res.statusCode,200);
+  return res.body.document;
+ };
+ const first=await read(),again=await read();
+ assert.equal(lookups,1);
+ assert.equal(again.id,first.id);
+ assert.equal(again.recordingBinding.requestHash,spotifyRequestHash(f.recording));
+ assert.ok(again.response.lines.some(l=>l.vocalTiming));
+ assert.deepEqual(again.response.lines,first.response.lines);
+});
+test('a bare single cannot rescue the wrong QQ soundtrack, edition, duration or performer',async()=>{
+ for(const [reason,mutate] of [
+  ['other work',f=>{f.detail.subtitle='《他处》电视剧插曲';}],
+  ['film adaptation',f=>{f.detail.album.name='故事 电影原声带';}],
+  ['missing subtitle',f=>{delete f.detail.subtitle;}],
+  ['extra label',f=>{f.detail.subtitle+=' (Live)';}],
+  ['different edition',f=>{f.detail.album.name+=' (Live)';}],
+  ['album track',f=>{f.recording.metadata.album='Another';}],
+  ['clock drift',f=>{f.detail.interval=119;}],
+  ['wrong MID',f=>{f.detail.singer[0].mid='0025NhlN2yWrP5';}],
+  ['unknown Han',f=>{f.detail.singer[0].name='李明English Test';}],
+  ['unknown Latin',f=>{f.detail.singer[0].name='林晓English Test Band';}],
+  ['duet',f=>{f.detail.singer.push({id:2,mid:'00000000000002',name:'Guest'});}],
+  ['wrong artist ID',f=>{f.recording.metadata.artist_ids=[artistIDs[1]];}],
+  ['missing artist ID',f=>{delete f.recording.metadata.artist_ids;}],
+ ]) {
+  const f=soundtrackSingle();mutate(f);
+  const target=spotifySearchRequest(f.recording);
+  await assert.rejects(f.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>f.resolve(target.creditedArtistIDs)}),{code:'recording_mismatch'},reason);
+ }
 });

@@ -158,6 +158,12 @@ Original TV Soundtrack` is television, and `甲 剧场版原声带`, `甲 电视
 and `甲 Original TV Movie Soundtrack` and `Alpha Made-for-TV Movie Soundtrack` are films; this refusal reads more label
 wording than the soundtrack-single equivalence admits, and another work's
 album (`甲乙 电视连续剧原声带`) is not refused here.
+When an App Remote single has only the song name, QQ's fresh subtitle
+can establish the work and medium for its soundtrack release under the
+[artist identity checks](ARTIST_IDENTITY.md). This requires one linked
+performer, identical titles and agreement to the whole second. The 界
+regression uses this path with a joined Han and Latin singer name.
+
 These media refusals are a new tightening for the theme roles under every
 policy, Apple included: `72b57db` matched `X (电影《甲》主题曲)` with `X
 (电视剧《甲》主题曲)`. They only refuse, and none of the stored titles parses

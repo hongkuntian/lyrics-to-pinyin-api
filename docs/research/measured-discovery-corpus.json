@@ -1379,6 +1379,44 @@
         "rows": 32,
         "metadataOnly": true
       }
+    },
+    {
+      "caseID": "spotify-jie-tiaray-app-remote",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/1ieyRUMe4VQJXAFa3LtBZB",
+      "metadataEvidence": "Spotify catalog reconstruction of the App Remote view. The selected QQ document confirms the lyric source independently.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "1ieyRUMe4VQJXAFa3LtBZB",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "界",
+            "artists": [
+              "TIA RAY"
+            ],
+            "artist_ids": [
+              "70paW48PtCtUjtndElrjrL"
+            ],
+            "album": "界",
+            "duration_ms": 231658
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-jie-tiaray-app-remote",
+        "observedAt": "2026-12-13",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "404527270",
+          "timing": "qq:404527270:qrc"
+        },
+        "rows": 37,
+        "metadataOnly": true
+      }
     }
   ]
 }
