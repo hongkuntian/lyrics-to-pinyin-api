@@ -5,7 +5,7 @@ import {preparedRequest} from './service.js';
 export const sharedPreparedToken=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const unavailable=()=>new LibraryError('prepared_content_unavailable',503);
 const statusFor={prepared_unavailable:404,artifact_unavailable:404,publication_changed:409,variant_unavailable:403};
-const responseLimit=2_000_000;
+
 
 export function sharedPreparedReader(env=process.env,fetchFn=fetch){
  if(storeEnvironment(env)!=='Sandbox'||!env.LYRICA_SHARED_PREPARED_URL)return null;
@@ -19,6 +19,9 @@ export function sharedPreparedReader(env=process.env,fetchFn=fetch){
   try{
    response=await fetchFn(url.href,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
     body:JSON.stringify(input),redirect:'error',signal:AbortSignal.timeout(5000)});
+   // A grant or exact lookup returns a descriptor for every word batch
+   // in all five languages. Individual artifacts keep their smaller bound.
+   const responseLimit=['prepared_grant','prepared_lookup'].includes(input.action)?4_000_000:2_000_000;
    const chunks=[];let bytes=0;
    for await(const chunk of response.body){
     bytes+=chunk.byteLength;
