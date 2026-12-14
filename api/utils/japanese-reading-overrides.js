@@ -7,6 +7,10 @@ const blueBird={titles:['ブルーバード','Blue Bird'],artists:['Ikimonogakar
 const graphemes=text=>Array.from(new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(text),entry=>entry.segment);
 const reviewedSource=recording=>String(recording.source??'').toLowerCase().replace(/api$/,'')==='kugou'&&String(recording.id)==='468823329';
 export function reviewedJapaneseSpans(text,recording) {
+ // This YRC uses simplified 远 in the Japanese word 永遠. Keep the
+ // provider text intact so source, reading and timed word offsets agree.
+ if(/^netease(api)?$/i.test(recording?.source)&&String(recording.id)==='27621361'&&text.startsWith('永远'))
+  return [{lower:0,upper:2,source:'永远',reading:'えいえん'}];
  if(!recording||!blueBird.titles.some(title=>normalizeRecordingText(title)===normalizeRecordingText(recording.title??''))
   ||!blueBird.artists.some(artist=>normalizeRecordingText(artist)===normalizeRecordingText(recording.artist??''))
   ||!(normalizedAlbum(recording.album??'')===normalizedAlbum(blueBird.album)||(!recording.album&&reviewedSource(recording)))

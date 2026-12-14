@@ -45,7 +45,7 @@ export async function readPreparedContent(input,{store,read,territory=null}){
  let localEdition=false;
  const localStore={
   all:()=>store.all(),
-  lookup:variant=>store.lookup(variant),
+  lookup:(...args)=>store.lookup(...args),
   lookupReading:async (...args)=>{const row=await store.lookupReading(...args);localEdition ||= Boolean(row);return row;},
   edition:async (...args)=>{const row=await store.edition(...args);localEdition ||= Boolean(row);return row;}
  };

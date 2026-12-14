@@ -35,13 +35,23 @@ function validateLicensedDocument(b,d){
   &&m.word_timing_upgrade_supported!==true&&!d.response.song_details?.catalog_id
   &&d.response.lines.every(l=>l.timestamp==null&&l.vocalTiming==null&&l.wordTiming==null);
 }
+// ONB-D25 covers the approved recordings only. A future pool edit must not
+// silently extend the owner's confirmation to another song or storefront.
+const approvedPool=digest(canonicalJSON(POOL))==='1e7418cd8b9878ae641a1d78159176b92fe561f8b5acc02175962916f13d2f63';
+export const publicationExpiry=r=>r.policy==='onboarding-46'&&r.expiresAt===null?Infinity:Date.parse(r.expiresAt);
 export function validateBundle(b){
  const bad=()=>fail('invalid_publication',422);
  if(!b||!Array.isArray(b.artifacts)||b.version!==1||!hashID(b.documentID)||!hashID(b.sourceHash)||!hashID(b.editionID)||b.editionID!==editionIdentity(b))bad();
  const independent=Object.hasOwn(b,'recordingHash');
  if(!b.display||typeof b.display.title!=='string'||!b.display.title.trim()||typeof b.display.artist!=='string'||!b.display.artist.trim()||!Number.isFinite(b.display.duration)||b.display.duration<=0||!Array.isArray(b.variants)||!Array.isArray(b.uses))bad();
  const e=b.recordingEvidence,r=b.rights,c=b.coverage;
- if(e?.documentID!==b.documentID||e?.sourceHash!==b.sourceHash||!e?.reference||!e.reviewer||!r?.reference||!r.reviewer||r.acquisition!==true||r.derivatives!==true||r.persistentServing!==true||typeof r.worldwide!=='boolean'||!Array.isArray(r.territories)||r.territories.some(t=>!/^[A-Z]{2}$/.test(t))||!Number.isFinite(Date.parse(r.expiresAt)))bad();
+ const onboarding=r?.policy==='onboarding-46';
+ if(e?.documentID!==b.documentID||e?.sourceHash!==b.sourceHash||!e?.reference||!e.reviewer||!r?.reference||!r.reviewer||
+  typeof r.worldwide!=='boolean'||!Array.isArray(r.territories)||r.territories.some(t=>!/^[A-Z]{2}$/.test(t)))bad();
+ if(onboarding){
+  if(independent||!approvedPool||r.reference!=='ONB-D25'||r.reviewer!=='owner'||r.sharingConfirmed!==true||
+   !r.worldwide||r.territories.length||r.expiresAt!==null||!hashID(e.reference)||!hashID(c?.parityReference)||e.listeningVerified!==false)bad();
+ }else if(r.acquisition!==true||r.derivatives!==true||r.persistentServing!==true||!Number.isFinite(Date.parse(r.expiresAt)))bad();
  if(independent){
   if(!licensedSongID(b.songID)||!hashID(b.recordingHash)||b.variants.length||b.documentVariant!=null||b.uses.length!==1||b.uses[0]!=='read'
    ||e.recordingHash!==b.recordingHash||r.source?.provider!=='independent'||r.source.itemID!==b.songID)bad();
@@ -49,7 +59,7 @@ export function validateBundle(b){
   const song=Object.values(POOL).flat().find(s=>s.id===b.songID);
   if(!song||!b.variants.length||new Set(b.variants.map(variantKey)).size!==b.variants.length||b.variants.some(v=>!song.recordings.some(r=>r.catalog_id===v.catalogID&&r.storefront===v.storefront))
    ||!b.variants.some(v=>variantKey(v)===variantKey(b.documentVariant))||!b.uses.includes('read')||b.uses.some(u=>!['read','play'].includes(u))
-   ||!Array.isArray(e.variants)||canonicalJSON(e.variants.map(variantKey).sort())!==canonicalJSON(b.variants.map(variantKey).sort())||e.timingVerified!==true||e.listeningVerified!==true)bad();
+   ||!Array.isArray(e.variants)||canonicalJSON(e.variants.map(variantKey).sort())!==canonicalJSON(b.variants.map(variantKey).sort())||e.timingVerified!==true||(!onboarding&&e.listeningVerified!==true))bad();
  }
  if(c?.complete!==true||!c.parityReference||canonicalJSON([...c.targets].sort())!==canonicalJSON(Object.keys(TARGETS).sort())||!Array.isArray(b.artifacts)||!b.artifacts.length||b.artifacts.length>20000)bad();
  if(Buffer.byteLength(JSON.stringify(b))>20_000_000)bad();
@@ -74,7 +84,8 @@ export function validateBundle(b){
  const requests=m.requests.map(q=>canonicalJSON({kind:q.kind,selector:q.selector}));
  if(new Set(requests).size!==requests.length)bad();
  if(b.artifacts.length!==m.requests.length+2)bad();
- for(const q of m.requests)if(!b.artifacts.some(a=>a.kind===q.kind&&canonicalJSON(a.selector)===canonicalJSON(q.selector)))bad();
+ const supplied=new Set(b.artifacts.map(({kind,selector})=>canonicalJSON({kind,selector})));
+ if(requests.some(key=>!supplied.has(key)))bad();
  const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
  const translations=Object.fromEntries(b.artifacts.filter(a=>a.kind==='translation').map(a=>[a.selector.target,a.content]));
  try{validateInspectorManifest(docs[0].content,translations,m);}catch{bad();}
@@ -115,11 +126,11 @@ export function validateBundle(b){
  return b;
 }
 export function publicationGrant(row,use,territory=null,now=Date.now(),variant=null){
- const b=row.bundle,r=b.rights;
- if(row.state!=='published'||Date.parse(r.expiresAt)<=now||!r.worldwide&&(!territory||!r.territories.includes(territory)))fail('prepared_unavailable',404);
+ const b=row.bundle,r=b.rights,expiry=publicationExpiry(r);
+ if(row.state!=='published'||!(expiry>now)||!r.worldwide&&(!territory||!r.territories.includes(territory)))fail('prepared_unavailable',404);
  if(!b.uses.includes(use))fail('variant_unavailable',403);
  if(variant&&!b.variants.some(v=>variantKey(v)===variantKey(variant))||use==='play'&&!variant)fail('variant_unavailable',403);
- return {editionID:b.editionID,generation:String(row.generation),documentID:b.documentID,sourceHash:b.sourceHash,use,onlineRequired:true,expiresAt:new Date(Math.min(now+300_000,Date.parse(r.expiresAt))).toISOString()};
+ return {editionID:b.editionID,generation:String(row.generation),documentID:b.documentID,sourceHash:b.sourceHash,use,onlineRequired:true,expiresAt:new Date(Math.min(now+300_000,expiry)).toISOString()};
 }
 export const descriptors=b=>b.artifacts.map(({id,kind,selector})=>({id,kind,selector}));
 export const summary=row=>({language:row.bundle.recordingHash?row.bundle.display.language:Object.keys(POOL).find(l=>POOL[l].some(s=>s.id===row.bundle.songID)),songID:row.bundle.songID,editionID:row.bundle.editionID,generation:String(row.generation),...row.bundle.display,
