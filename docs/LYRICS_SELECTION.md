@@ -646,7 +646,7 @@ To approve another QQ default, review the independent listing against the
 recording in `api/data/spotify-reviewed-sources.json`. Include the evidence,
 date, reason and exact request. Use `additionalMetadata` only for verified
 observations of that same item. Pin `timingDefault.revision` to the original
-QRC digest and set `offsetMS` to a signed integer in milliseconds (positive
+QRC digest and set `offsetMS` to a nonzero integer within ±30,000 milliseconds (positive
 means later). This records a decision. It collects no listener data or votes.
 
 For QQ-capable clients the server checks this listing first. A changed QRC,

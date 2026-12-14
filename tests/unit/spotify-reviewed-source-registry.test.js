@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {reviewedSpotifySourceID,reviewedDurationAllowance} from '../../api/utils/spotify-reviewed-source.js';
-const {recordings}=createRequire(import.meta.url)('../../api/data/spotify-reviewed-sources.json');
-const requestFor=({item_id,metadata:m})=>({recordingProvider:'spotify',recordingItemID:item_id,title:m.title,album:m.album,duration:m.duration_ms/1000,
+const registry=createRequire(import.meta.url)('../../api/data/spotify-reviewed-sources.json');
+const recordings=registry.recordings.flatMap(entry=>[entry.request.metadata,...(entry.additionalMetadata??[])]
+ .map(metadata=>({...entry,request:{...entry.request,metadata}})));
+const requestFor=({item_id,metadata:m})=>({recordingProvider:'spotify',recordingItemID:item_id,title:m.title,album:m.album,isrc:m.isrc,explicit:m.explicit,duration:m.duration_ms/1000,
  artist:m.artists.join(' & '),creditedArtistNames:[...m.artists],creditedArtistsComplete:m.artists_complete!==false,...(m.artist_ids?{creditedArtistIDs:[...m.artist_ids]}:{})});
 test('every reviewed entry is reached by its own request at its own provider, and only there',()=>{
  for(const entry of recordings) {
@@ -39,5 +41,15 @@ test('a duration allowance is named only where the reviewed source needs it, and
   // A malformed allowance would fall back to 0.5 s silently; the registry names valid ones only.
   assert.equal(reviewedDurationAllowance(entry),entry.durationAllowance,entry.id);
   assert.ok(gap>0.5&&gap<=entry.durationAllowance,entry.id);
+ }
+});
+
+test('a timing default identifies an exact QRC and changes its clock',()=>{
+ for(const entry of registry.recordings.filter(e=>e.timingDefault)) {
+  const {revision,offsetMS}=entry.timingDefault;
+  assert.equal(entry.source.provider,'qq',entry.id);
+  assert.equal(entry.shortClock,undefined,entry.id);
+  assert.match(revision,/^[a-f0-9]{64}$/,entry.id);
+  assert.ok(Number.isSafeInteger(offsetMS)&&offsetMS!==0&&Math.abs(offsetMS)<=30000,entry.id);
  }
 });

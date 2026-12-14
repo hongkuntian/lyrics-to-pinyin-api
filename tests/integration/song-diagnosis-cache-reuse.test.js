@@ -164,3 +164,19 @@ test('Spotify 落砂 keeps lines without native-name discovery, then upgrades to
  }
  assert.deepEqual(requests,[false,true]);
 });
+
+test('Spotify 小幸運 delivers the reviewed QQ starts and ends on the recorded QRC',async t=>{
+ const row=(await songs.loadCorpus()).cases.find(c=>c.caseID==='spotify-hebe-little-happiness-app-remote');
+ const cassette=await songs.readCassette(row.cassette);
+ trackContentDigests(cassette.contentDigests);t.after(()=>trackContentDigests(null));
+ const player=new traffic.CassettePlayer(cassette,{latency:'instant'});
+ const {response,error}=await acquire(songs.recordingOf(row.request),{traffic:player,refresh:true});
+ assert.deepEqual(player.misses,[]);
+ assert.equal(response?.metadata?.timing_correction?.offset_ms,2800,JSON.stringify(error));
+ assert.equal(response.lines.flatMap(l=>l.vocalTiming.segments).length,417);
+ // First line, both choruses, and the end of the last vocal.
+ assert.deepEqual([0,12,30,40].map(i=>{
+  const line=response.lines[i];
+  return [line.timestamp,line.vocalTiming.segments[0].start,line.vocalTiming.end];
+ }),[[15.587,15.587,20.097],[86.223,86.223,91.055],[195.516,195.516,200.431],[242.213,242.213,250.940]]);
+});

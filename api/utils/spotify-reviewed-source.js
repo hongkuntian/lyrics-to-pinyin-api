@@ -172,7 +172,7 @@ export function applySpotifyTimingDefault(candidate,entry) {
  const {revision,offsetMS}=entry.timingDefault;
  if(lyrics.partial||lyrics.instrumental||candidate.timingCorrection||!reviewedSpotifySource(song,target)
   ||lyrics.timingSource?.source!=='qq:'+entry.source.id+':qrc'||lyrics.timingSource.revision!==revision
-  ||!Number.isSafeInteger(offsetMS)||Math.abs(offsetMS)>30000)return null;
+  ||!Number.isSafeInteger(offsetMS)||offsetMS===0||Math.abs(offsetMS)>30000)return null;
  const shift=seconds=>(Math.round(seconds*1000)+offsetMS)/1000;
  const move=cue=>({...cue,start:shift(cue.start),end:shift(cue.end),
   ...(cue.syllables?{syllables:cue.syllables.map(move)}:{})});
