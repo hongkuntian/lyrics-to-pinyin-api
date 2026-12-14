@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {artifact,variantKey,validateBundle,publicationGrant,editionIdentity} from '../../api/utils/prepared-editions/core.js';
+import {reviewed as onboardingPins} from '../../api/utils/prepared-editions/onboarding-pins.js';
+import {matchesOnboardingRelease,POOL,hashID,artifact,variantKey,validateBundle,publicationGrant,editionIdentity} from '../../api/utils/prepared-editions/core.js';
 import {bundle} from '../helpers/prepared-edition.js';
 test('publication binds exact identities and complete artifacts; any missing or foreign content is rejected',()=>{
  const b=bundle();assert.equal(validateBundle(b),b);
@@ -60,23 +61,33 @@ test('trusted translation imports match native speaker turns, prefix text and so
  const withNote=rewrite(v=>{v.sourceNotes=[{sourceID:'L0001',sourceQuote:'Hi',kind:'ambiguous_reading',explanation:'A greeting.'}];});assert.equal(validateBundle(withNote),withNote);
  for(const mutate of [v=>{v.lines[0].startsTurn=false;},v=>{v.lines[0].text='Hi';},v=>{v.lines[0].text='Bob: Hi';},v=>{v.sourceNotes=[{}];},v=>{v.sourceNotes=[{sourceID:'L0001',sourceQuote:'Other',kind:'ambiguous_reading',explanation:'A greeting.'}];}])assert.throws(()=>validateBundle(rewrite(mutate)),/invalid_publication/);
 });
-test('owner approval covers only the frozen onboarding pool with exact mapped and measured recordings',()=>{
- const makeApproved=duration=>{
- const b=bundle({duration});
+test('each approved starter has its own document and complete inspector manifest',()=>{
+ const songs=Object.values(POOL).flat();
+ assert.equal(songs.length,46);
+ assert.deepEqual(Object.keys(onboardingPins).sort(),songs.map(song=>song.id).sort());
+ const pairs=Object.values(onboardingPins);
+ assert.ok(pairs.every(pair=>pair.length===2&&pair.every(hashID)));
+ assert.equal(new Set(pairs.flat()).size,2*songs.length);
+});
+test('only the reviewed document and complete native manifest qualify for onboarding',()=>{
+ const song=POOL.cmn.find(s=>s.id==='cmn-1817103029');
+ const b=bundle({song,duration:211.304});
  b.rights={policy:'onboarding-46',reference:'ONB-D25',reviewer:'owner',sharingConfirmed:true,source:b.rights.source,
   worldwide:true,territories:[],expiresAt:null};
  Object.assign(b.recordingEvidence,{listeningVerified:false,reference:'a'.repeat(64)});
  b.coverage.parityReference='b'.repeat(64);
- return b;
- };
- const b=makeApproved(211.304);
- assert.throws(()=>validateBundle(makeApproved(10)),/invalid_publication/);
- assert.equal(validateBundle(b),b);
+ // Correct catalog, storefronts and duration cannot qualify unrelated timed text.
+ assert.throws(()=>validateBundle(b),/invalid_publication/);
+ const doc='9480047314a0044181047fef730843223237b1967e978dadfc9eb455a8932355',manifest='dfc1753a4fb09b8a712e3e9eb7a2816c57b29bb0a15643f52f42055100a972bf';
+ const reviewed={...b,coverage:{...b.coverage,nativeManifestHash:manifest}};
+ assert.ok(matchesOnboardingRelease(reviewed,song,doc));
+ assert.ok(!matchesOnboardingRelease(reviewed,song,manifest));
+ assert.ok(!matchesOnboardingRelease(b,song,doc));
+ for(const mutate of [v=>{v.variants.pop();},v=>{v.uses.pop();},v=>{v.uses.shift();},v=>{v.rights.sharingConfirmed=false;},
+  v=>{v.rights.reference='other';},v=>{v.recordingEvidence.reference='unverified';},v=>{v.coverage.parityReference='';},
+  v=>{v.songID='fr-1454643277';}]){
+  const other=structuredClone(reviewed);mutate(other);assert.ok(!matchesOnboardingRelease(other,song,doc));
+ }
  const now=Date.now();
  assert.equal(publicationGrant({state:'published',bundle:b,generation:'1'},'play',null,now,b.variants[0]).expiresAt,new Date(now+300000).toISOString());
- for(const mutate of [v=>{v.rights.sharingConfirmed=false;},v=>{v.rights.reference='other';},v=>{v.rights.source.itemID='2';},
-  v=>{v.recordingEvidence.timingVerified=false;},v=>{v.recordingEvidence.reference='unverified';},v=>{v.coverage.parityReference='';},
-  v=>{v.variants[0].catalogID='9900000001';},v=>{v.songID='licensed-other';v.editionID=editionIdentity(v);}]) {
-  const other=structuredClone(b);mutate(other);assert.throws(()=>validateBundle(other),/invalid_publication/);
- }
 });
