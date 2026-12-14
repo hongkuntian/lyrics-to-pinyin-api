@@ -14,7 +14,7 @@ export class PreparedEditionStore{
  async lookupKey(key,descriptors=true){
   const artifactProjection=descriptors?" || jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb))":"";
   return (await this.db.query(`SELECT (e.bundle - 'artifacts')${artifactProjection} AS bundle,e.generation::text,e.state FROM prepared_edition_variants v JOIN prepared_editions e ON e.edition_id=v.edition_id WHERE v.variant_key=$1 ORDER BY e.generation DESC LIMIT 1`,[key])).rows[0]??null;}
- async all(){return (await this.db.query(`SELECT e.bundle - 'artifacts' AS bundle,e.generation::text,e.state FROM prepared_editions e
+ async all(){return (await this.db.query(`SELECT e.bundle - 'artifacts' - 'coverage' AS bundle,e.generation::text,e.state FROM prepared_editions e
   WHERE e.state='published' AND EXISTS (SELECT 1 FROM prepared_edition_variants v WHERE v.edition_id=e.edition_id AND v.variant_key NOT LIKE 'reading:%')
   ORDER BY e.generation DESC`)).rows;}
  // Serialized, compare-and-swap publication/withdrawal. Never expose through HTTP.

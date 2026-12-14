@@ -61,11 +61,16 @@ test('trusted translation imports match native speaker turns, prefix text and so
  for(const mutate of [v=>{v.lines[0].startsTurn=false;},v=>{v.lines[0].text='Hi';},v=>{v.lines[0].text='Bob: Hi';},v=>{v.sourceNotes=[{}];},v=>{v.sourceNotes=[{sourceID:'L0001',sourceQuote:'Other',kind:'ambiguous_reading',explanation:'A greeting.'}];}])assert.throws(()=>validateBundle(rewrite(mutate)),/invalid_publication/);
 });
 test('owner approval covers only the frozen onboarding pool with exact mapped and measured recordings',()=>{
- const b=bundle();
+ const makeApproved=duration=>{
+ const b=bundle({duration});
  b.rights={policy:'onboarding-46',reference:'ONB-D25',reviewer:'owner',sharingConfirmed:true,source:b.rights.source,
   worldwide:true,territories:[],expiresAt:null};
  Object.assign(b.recordingEvidence,{listeningVerified:false,reference:'a'.repeat(64)});
  b.coverage.parityReference='b'.repeat(64);
+ return b;
+ };
+ const b=makeApproved(211.304);
+ assert.throws(()=>validateBundle(makeApproved(10)),/invalid_publication/);
  assert.equal(validateBundle(b),b);
  const now=Date.now();
  assert.equal(publicationGrant({state:'published',bundle:b,generation:'1'},'play',null,now,b.variants[0]).expiresAt,new Date(now+300000).toISOString());

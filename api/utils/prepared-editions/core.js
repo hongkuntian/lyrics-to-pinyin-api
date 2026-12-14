@@ -57,7 +57,7 @@ export function validateBundle(b){
    ||e.recordingHash!==b.recordingHash||r.source?.provider!=='independent'||r.source.itemID!==b.songID)bad();
  }else{
   const song=Object.values(POOL).flat().find(s=>s.id===b.songID);
-  if(!song||!b.variants.length||new Set(b.variants.map(variantKey)).size!==b.variants.length||b.variants.some(v=>!song.recordings.some(r=>r.catalog_id===v.catalogID&&r.storefront===v.storefront))
+  if(!song||!b.variants.length||new Set(b.variants.map(variantKey)).size!==b.variants.length||b.variants.some(v=>!song.recordings.some(r=>r.catalog_id===v.catalogID&&r.storefront===v.storefront&&(!onboarding||Math.abs(b.display.duration-r.duration)<=3)))
    ||!b.variants.some(v=>variantKey(v)===variantKey(b.documentVariant))||!b.uses.includes('read')||b.uses.some(u=>!['read','play'].includes(u))
    ||!Array.isArray(e.variants)||canonicalJSON(e.variants.map(variantKey).sort())!==canonicalJSON(b.variants.map(variantKey).sort())||e.timingVerified!==true||(!onboarding&&e.listeningVerified!==true))bad();
  }
