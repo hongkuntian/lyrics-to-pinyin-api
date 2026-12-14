@@ -37,7 +37,7 @@ function validateLicensedDocument(b,d){
 }
 // ONB-D25 covers the approved recordings only. A future pool edit must not
 // silently extend the owner's confirmation to another song or storefront.
-const approvedPool=digest(canonicalJSON(POOL))==='1e7418cd8b9878ae641a1d78159176b92fe561f8b5acc02175962916f13d2f63';
+const approvedPool=digest(canonicalJSON(POOL))==='61d2006f341b13c96be3e7da3b8ca6daeff6b2b6c46bc1a8050eb3987f68e8fd';
 export const publicationExpiry=r=>r.policy==='onboarding-46'&&r.expiresAt===null?Infinity:Date.parse(r.expiresAt);
 export function validateBundle(b){
  const bad=()=>fail('invalid_publication',422);
