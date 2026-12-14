@@ -1,4 +1,5 @@
 // Trusted offline publication and untrusted listener reads share identity rules.
+import {reviewed} from './onboarding-pins.js';
 import {validateReadingAids} from './reading-aids.js';
 import {validatePreparedDocumentWire} from './document-wire.js';
 import {vocalCoverage,validTimingProvenance} from '../vocal-timing.js';
@@ -38,6 +39,15 @@ function validateLicensedDocument(b,d){
 // ONB-D25 covers the approved recordings only. A future pool edit must not
 // silently extend the owner's confirmation to another song or storefront.
 const approvedPool=digest(canonicalJSON(POOL))==='61d2006f341b13c96be3e7da3b8ca6daeff6b2b6c46bc1a8050eb3987f68e8fd';
+export function matchesOnboardingRelease(b,song,documentArtifactID){
+ const pair=reviewed[b.songID],r=b.rights,e=b.recordingEvidence;
+ // Core also checks uniqueness and membership of every variant and rehashes every artifact.
+ return Object.hasOwn(reviewed,b.songID)&&pair[0]===documentArtifactID&&pair[1]===b.coverage?.nativeManifestHash
+  &&b.variants.length===song.recordings.length&&r.reference==='ONB-D25'&&r.reviewer==='owner'&&r.sharingConfirmed===true
+  &&r.worldwide&&r.territories.length===0&&r.expiresAt===null&&e.listeningVerified===false
+  &&hashID(e.reference)&&hashID(b.coverage.parityReference)
+  &&b.uses.length===2&&b.uses.includes('read')&&b.uses.includes('play');
+}
 export const publicationExpiry=r=>r.policy==='onboarding-46'&&r.expiresAt===null?Infinity:Date.parse(r.expiresAt);
 export function validateBundle(b){
  const bad=()=>fail('invalid_publication',422);
@@ -46,17 +56,16 @@ export function validateBundle(b){
  if(!b.display||typeof b.display.title!=='string'||!b.display.title.trim()||typeof b.display.artist!=='string'||!b.display.artist.trim()||!Number.isFinite(b.display.duration)||b.display.duration<=0||!Array.isArray(b.variants)||!Array.isArray(b.uses))bad();
  const e=b.recordingEvidence,r=b.rights,c=b.coverage;
  const onboarding=r?.policy==='onboarding-46';
+ const song=independent?null:Object.values(POOL).flat().find(s=>s.id===b.songID);
  if(e?.documentID!==b.documentID||e?.sourceHash!==b.sourceHash||!e?.reference||!e.reviewer||!r?.reference||!r.reviewer||
   typeof r.worldwide!=='boolean'||!Array.isArray(r.territories)||r.territories.some(t=>!/^[A-Z]{2}$/.test(t)))bad();
  if(onboarding){
-  if(independent||!approvedPool||r.reference!=='ONB-D25'||r.reviewer!=='owner'||r.sharingConfirmed!==true||
-   !r.worldwide||r.territories.length||r.expiresAt!==null||!hashID(e.reference)||!hashID(c?.parityReference)||e.listeningVerified!==false)bad();
+  if(independent||!approvedPool)bad();
  }else if(r.acquisition!==true||r.derivatives!==true||r.persistentServing!==true||!Number.isFinite(Date.parse(r.expiresAt)))bad();
  if(independent){
   if(!licensedSongID(b.songID)||!hashID(b.recordingHash)||b.variants.length||b.documentVariant!=null||b.uses.length!==1||b.uses[0]!=='read'
    ||e.recordingHash!==b.recordingHash||r.source?.provider!=='independent'||r.source.itemID!==b.songID)bad();
  }else{
-  const song=Object.values(POOL).flat().find(s=>s.id===b.songID);
   if(!song||!b.variants.length||new Set(b.variants.map(variantKey)).size!==b.variants.length||b.variants.some(v=>!song.recordings.some(r=>r.catalog_id===v.catalogID&&r.storefront===v.storefront&&(!onboarding||Math.abs(b.display.duration-r.duration)<=3)))
    ||!b.variants.some(v=>variantKey(v)===variantKey(b.documentVariant))||!b.uses.includes('read')||b.uses.some(u=>!['read','play'].includes(u))
    ||!Array.isArray(e.variants)||canonicalJSON(e.variants.map(variantKey).sort())!==canonicalJSON(b.variants.map(variantKey).sort())||e.timingVerified!==true||(!onboarding&&e.listeningVerified!==true))bad();
@@ -66,6 +75,7 @@ export function validateBundle(b){
  const ids=new Set();for(const a of b.artifacts){if(!['document','translation','batch','explanation','manifest'].includes(a.kind)||!a.selector||a.id!==artifact(a.kind,a.content,a.selector).id||ids.has(a.id))bad();ids.add(a.id);}
  const docs=b.artifacts.filter(a=>a.kind==='document'),manifests=b.artifacts.filter(a=>a.kind==='manifest');
  if(docs.length!==1||manifests.length!==1||docs[0].content.id!==b.documentID||docs[0].content.sourceHash!==b.sourceHash||c.nativeManifestHash!==manifests[0].id)bad();
+ if(onboarding&&!matchesOnboardingRelease(b,song,docs[0].id))bad();
  const d=docs[0].content,p=d.response?.metadata?.lyric_timing;
  try{validatePreparedDocumentWire(d,{independent});validateReadingAids(d);}catch{bad();}
  if(independent){

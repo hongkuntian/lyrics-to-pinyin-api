@@ -127,6 +127,8 @@ test('runtime DB projections return metadata/descriptors or exactly one requeste
  const listed=await preparedStore.all();assert.equal(listed[0].bundle.artifacts,undefined);assert.equal(listed[0].bundle.coverage,undefined);
  const lookup=await preparedStore.lookup(b.variants[0]);assert.ok(lookup.bundle.artifacts.every(a=>a.content===undefined));
  const one=await preparedStore.edition(b.editionID,{artifactID:b.artifacts[0].id});assert.equal(one.bundle.artifacts.length,1);assert.deepEqual(one.bundle.artifacts[0],b.artifacts[0]);
+ const head=await preparedStore.lookup(b.variants[0],{descriptors:false});assert.equal(head.bundle.artifacts,undefined);
+ for(const row of [head,lookup,one])assert.ok(!Object.hasOwn(row.bundle,'coverage'));
  await preparedStore.withdraw(b.editionID,p.generation);assert.deepEqual(await preparedStore.all(),[]);
  assert.equal((await preparedStore.lookup(b.variants[0])).state,'withdrawn');
 });
