@@ -47,3 +47,11 @@ test('local snapshot stays authoritative and missing content uses the configured
  await assert.rejects(readPreparedContent(artifact,{store,read}),{code:'prepared_unavailable'});
  assert.equal(remote,2);
 });
+test('large word indexes cross the sandbox bridge only for grant and lookup',async()=>{
+ // The largest measured starter index exceeds 3 MB before JSON wrapping.
+ const reader=sharedPreparedReader(qa,async()=>Response.json({version:1,state:'ready',artifacts:['x'.repeat(3_067_073)]}));
+ for(const action of ['prepared_grant','prepared_lookup'])assert.equal((await reader({action})).artifacts.length,1);
+ await assert.rejects(reader({action:'prepared_artifact'}),{code:'prepared_content_unavailable'});
+ const oversized=sharedPreparedReader(qa,async()=>Response.json({version:1,state:'ready',artifacts:['x'.repeat(4_000_000)]}));
+ await assert.rejects(oversized({action:'prepared_grant'}),{code:'prepared_content_unavailable'});
+});
