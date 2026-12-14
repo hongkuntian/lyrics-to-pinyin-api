@@ -634,6 +634,34 @@ credit, and NetEase's rows for both editions carry only the lyricist and
 composer. Two entries again cover Custom and Default mode
 (`tests/integration/spotify-reviewed-qq-remaster.test.js`).
 
+**Reviewed timing defaults for Spotify.** On 2026-12-14 the owner chose QQ
+Music `104838718` for Hebe Tien’s 小幸運 (Spotify `1ZeVIrCWzEmsJexkrgvjFv`),
+2.8 seconds later. LRCLIB `8342575` had 44 line starts. The QQ soundtrack
+listing credits 田馥甄 and has 41 sung rows with 417 cues. The first line
+moves from 12.787 to 15.587 s and the chorus from 83.423 to 86.223 s.
+This correction belongs to that Spotify release. Apple and manual sources
+keep their own clocks.
+
+To approve another QQ default, review the independent listing against the
+recording in `api/data/spotify-reviewed-sources.json`. Include the evidence,
+date, reason and exact request. Use `additionalMetadata` only for verified
+observations of that same item. Pin `timingDefault.revision` to the original
+QRC digest and set `offsetMS` to a signed integer in milliseconds (positive
+means later). This records a decision. It collects no listener data or votes.
+
+For QQ-capable clients the server checks this listing first. A changed QRC,
+failed match or unsafe shifted timeline cannot receive the correction. Other
+providers remain available. The server moves the cleaned rows, ends and
+nested cues once, preserving the source digest and raw structure. The public
+`metadata.timing_correction` records `basis: reviewed_offset`, review ID,
+`source_fingerprint`, `offset_ms` and replacement status. The Spotify timing
+revision covers the delivered timeline. Existing uncorrected automatic
+responses are retried, and a verified stored result survives a provider outage.
+Change the decision in the registry and use `diagnose-song.mjs --refresh`
+after deployment for each affected request. Check the report, the stored
+edition and an ordinary reopen. Keep a redacted corpus case and exercise the
+exact timing in `tests/integration/spotify-timing-default.test.js`.
+
 Both reported Spotify recordings (`6dMFbxf7TdjTy4KxnZJl7w` and
 `5bcbAT32LJS87hklgOxUqM`) are retained in the hermetic acquisition/save/reopen
 tests and both maintained live discovery cohorts. The duet also exercises slow

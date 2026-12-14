@@ -2137,6 +2137,49 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-hebe-little-happiness-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/1ZeVIrCWzEmsJexkrgvjFv",
+   "report": {
+    "date": "2026-12-14",
+    "summary": "Spotify chose LRCLIB on 小幸運. The owner selected QQ Music and set lyrics 2.8 seconds later."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "1ZeVIrCWzEmsJexkrgvjFv",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "小幸運",
+      "artists": [
+       "Hebe Tien"
+      ],
+      "artist_ids": [
+       "14bJhryXGk6H6qlGzwj3W5"
+      ],
+      "album": "小幸運",
+      "duration_ms": 265521
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:104838718:qrc",
+    "minRows": 41,
+    "maxRows": 41
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-hebe-little-happiness-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-14T16:48:06.834Z",
+    "backendCommit": "158ff47d1ee1bcfa78be04780ac29dd250017eb8",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
