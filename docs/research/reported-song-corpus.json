@@ -2267,6 +2267,51 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-4FffAHqGMsRpDsuhGBDXVA-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/4FffAHqGMsRpDsuhGBDXVA",
+   "report": {
+    "date": "2026-12-15",
+    "summary": "Spotify App Remote returned line timing from LRCLIB for 存在 despite measured words on QQ and NetEase. Keep the reviewed QQ recording for the bilingual album label."
+   },
+   "request": {
+    "recording": {
+     "item_id": "4FffAHqGMsRpDsuhGBDXVA",
+     "version": 3,
+     "metadata": {
+      "album": "生无所求(Life Asks For Nothing)",
+      "title": "存在",
+      "origin": "spotify",
+      "artists": [
+       "Wang Feng"
+      ],
+      "artist_ids": [
+       "10LslMPb7P5j9L2QXGZBmM"
+      ],
+      "duration_ms": 284467,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:4829602",
+    "language": "zh",
+    "minRows": 27,
+    "maxRows": 27,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-4FffAHqGMsRpDsuhGBDXVA-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-15T07:17:29.458Z",
+    "backendCommit": "64d8b9424e5529d194d69436eec8375edffb6307",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {

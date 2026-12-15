@@ -1003,6 +1003,53 @@
           "isrc": "TWD951562101"
         }
       ]
+    },
+    {
+      "id": "spotify-4FffAHqGMsRpDsuhGBDXVA-qq-4829602",
+      "reviewedDate": "2026-12-15",
+      "reason": "Spotify appends Life Asks For Nothing to 生无所求. Wikidata Q7967432 links the observed Spotify artist to QQ singer 001adLDR1SS40P (汪峰). QQ and NetEase 25638240 agree on all 258 sung characters in order. QQ lists 284 seconds, NetEase 284.466 and Spotify 284.467.",
+      "requiresArtistIDs": true,
+      "request": {
+        "item_id": "4FffAHqGMsRpDsuhGBDXVA",
+        "version": 3,
+        "metadata": {
+          "album": "生无所求(Life Asks For Nothing)",
+          "title": "存在",
+          "origin": "spotify",
+          "artists": [
+            "Wang Feng"
+          ],
+          "artist_ids": [
+            "10LslMPb7P5j9L2QXGZBmM"
+          ],
+          "duration_ms": 284467,
+          "observation": "app_remote",
+          "artists_complete": false
+        },
+        "provider": "spotify"
+      },
+      "source": {
+        "provider": "qq",
+        "id": "4829602",
+        "title": "存在",
+        "displayTitle": "存在",
+        "subtitle": "《北京青年》电视剧片尾曲",
+        "album": "生无所求",
+        "albumID": "87672",
+        "duration": 284,
+        "artists": [
+          {
+            "id": "4604",
+            "name": "汪峰"
+          }
+        ]
+      },
+      "provenance": [
+        "https://open.spotify.com/track/4FffAHqGMsRpDsuhGBDXVA",
+        "https://y.qq.com/n/ryqq/songDetail/0043OVRE2y9ysn",
+        "https://music.163.com/song?id=25638240",
+        "https://www.wikidata.org/wiki/Q7967432"
+      ]
     }
   ]
 }
