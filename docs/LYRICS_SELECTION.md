@@ -642,6 +642,13 @@ moves from 12.787 to 15.587 s and the chorus from 83.423 to 86.223 s.
 This correction belongs to that Spotify release. Apple and manual sources
 keep their own clocks.
 
+App Remote reported this track at 265,521 and 265,522 ms. Spotify can
+supply the artist ID independently of that one-millisecond difference.
+The 265,522 ms request with the ID still returned LRCLIB on reload until
+it was reviewed. Cover both durations with and without the ID, retaining
+each exact request binding. A different artist ID still fails the review.
+Check these combinations on future App Remote defaults before rollout.
+
 To approve another QQ default, review the independent listing against the
 recording in `api/data/spotify-reviewed-sources.json`. Include the evidence,
 date, reason and exact request. Use `additionalMetadata` only for verified

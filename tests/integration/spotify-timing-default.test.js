@@ -61,8 +61,9 @@ test('another recording, listing, QRC revision, unsafe cue or missing provider n
 
 test('library upgrades LRCLIB, reopens the corrected document and keeps it through a provider outage',async t=>{
  const {db,store}=await libraryDB();t.after(()=>db.close());
+ const phone={...recording,metadata:{...recording.metadata,duration_ms:265522}};
  const open=async(loadLyrics,refresh=false)=>{
-  const req=createMockReq({body:{action:'lyrics',recording,lyric_sources_version:3,...(refresh?{refresh}: {})}});
+  const req=createMockReq({body:{action:'lyrics',recording:phone,lyric_sources_version:3,...(refresh?{refresh}: {})}});
   req.lyricaUser={id:'reader-a'};
   const res=createMockRes();await createSongLibraryService({store,loadLyrics})(req,res);
   assert.equal(res.statusCode,200,JSON.stringify(res.body?.code));return res.body.document;
@@ -78,17 +79,21 @@ test('library upgrades LRCLIB, reopens the corrected document and keeps it throu
  assert.equal((await open(loader({enabled:false}),true)).id,current.id);
 });
 
-test('the two stored App Remote requests and the same Custom credit keep independent bindings',async()=>{
+test('App Remote reports the artist ID independently of rounding and each observation keeps its binding',async()=>{
  const {artist_ids:_omitted,...withoutID}=recording.metadata;
  const custom={...recording.metadata,observation:'web_api',artists_complete:true,explicit:false};
  const load=loader(),requests=new Set();
- for(const metadata of [recording.metadata,{...withoutID,duration_ms:265522},custom,{...custom,isrc:'TWD951562101'}]) {
+ const remote=[265521,265522].flatMap(duration_ms=>[{...recording.metadata,duration_ms},{...withoutID,duration_ms}]);
+ for(const metadata of [...remote,custom,{...custom,isrc:'TWD951562101'}]) {
   const result=await load({...recording,metadata},{sourceVersion:3});
+  assert.equal(result.metadata.lyric_timing?.source,'qq:104838718:qrc',JSON.stringify(metadata));
   assert.equal(result.lines[0].timestamp,15.587);
   requests.add(result.recordingBinding.requestHash);
  }
- assert.equal(requests.size,4);
- for(const metadata of [withoutID,{...custom,isrc:'TWD951562102'},{...custom,explicit:true}]) {
+ assert.equal(requests.size,6);
+ for(const metadata of [{...withoutID,duration_ms:265520},{...recording.metadata,duration_ms:265523},
+  {...recording.metadata,duration_ms:265522,artist_ids:['0123456789ABCDEFGHIJKL']},
+  {...custom,duration_ms:265522},{...custom,isrc:'TWD951562102'},{...custom,explicit:true}]) {
   const result=await load({...recording,metadata},{sourceVersion:3});
   assert.equal(String(result.song.id),'8342575');
  }

@@ -948,6 +948,31 @@
         },
         {
           "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "小幸運",
+          "artists": [
+            "Hebe Tien"
+          ],
+          "artist_ids": [
+            "14bJhryXGk6H6qlGzwj3W5"
+          ],
+          "album": "小幸運",
+          "duration_ms": 265522
+        },
+        {
+          "origin": "spotify",
+          "observation": "app_remote",
+          "artists_complete": false,
+          "title": "小幸運",
+          "artists": [
+            "Hebe Tien"
+          ],
+          "album": "小幸運",
+          "duration_ms": 265521
+        },
+        {
+          "origin": "spotify",
           "observation": "web_api",
           "artists_complete": true,
           "title": "小幸運",
