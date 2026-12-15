@@ -165,12 +165,14 @@ test('Spotify 落砂 keeps lines without native-name discovery, then upgrades to
  assert.deepEqual(requests,[false,true]);
 });
 
-test('Spotify 小幸運 delivers the reviewed QQ starts and ends on the recorded QRC',async t=>{
- const row=(await songs.loadCorpus()).cases.find(c=>c.caseID==='spotify-hebe-little-happiness-app-remote');
+for(const caseID of ['spotify-hebe-little-happiness-app-remote','spotify-hebe-little-happiness-app-remote-265522-artist'])
+test(caseID+' delivers the reviewed QQ starts and ends on the recorded QRC',async t=>{
+ const row=(await songs.loadCorpus()).cases.find(c=>c.caseID===caseID);
  const cassette=await songs.readCassette(row.cassette);
  trackContentDigests(cassette.contentDigests);t.after(()=>trackContentDigests(null));
  const player=new traffic.CassettePlayer(cassette,{latency:'instant'});
- const {response,error}=await acquire(songs.recordingOf(row.request),{traffic:player,refresh:true});
+ const recording=songs.recordingOf(row.request);
+ const {response,error}=await acquire(recording,{traffic:player,refresh:true});
  assert.deepEqual(player.misses,[]);
  assert.equal(response?.metadata?.timing_correction?.offset_ms,2800,JSON.stringify(error));
  assert.equal(response.lines.flatMap(l=>l.vocalTiming.segments).length,417);
@@ -179,4 +181,18 @@ test('Spotify 小幸運 delivers the reviewed QQ starts and ends on the recorded
   const line=response.lines[i];
   return [line.timestamp,line.vocalTiming.segments[0].start,line.vocalTiming.end];
  }),[[15.587,15.587,20.097],[86.223,86.223,91.055],[195.516,195.516,200.431],[242.213,242.213,250.940]]);
+ const {db,store}=await libraryDB();t.after(()=>db.close());
+ const {createMockReq,createMockRes}=await import('../helpers/mock-http.js');
+ const timeline=lines=>lines.map(l=>[l.timestamp,l.vocalTiming]);
+ const expected=structuredClone(timeline(response.lines));
+ let lookups=0;
+ const service=createSongLibraryService({store,logger:quiet,loadLyrics:async()=>{lookups++;return response;}});
+ for(const refresh of [true,false]){
+  const req=createMockReq({body:{action:'lyrics',recording,lyric_sources_version:3,...(refresh?{refresh}:{})}});
+  req.lyricaUser={id:'test'};
+  const res=createMockRes();await service(req,res);
+  assert.equal(res.statusCode,200,res.body?.code);
+  assert.deepEqual(timeline(res.body.document.response.lines),expected);
+ }
+ assert.equal(lookups,1,'reopening serves the stored cue sheet');
 });
