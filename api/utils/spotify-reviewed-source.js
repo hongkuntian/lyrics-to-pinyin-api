@@ -169,8 +169,16 @@ const correctionFor=entry=>({basis:'reviewed_offset',status:'replacement',id:ent
 // sourceRows and QRC digest. The Spotify binding hashes the shifted output.
 export function applySpotifyTimingDefault(candidate,entry) {
  const {lyrics,song,target}=candidate;
+ if(!reviewedSpotifySource(song,target))return null;
+ const shifted=shiftReviewedQRC(lyrics,song,target,entry,candidate.timingCorrection);
+ return shifted&&{...candidate,...shifted};
+}
+
+// A published sample has its own immutable source approval. Both paths
+// require the exact reviewed QRC revision and the same two clock bounds.
+export function shiftReviewedQRC(lyrics,song,target,entry,priorCorrection) {
  const {revision,offsetMS}=entry.timingDefault;
- if(lyrics.partial||lyrics.instrumental||candidate.timingCorrection||!reviewedSpotifySource(song,target)
+ if(lyrics.partial||lyrics.instrumental||priorCorrection||String(song.id)!==entry.source.id
   ||lyrics.timingSource?.source!=='qq:'+entry.source.id+':qrc'||lyrics.timingSource.revision!==revision
   ||!Number.isSafeInteger(offsetMS)||offsetMS===0||Math.abs(offsetMS)>30000)return null;
  const shift=seconds=>(Math.round(seconds*1000)+offsetMS)/1000;
@@ -185,7 +193,7 @@ export function applySpotifyTimingDefault(candidate,entry) {
    ||!validVocalTiming(adjusted,{duration:song.duration,durationResolution:lyrics.durationResolution}))return null;
   lines.push(adjusted);
  }
- return {...candidate,lyrics:{...lyrics,lines},timingCorrection:correctionFor(entry)};
+ return {lyrics:{...lyrics,lines},timingCorrection:correctionFor(entry)};
 }
 
 export function validSpotifyTimingDefault(candidate,request,response) {

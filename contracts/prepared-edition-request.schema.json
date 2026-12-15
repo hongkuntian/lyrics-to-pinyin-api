@@ -74,14 +74,28 @@
             "read",
             "play"
           ]
+        },
+        "spotify": {
+          "$ref": "spotify-recording.schema.json"
         }
       },
       "required": [
         "action",
-        "variant",
         "use"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "spotify"
+          ]
+        },
+        {
+          "required": [
+            "variant"
+          ]
+        }
+      ]
     },
     {
       "type": "object",
@@ -143,6 +157,9 @@
           "type": "string",
           "pattern": "^licensed-[a-z0-9]+(-[a-z0-9]+)*$",
           "maxLength": 64
+        },
+        "spotify": {
+          "$ref": "spotify-recording.schema.json"
         }
       },
       "required": [
@@ -151,7 +168,24 @@
         "generation",
         "use"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "spotify"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "variant"
+            ]
+          },
+          {
+            "required": [
+              "songID"
+            ]
+          }
+        ]
+      }
     },
     {
       "type": "object",
@@ -198,6 +232,9 @@
           "type": "string",
           "pattern": "^licensed-[a-z0-9]+(-[a-z0-9]+)*$",
           "maxLength": 64
+        },
+        "spotify": {
+          "$ref": "spotify-recording.schema.json"
         }
       },
       "required": [
@@ -207,7 +244,24 @@
         "use",
         "artifactID"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "spotify"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "variant"
+            ]
+          },
+          {
+            "required": [
+              "songID"
+            ]
+          }
+        ]
+      }
     }
   ]
 }

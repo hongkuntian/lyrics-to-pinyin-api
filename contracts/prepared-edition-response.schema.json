@@ -199,6 +199,10 @@
             },
             "expiresAt": {
               "type": "string"
+            },
+            "spotifyRequestHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
             }
           },
           "required": [
@@ -453,6 +457,10 @@
             },
             "expiresAt": {
               "type": "string"
+            },
+            "spotifyRequestHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
             }
           },
           "required": [
@@ -540,6 +548,10 @@
             },
             "expiresAt": {
               "type": "string"
+            },
+            "spotifyRequestHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
             }
           },
           "required": [
@@ -571,7 +583,19 @@
             "selector": {
               "type": "object"
             },
-            "content": {}
+            "content": {},
+            "spotifyDocument": {
+              "type": "object",
+              "required": [
+                "recordingBinding",
+                "structure",
+                "response",
+                "sourceHash",
+                "id",
+                "recordingKey",
+                "selectionRevision"
+              ]
+            }
           },
           "required": [
             "id",

@@ -11,6 +11,8 @@ The [manifest](recordings.json) covers the 46 recordings in [the approved pool](
 | Spanish | 6 | 1 | Rosas · La Oreja de Van Gogh |
 | French | 5 | 3 | S'il suffisait d'aimer · Céline Dion |
 
+The personal prerelease uses [the verified IDs and durations](../../api/data/spotify-starters.json) for [prepared sample help](../../docs/prepared-editions-wire-draft.md#spotify-sample-help-personal-prerelease). Update that map and the app’s SpotifyStarter list together after review. The curation test checks the complete server map. Held rows are never eligible.
+
 ## Reading an entry
 
 `entries` follows the backend pool order. Each stable `starterId` occurs once. Only a `verified` entry has a `spotify` field. A `held` entry places the investigated lead under `candidate`. Its review identifies the unresolved edition, discrepancy or listening requirement. The label and artist spellings are transcribed from the public catalogs, including unexpected additional credits.

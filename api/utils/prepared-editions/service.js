@@ -1,5 +1,6 @@
+import {spotifySample,bindSampleGrant,spotifyDocument} from './spotify.js';
 import {POOL,hashID,licensedSongID,variantKey,fail,publicationGrant,descriptors,summary} from './core.js';
-export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant','songID'],prepared_artifact:['editionID','generation','use','variant','songID','artifactID']};
+export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use','spotify'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant','spotify','songID'],prepared_artifact:['editionID','generation','use','variant','spotify','songID','artifactID']};
 export async function preparedRequest(input,{store,territory=null,now=Date.now()}={}){
  const action=input.action;
  if(!Object.hasOwn(preparedActions,action)||Object.keys(input).some(k=>k!=='action'&&!preparedActions[action].includes(k)))fail();
@@ -25,18 +26,19 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
   return {preparedStarters:input.languages.map(language=>({language,songs:POOL[language].flatMap(song=>ready.filter(s=>s.songID===song.id))}))};
  }
  if(!['read','play'].includes(input.use))fail();
+ const sample=spotifySample(input),variant=sample?.variant??input.variant;
  if(action==='prepared_lookup'){
-  if(!input.variant)fail();
-  const row=await store.lookup(input.variant);
+  if(!variant)fail();
+  const row=await store.lookup(variant);
   if(!row)return {state:'unprepared'};
-  const grant=publicationGrant(row,input.use,territory,now,input.variant);
+  const grant=bindSampleGrant(publicationGrant(row,input.use,territory,now,variant),row,sample);
   return {state:'ready',edition:summary(row),grant,artifacts:descriptors(row.bundle)};
  }
- if(!hashID(input.editionID)||typeof input.generation!=='string'||!/^[1-9]\d{0,18}$/.test(input.generation)||input.use==='play'&&!input.variant)fail();
+ if(!hashID(input.editionID)||typeof input.generation!=='string'||!/^[1-9]\d{0,18}$/.test(input.generation)||input.use==='play'&&!variant)fail();
  if(action==='prepared_artifact'&&!hashID(input.artifactID))fail();
  if(input.songID!==undefined){
   if(!licensedSongID(input.songID))fail();
-  if(input.use!=='read'||input.variant!==undefined)fail('variant_unavailable',403);
+  if(input.use!=='read'||variant!==undefined)fail('variant_unavailable',403);
   const current=await store.lookupReading(input.songID,{descriptors:false});
   if(!current?.bundle.recordingHash||current.bundle.songID!==input.songID)fail('prepared_unavailable',404);
   publicationGrant(current,'read',territory,now);
@@ -46,11 +48,13 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
  if(!row)fail('prepared_unavailable',404);
  if(row.bundle.recordingHash?input.songID!==row.bundle.songID:input.songID!==undefined)fail('variant_unavailable',403);
  // Withdrawal takes precedence over a stale generation: callers must close the page.
- const grant=publicationGrant(row,input.use,territory,now,input.variant);
+ const grant=bindSampleGrant(publicationGrant(row,input.use,territory,now,variant),row,sample);
  if(String(row.generation)!==input.generation)fail('publication_changed',409);
- if(input.variant){const latest=await store.lookup(input.variant,{descriptors:false});if(!latest||latest.bundle.editionID!==row.bundle.editionID)fail('publication_changed',409);}
+ if(variant){const latest=await store.lookup(variant,{descriptors:false});if(!latest||latest.bundle.editionID!==row.bundle.editionID)fail('publication_changed',409);}
  if(action==='prepared_grant')return {state:'ready',grant,artifacts:descriptors(row.bundle)};
  const value=row.bundle.artifacts.find(a=>a.id===input.artifactID);
  if(!value)fail('artifact_unavailable',404);
- return {state:'ready',grant,artifact:value};
+ const artifact=sample&&value.kind==='document'
+  ?{...value,spotifyDocument:spotifyDocument(value,sample)}:value;
+ return {state:'ready',grant,artifact};
 }

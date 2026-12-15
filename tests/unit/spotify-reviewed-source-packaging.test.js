@@ -11,3 +11,10 @@ test('both deployed lyric entrypoints trace the independent Spotify review regis
   assert.ok(fileList.has('api/data/spotify-reviewed-sources.json'),entry+' must retain the reviewed source data');
  }
 });
+
+test('both prepared content functions trace the verified Spotify samples',async()=>{
+ for(const entry of ['api/song-library.js','api/shared-prepared-content.js']){
+  const {fileList}=await nodeFileTrace([entry],{base:process.cwd()});
+  assert.ok(fileList.has('api/data/spotify-starters.json'),entry+' must retain the verified sample map');
+ }
+});

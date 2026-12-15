@@ -77,3 +77,9 @@ test('both release observations can be retraced from the receipt', () => {
     }
   }
 });
+
+test('the deployed sample map contains exactly the verified Spotify IDs, songs and clocks',()=>{
+  const map=readJSON('../../api/data/spotify-starters.json');
+  assert.deepEqual(map,Object.fromEntries(entries.filter(e=>e.status==='verified').map(({starterId,spotify})=>
+    [spotify.id,{songID:starterId,durationMS:spotify.durationMs}])));
+});
