@@ -2357,6 +2357,48 @@
     "latency": "recorded",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-6Ca48UTggzmfqE45NrzDm5-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/6Ca48UTggzmfqE45NrzDm5",
+   "report": {
+    "date": "2026-12-15",
+    "summary": "Spotify landscape Karaoke reported the lyrics service unavailable, despite a working QQ preview for 陈雪凝. App Remote identity reconstructed from Spotify and the screenshot."
+   },
+   "request": {
+    "recording": {
+     "version": 3,
+     "provider": "spotify",
+     "item_id": "6Ca48UTggzmfqE45NrzDm5",
+     "metadata": {
+      "origin": "spotify",
+      "observation": "app_remote",
+      "artists_complete": false,
+      "title": "绿色",
+      "artists": [
+       "Shirley Chen"
+      ],
+      "artist_ids": [
+       "7hhBMsiz3xH2GHj7tbRpgW"
+      ],
+      "album": "绿色",
+      "duration_ms": 269590
+     }
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:228849602",
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-6Ca48UTggzmfqE45NrzDm5-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-15T07:58:07.892Z",
+    "backendCommit": "9fdd61d49add2b1ad3ca1c17b29330759d9e172a",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {

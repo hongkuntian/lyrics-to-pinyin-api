@@ -12,7 +12,7 @@ import {BoundedCache} from '../utils/bounded-cache.js';
 import {neteaseTitleEvidence,neteaseDescriptiveTitleMatches} from '../utils/netease-title-evidence.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {isNeteaseMetadataRow} from '../utils/netease-metadata.js';
-import {ambiguousBilingualProfile,bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,identityEligible,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
+import {SPOTIFY_ARTIST_LINK_POLICY,ambiguousBilingualProfile,bilingualArtistCandidate,buildBilingualArtistEvidence,hasBilingualArtistRequest,buildArtistAliasEvidence,buildArtistIdentityEvidence,identityEligible,recoveredArtistNames,recoverySearchTitle} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,SPOTIFY_REVIEWED_SOURCE_CAPABILITY} from '../utils/spotify-reviewed-source.js';
 const performerIDs=raw=>Array.isArray(raw?.artists)&&raw.artists.length>0&&raw.artists.length<=3
  &&raw.artists.every(p=>/^[1-9]\d{0,19}$/.test(String(p.id)))
@@ -606,7 +606,8 @@ export class NeteaseAPI extends BaseMusicAPI {
       }
       if(evidence) {
         song.artistAliasEvidence=evidence;
-        if(recordingScore(song,request)>=0)
+        // A reviewed artist link requires each provider's own performer IDs.
+        if(evidence.policy!==SPOTIFY_ARTIST_LINK_POLICY&&recordingScore(song,request)>=0)
           context.onVerifiedArtistCredits?.({names:performers.map(p=>p.name),aliases:recoveredArtistNames(song,request)});
       }
     }

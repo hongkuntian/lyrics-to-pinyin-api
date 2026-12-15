@@ -1,3 +1,4 @@
+import {createRequire} from 'node:module';
 import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
 import {simplifyRecordingScript} from './recording-script.js';
@@ -5,6 +6,7 @@ import {validArtistIdentity} from './artist-identities.js';
 import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY,recoveredReviewedSpotifyNames} from './spotify-reviewed-source.js';
 import {ARTIST_DISCOVERY_CAPABILITY,recoveredDiscoveryNames,validDiscoveryIdentity} from './artist-discovery.js';
 
+export const SPOTIFY_ARTIST_LINK_POLICY='spotify-provider-artist-link-1';
 export const ARTIST_ALIAS_RECOVERY_POLICY='artist-alias-recovery-1';
 // Evidence from the reviewed Spotify source registry; `recoveredArtistNames`
 // still has to verify it against the request and the fresh source.
@@ -161,6 +163,7 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
 export function recoveredArtistNames(song,request) {
   try {
     const e=song.artistAliasEvidence;
+    if(e?.policy===SPOTIFY_ARTIST_LINK_POLICY)return same(e,linkedEvidence(song,request))?[...request.creditedArtistNames]:null;
     if(e?.policy===BILINGUAL_ARTIST_POLICY)return recoveredBilingualNames(song,request,e);
     if(e?.policy===ARTIST_DISCOVERY_CAPABILITY)return recoveredDiscoveryNames(song,request);
     if(e?.policy===SPOTIFY_REVIEWED_SOURCE_CAPABILITY)return recoveredReviewedSpotifyNames(song,request);
@@ -267,10 +270,43 @@ function identitySource(song,request) {
   if(song.source==='qq'&&!sameIdentityAlbum(song,request))source.subtitle=song.subtitle;
   return source;
 }
+// An artist link supplies only a missing provider ID. It is never an
+// alias by text, a track selection, or permission to change a release.
+const require=createRequire(import.meta.url);
+const artistLinks=require('../data/spotify-artist-links.json').map(Object.freeze);
+export function spotifyArtistLink(request) {
+  if(request?.recordingProvider!=='spotify'||!text(request.album)||request.creditedArtistIDs?.length!==1
+    ||request.creditedArtistNames?.length!==1)return null;
+  return artistLinks.find(link=>request.creditedArtistIDs[0]===link.spotifyID
+    &&request.creditedArtistNames[0]===link.spotifyName)??null;
+}
+function linkedEvidence(song,request) {
+  const link=spotifyArtistLink(request);
+  if(!link||!identityEligible(song,request)||song.artist!==link.nativeName
+    ||!same(song.creditedArtistNames,[link.nativeName])||!same(song.creditedArtistIDs,[link[song.source+'ID']])
+    ||!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)
+    ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title))return null;
+  // QQ reports whole seconds. A floored interval cannot justify even a
+  // one-second shift. NetEase reports milliseconds.
+  if(song.source==='qq') {
+    if(!same(song.creditedArtistMIDs,[link.qqMID])||song.duration!==Math.floor(request.duration))return null;
+  } else if(Math.abs(song.duration-request.duration)>0.5)return null;
+  return {version:1,policy:SPOTIFY_ARTIST_LINK_POLICY,source:sourceSignature(song),
+    request:{...requestSignature(request),complete:request.creditedArtistsComplete}};
+}
 export function buildArtistIdentityEvidence(song,performers,request,profiles,identities) {
-  if(!identityEligible(song,request)||!Array.isArray(performers)||!Array.isArray(identities)||identities.length>3)return null;
+  if(!identityEligible(song,request)||!Array.isArray(performers)||!Array.isArray(identities)||identities.length>4)return null;
   const entries=performers.map(p=>({id:String(p.id),...(song.source==='qq'?{mid:p.mid}:{}),name:p.name,names:(profiles.get(String(p.id))??[p.name]).slice(0,32)}));
   if(!validPerformers(entries,song))return null;
+  const link=spotifyArtistLink(request);
+  const linked=link&&identities.some(v=>same(v,link));
+  if(identities.length>3&&!linked)return null;
+  if(linked) {
+    // A positive external claim takes precedence, including a conflict.
+    const claims=identities.filter(v=>v?.spotifyArtistID===link.spotifyID)
+      .flatMap(v=>(song.source==='qq'?v.qqSingerMIDs:v.neteaseArtistIDs)??[]);
+    if(!claims.length)return linkedEvidence(song,request);
+  }
   const matches=identityAssignments(entries,request,identities,song.source);
   if(matches.length!==1||!matches[0].some(p=>p.rule==='catalog_artist_identity'))return null;
   return {version:1,policy:song.source==='qq'?QQ_ARTIST_ID_ALIAS_POLICY:ARTIST_ID_ALIAS_POLICY,source:identitySource(song,request),request:requestSignature(request),performers:matches[0]};

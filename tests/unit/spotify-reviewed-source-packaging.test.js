@@ -8,6 +8,7 @@ test('both deployed lyric entrypoints trace the independent Spotify review regis
   const {fileList}=await nodeFileTrace([entry],{base:process.cwd()});
   assert.ok(fileList.has('api/utils/spotify-reviewed-source.js'),entry);
   assert.ok(fileList.has('api/utils/artist-discovery.js'),entry+' must retain automatic artist discovery');
+  assert.ok(fileList.has('api/data/spotify-artist-links.json'),entry+' must retain provider artist links');
   assert.ok(fileList.has('api/data/spotify-reviewed-sources.json'),entry+' must retain the reviewed source data');
  }
 });

@@ -76,6 +76,8 @@ test('a NetEase row admitted by an App Remote artist ID\'s identity leaves no so
  const target=complete=>({recordingProvider:'spotify',creditedArtistsComplete:complete,artist:'A-Mei Chang',title:'聽海',album:'BAD BOY',duration:318.333});
  const hint=(evidence,complete)=>cache.hint(context,{api:{name:'NeteaseAPI'},song:{...song,...(evidence?{artistAliasEvidence:{policy:evidence}}:{})},target:target(complete)},2).hints;
  assert.deepEqual(hint('artist-id-alias-recovery-1',false),[]);
+ assert.deepEqual(hint('spotify-provider-artist-link-1',false),[]);
+ assert.equal(hint('spotify-provider-artist-link-1',true)[0].id,'42');
  assert.equal(hint('artist-id-alias-recovery-1',true)[0].id,'42');
  assert.equal(hint(null,false)[0].id,'42');
 });

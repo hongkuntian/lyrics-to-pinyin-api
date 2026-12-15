@@ -7,7 +7,7 @@ import {decryptQRC} from '../utils/vendor/qq-qrc-codec.js';
 import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
 import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
-import {buildArtistIdentityEvidence,qqIdentityRelease} from '../utils/artist-alias-recovery.js';
+import {buildArtistIdentityEvidence,qqIdentityRelease,spotifyArtistLink} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource,validReviewedClockSheet} from '../utils/spotify-reviewed-source.js';
 import {needsTimingDiscovery} from '../utils/lyric-selection.js';
 import {qualifyLyricTiming} from '../utils/timing-plausibility.js';
@@ -994,7 +994,7 @@ async function searchTitleRecords(queryTitle,request,context,state,records,respo
  let songs;
  // Work that may answer for a legacy search that fails or stalls
  // (legacyOrHedge):
- // - the theme recovery (state.hedge) of a theme title's first search that
+ // - the recovery (state.hedge) of a first search that
  //   holds nothing it could select or refuse;
  // - a rerun of this search with its deferred Smartbox hints
  //   (deferredAnswer). A search with a deferred answer holds no row, so a
@@ -1048,18 +1048,24 @@ export class QQMusicAPI extends BaseMusicAPI {
   // the fresh read no longer matches the review.
   if(reviewedID){const {song,lyrics}=await this.getRecording(reviewedID,request);if(!reviewedSpotifySource(song,request))throw mismatch();song.lyricsData=lyrics;return song;}
   // QQ's queries for the request title are unchanged. Only when they select
-  // no row, a Spotify title with a dash theme description is searched once
-  // more without it, under the same gates and inside QQ's own deadline
+  // no row, retry once without a dash theme description or with the linked
+  // singer's search spelling, under the same gates and inside QQ's own deadline
   // (optionalIdentityWork). A recovery that finds nothing, fails or runs out
   // of time leaves the first search's answer. When the first search holds
   // nothing it could select or refuse, a failed legacy search is a discovery
   // miss, and a slow one has the recovery started beside it (legacyOrHedge).
   const state={unresolved:false,excluded:new Set(),fresh:new Map(),failed:new Map()};
-  const recoveryTitle=themeRecoveryTitle(title,request);
+  const theme=themeRecoveryTitle(title,request);
+  // Native spelling changes only the query. Keep the original request for
+  // ranking and exact-ID verification, including after a slow first search.
+  const native=!theme&&!context.artistSearchNames&&typeof context.resolveArtistIdentities==='function'
+   ?spotifyArtistLink(request)?.nativeName:null;
+  const recoveryTitle=theme||(native?title:null);
   // The recovery search starts from what the first search learned per ID
   // (recoveryState). The identity is read through the acquisition's shared
   // lookup, as before.
-  const recover=(child,facts,markerAlbums)=>searchTitleRoute(recoveryTitle,{...request,signal:child.signal},child,recoveryState(facts,markerAlbums));
+  const recover=(child,facts,markerAlbums)=>searchTitleRoute(recoveryTitle,{...request,signal:child.signal},
+   native?{...child,artistSearchNames:[native]}:child,recoveryState(facts,markerAlbums));
   // A recovery started beside a slow legacy search (legacyOrHedge) reads into
   // its own copy of the album results, so stopping it never leaves a stopped
   // read for another search.

@@ -1493,6 +1493,82 @@
         "rows": 30,
         "metadataOnly": true
       }
+    },
+    {
+      "caseID": "spotify-6i2lPTXmSUsJ2x7NMzsLeG-app-remote",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/6i2lPTXmSUsJ2x7NMzsLeG",
+      "metadataEvidence": "Public Spotify track and embed reconstructed as App Remote with the observed primary artist ID. Cross-provider recovery check for an unpinned release.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "6i2lPTXmSUsJ2x7NMzsLeG",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "你的酒馆对我打了烊",
+            "artists": [
+              "Shirley Chen"
+            ],
+            "artist_ids": [
+              "7hhBMsiz3xH2GHj7tbRpgW"
+            ],
+            "album": "你的酒馆对我打了烊",
+            "duration_ms": 251428
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-6i2lPTXmSUsJ2x7NMzsLeG-app-remote",
+        "observedAt": "2026-12-15",
+        "source": {
+          "provider": "QQMusicAPI",
+          "itemID": "228859369",
+          "timing": "qq:228859369:qrc"
+        },
+        "rows": 36,
+        "metadataOnly": true
+      }
+    },
+    {
+      "caseID": "spotify-1VqdJfu2R0jnR1VGrTpqEB-app-remote",
+      "platform": "spotify",
+      "catalogURL": "https://open.spotify.com/track/1VqdJfu2R0jnR1VGrTpqEB",
+      "metadataEvidence": "Public Spotify track and embed reconstructed as App Remote with the observed primary artist ID. Cross-provider recovery check for an unpinned release.",
+      "request": {
+        "recording": {
+          "version": 3,
+          "provider": "spotify",
+          "item_id": "1VqdJfu2R0jnR1VGrTpqEB",
+          "metadata": {
+            "origin": "spotify",
+            "observation": "app_remote",
+            "artists_complete": false,
+            "title": "人生，起起落落落落落？",
+            "artists": [
+              "Firdhaus"
+            ],
+            "artist_ids": [
+              "6fOqdhRNsMQqtwRwgo3NUv"
+            ],
+            "album": "人生，起起落落落落落？",
+            "duration_ms": 254067
+          }
+        }
+      },
+      "availabilityEvidence": {
+        "fromCaseID": "spotify-1VqdJfu2R0jnR1VGrTpqEB-app-remote",
+        "observedAt": "2026-12-15",
+        "source": {
+          "provider": "NeteaseAPI",
+          "itemID": "1994534364",
+          "timing": "netease:1994534364:yrc"
+        },
+        "rows": 45,
+        "metadataOnly": true
+      }
     }
   ]
 }

@@ -1,3 +1,4 @@
+import {spotifyArtistLink} from './artist-alias-recovery.js';
 import {withLyricsDelivery} from './lyrics-delivery.js';
 import {logLookup} from './lookup-diagnostics.js';
 import {NETEASE_ACQUISITION_CACHE_CAPABILITY} from './netease-yrc.js';
@@ -89,7 +90,8 @@ export function createSpotifyLyricsService(dependencies={}) {
       const r=spotifyRecording(body.recording),target=spotifySearchRequest(r),requestHash=spotifyRequestHash(r);
       // Only the explicitly capable client can decode a cross-release timing proof.
       const sourceVersion=options.lyric_sources_version??1;
-      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
+      const link=spotifyArtistLink(target);
+      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       // diagnose-song reads this response's production cache entry by the same key.
       observeResponseKeyFn?.(key);
       const send=result=>{
@@ -156,7 +158,11 @@ export function createSpotifyLyricsService(dependencies={}) {
               :localization?{...target,artist:localization.names.join(' & '),creditedArtistNames:localization.names}:target;
             const searchTarget={...localized,...(target.creditedArtistIDs?{resolveArtistIdentities:async options=>{
               const snapshots=[...await identities.read(options),...(localization?.discovery?.identities??[])];
-              return [...new Map(snapshots.map(v=>[v.fingerprint,v])).values()];
+              const unique=[...new Map(snapshots.map(v=>[v.fingerprint,v])).values()];
+              // The provider must bind its own artist IDs. Never expose a
+              // reviewed link to general name discovery or the LRCLIB path.
+              if(link&&['netease','qq'].includes(independentProvider(api.name)))unique.push(link);
+              return unique;
             }}:{})};
             const {artist,title,...context}=searchTarget;
             if(api.name==='LRCAPI')context.deferTimingSearch=search=>{deferred=search;};

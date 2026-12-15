@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {QQMusicAPI} from '../../api/music-apis/qq.js';
 import assert from 'node:assert/strict';
 import {createMusicRomanizeService,SELECTION_REVISION} from '../../api/music-romanize.js';
 import {lyricLoader} from '../../api/song-library.js';
@@ -163,4 +164,33 @@ test('reviewed Spotify language guards reject fresh and cached wrong-language so
   const restored=await call(createSpotifyLyricsService({...dependencies,redis:{},getCachedFn:async()=>({response:stale,candidate:source}),setCachedFn:async()=>{},waitUntilFn:p=>p.catch(()=>{})}),{recording:r});
   assert.equal(restored.statusCode,200);assert.equal(searches,1);
   assert.equal(restored.body.lines[0].original,'君の声が聞こえる');
+});
+
+test('a linked Spotify artist retries QQ by native name without changing the required credit or leaking it to LRCLIB',async()=>{
+ const title='没那么喜欢',artist='Shirley Chen',id='7hhBMsiz3xH2GHj7tbRpgW';
+ const request={version:3,provider:'spotify',item_id:'5i91rsjIBegYW3Fi3Z1lB3',metadata:{origin:'spotify',observation:'app_remote',
+  artists_complete:false,title,album:title,artists:[artist],artist_ids:[id],duration_ms:245687}};
+ const calls=[],keys=[],queries=[],qq=new QQMusicAPI();
+ const fetchFn=async url=>{
+  const params=new URL(url).searchParams;
+  queries.push(params.get('key')??params.get('w'));
+  return {ok:true,json:async()=>({code:0,data:{song:{count:0,itemlist:[],list:[]}}})};
+ };
+ const providers=['QQMusicAPI','LRCAPI'].map(name=>({name,supportsVocalTiming:name==='QQMusicAPI',
+  async searchSong(observed,title,context) {
+   const identities=await context.resolveArtistIdentities({signal:context.signal});
+   calls.push({name,observed,required:context.creditedArtistNames,search:context.artistSearchNames,linked:identities.some(link=>link.spotifyID===id)});
+   return name==='QQMusicAPI'?qq.searchSong(observed,title,{...context,fetchFn}):null;
+  }}));
+ const service=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>providers,logger:{info(){},error(){}},
+  resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>null,observeResponseKeyFn:key=>keys.push(key)});
+ const response=createMockRes();
+ await service(createMockReq({body:{recording:request,options:{lyric_sources_version:3}}}),response);
+ assert.deepEqual(queries,[title+' '+artist,artist+' '+title,title+' 陈雪凝','陈雪凝 '+title]);
+ assert.equal(response.statusCode,404);
+ assert.deepEqual(calls.filter(c=>c.name==='LRCAPI').map(c=>c.search),[undefined]);
+ for(const call of calls){
+  assert.equal(call.observed,artist);assert.deepEqual(call.required,[artist]);assert.equal(call.linked,call.name==='QQMusicAPI');
+ }
+ assert.ok(keys[0].endsWith(':artist-link-1'));
 });

@@ -225,7 +225,7 @@ the normal recording/version/duration/ISRC/explicitness checks remain, and this
 recovery additionally requires matching album metadata. Provider artist IDs and
 the original catalog artist IDs are retained in separate source/request evidence.
 
-QQ requires a direct non-deprecated `P10410` singer MID claim, not profile-name
+Automatic Wikidata recovery for QQ requires a direct non-deprecated `P10410` singer MID claim, not profile-name
 corroboration. Every aliased contributor must have that exact MID in fresh
 `get_song_detail_yqq` data. Search labels alone cannot authorize recovery. QQ
 legacy search candidates that pass the unchanged non-artist and album gates
@@ -273,3 +273,38 @@ The maintained discovery corpus carries real Spotify artist IDs only when the
 exact track's complete ordered contributor names agreed with the frozen request.
 No title search supplied an artist ID. Live provider availability and metadata
 matching are separate from acoustic or physical-device timing verification.
+
+## Reviewed links for missing provider IDs
+
+When the public identity graph lacks a provider ID, a verified artist link in
+`api/data/spotify-artist-links.json` can supply it across releases. The link joins
+one Spotify artist ID and its observed spelling to one native credit with a
+NetEase artist ID and a QQ singer ID and MID. Keep each endpoint unique. Check
+both spellings independently and verify the IDs on multiple distinct releases
+before adding a link. No title, track ID, lyric sheet or offset belongs here.
+
+Only QQ and NetEase receive these links. They run their normal searches and
+tie handling. On a discovery miss, QQ can use its one existing retry to search
+the linked native spelling when no theme-title retry applies. The original
+credit remains required. A public provider ID takes precedence over a link.
+The reviewed path requires one observed Spotify artist with ID, one source
+performer, exact provider identifiers and native credit, matching normalized
+title and release, and all ordinary version, rating and ISRC checks. QQ must
+return the singer IDs in fresh details and its interval must equal the Spotify
+duration rounded down to whole seconds. NetEase must be within 500 ms. The
+server rechecks the link and both signatures on cache and library reads.
+Keep recording-specific exceptions for independently reviewed differences
+such as bilingual album titles or different playback clocks.
+
+Checks on 2026-12-15 used these independent credits and releases.
+
+* Spotify's English and Simplified Chinese catalog labels for artist
+  `7hhBMsiz3xH2GHj7tbRpgW` were Shirley Chen and 陈雪凝. 你的酒馆对我打了烊
+  (QQ 228859369, NetEase 1341964346) and 灰姑娘 (QQ 231979025, NetEase
+  1956236291) identified the same performer on each service. The reported 绿色
+  is a separate regression case.
+* Firdhaus and 菲道尔 share the reciprocal MusicBrainz and Wikidata identity
+  Q110108409 for Spotify artist `6fOqdhRNsMQqtwRwgo3NUv`. The QQ singer on
+  阿拉斯加海湾 (272655698) also performed 我們都是第一次做人 (458535301).
+  NetEase credited the same artist ID on 阿拉斯加海湾 (1441758913) and
+  人生，起起落落落落落？ (1994534364).
