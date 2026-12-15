@@ -2399,6 +2399,35 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "apple-541857030-ca",
+   "platform": "apple",
+   "catalogURL": "https://music.apple.com/ca/song/541857030",
+   "report": {
+    "date": "2026-12-15",
+    "summary": "On returning and resuming Encounter, Apple Music audio continued but the player lost the loaded lyrics and cover."
+   },
+   "request": {
+    "catalog_id": "541857030",
+    "artist": "Yanzi Sun",
+    "title": "Encounter",
+    "album": "The Moment",
+    "duration": 209.76,
+    "storefront": "ca",
+    "account_storefront": "ca",
+    "isrc": "TWA530355702"
+   },
+   "expect": {
+    "outcome": "readable"
+   },
+   "cassette": "tests/fixtures/provider-cassettes/apple-541857030-ca.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-15T08:35:18.807Z",
+    "backendCommit": "ccda53b342e3feedfe6d12762c160f9ea84388f3",
+    "latency": "instant",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
