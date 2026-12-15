@@ -2223,6 +2223,50 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-4qkr8crdLQZUtdlEwJwhtr-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/4qkr8crdLQZUtdlEwJwhtr",
+   "report": {
+    "date": "2026-12-14",
+    "summary": "Mandarin Karaoke combined the decline and omission readings for a negated falling verb. App-side pronunciation regression, keep the measured Mandarin source."
+   },
+   "request": {
+    "recording": {
+     "item_id": "4qkr8crdLQZUtdlEwJwhtr",
+     "version": 3,
+     "metadata": {
+      "album": "最后一页",
+      "title": "最后一页",
+      "origin": "spotify",
+      "artists": [
+       "姚晓棠"
+      ],
+      "artist_ids": [
+       "011UpPnnyUWchmKVyFFByL"
+      ],
+      "duration_ms": 223478,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "language": "zh",
+    "dialect": "cmn",
+    "minRows": 38,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-4qkr8crdLQZUtdlEwJwhtr-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-15T02:49:37.217Z",
+    "backendCommit": "b803e8e7cb5419172ea714d67b50d19ca0034553",
+    "latency": "recorded",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
