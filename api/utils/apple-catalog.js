@@ -67,6 +67,10 @@ export function createAppleCatalog({teamID,keyID,privateKey,fetchFn,now=Date.now
    const page=await get(`catalog/${storefront}/search?${new URLSearchParams({term,types:'songs',limit:'10',include:'artists'})}`,context);
    return (page.results?.songs?.data??[]).map(song=>item(song,storefront)).filter(Boolean);
   },
+  localizedSongs(ids,storefront,context={}) {
+   if(!ids.length||ids.length>20||!ids.every(id=>/^\d{1,20}$/.test(id)))return [];
+   return songs(storefront,{ids:ids.join(',')},context);
+  },
   async lookup(id,storefront,context={}) {
    const key=storefront+':'+id,cached=context.freshCatalog?null:cache.get(key);if(cached)return cached;
    const items=await songs(storefront,{ids:id},context),value=items.filter(s=>s.catalog_id===id);

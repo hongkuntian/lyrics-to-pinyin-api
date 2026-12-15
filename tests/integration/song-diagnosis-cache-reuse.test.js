@@ -135,7 +135,7 @@ test('Spotify 落砂 keeps lines without native-name discovery, then upgrades to
   requests.push(refresh);
   const player=new traffic.CassettePlayer(cassette,{latency:'instant'});
   // Unavailable native-name discovery must not admit the differently credited QQ row.
-  const serviceOptions=requests.length===1?{resolveArtistDiscoveryFn:async()=>null}:{};
+  const serviceOptions=requests.length===1?{resolveArtistDiscoveryFn:async()=>null,resolveCatalogArtistFn:async()=>[]}:{};
   const result=await acquire(request,{traffic:player,refresh,sourceVersion,serviceOptions});
   assert.deepEqual(player.misses,[]);
   assert.ok(result.response,JSON.stringify(result.error));

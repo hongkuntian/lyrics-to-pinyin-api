@@ -294,7 +294,7 @@ return the singer IDs in fresh details and its interval must equal the Spotify
 duration rounded down to whole seconds. NetEase must be within 500 ms. The
 server rechecks the link and both signatures on cache and library reads.
 Keep recording-specific exceptions for independently reviewed differences
-such as bilingual album titles or different playback clocks.
+such as different playback clocks.
 
 Checks on 2026-12-15 used these independent credits and releases.
 
@@ -308,3 +308,59 @@ Checks on 2026-12-15 used these independent credits and releases.
   阿拉斯加海湾 (272655698) also performed 我們都是第一次做人 (458535301).
   NetEase credited the same artist ID on 阿拉斯加海湾 (1441758913) and
   人生，起起落落落落落？ (1994534364).
+
+## Automatic Spotify artist corroboration
+
+On a miss or an incomplete karaoke result, a solo Latin credit with a Spotify artist ID,
+a Han title and an album can use the independent Apple Music catalog. Existing reviewed
+requests take precedence. This path reads public catalog metadata only. The playing
+recording stays Spotify's, and the words and clocks come from the lyric provider.
+There is no listener token, Apple lyric document or persistent name dictionary.
+
+1. Match the requested title, release and clock within 500 ms, including any ISRC,
+   edition and explicit constraints. Join US and Taiwan catalog entries on item ID,
+   ISRC and clock. Require a single localized performer ID. A different given name
+   needs a unanimous artist search containing the target, a shared surname, the
+   same release, a clock within 50 ms and agreement from both lyric providers below.
+2. On each provider, require two other distinct titles and recordings for the same
+   catalog artist with the same release, edition and clock on each pair. The target
+   cannot vote. A provider needs one consistent native credit and numeric ID,
+   plus the singer MID on QQ. An ambiguous title cannot vote. Conflicting votes
+   invalidate the provider. Public ID claims take precedence.
+3. Search again by native name only on corroborated providers. Recheck the original
+   request, full contributor and version gates, and provider IDs on the actual song.
+   QQ normally truncates to whole seconds. NetEase must be within 500 ms. An ID-bound
+   solo performance with a matching title and this tight clock can omit a trailing
+   English translation of the Han album name. Keep edition labels significant.
+4. A complete synchronized result already in hand supplies a timing check before
+   any alternate can be previewed or saved. Compare the entire normalized text
+   in order. Match line starts at the same character offsets, including repeated
+   verses. Require at least eight common starts from the beginning into the last
+   quarter, the 90th percentile within one second and every start within two seconds.
+   Only this comparison allows a duration gap up to the ordinary three-second limit,
+   with matching album and catalog artist spelling. Keep one provider's whole sheet.
+   Uncertain timing belongs in the app's temporary, untimed suggestion flow.
+
+An incomplete App Remote credit can also omit a guest. A unique QQ duet or a
+localized NetEase credit when the first lookup ends early may prompt a search.
+The hint alone cannot admit either performer. Require the catalog's exact principal
+artist, title with just that guest, release and duration within 50 ms. Storefront
+translations on one item count once if the artist ID agrees. Verify the principal on
+two other solo recordings. Supporting QQ intervals may round either way by less
+than a second. The target must match the truncated second, both singer IDs and MIDs,
+the two native names in order and the unique item from a fresh QQ lookup. Keep solo
+precedence. Only complete measured lyrics qualify. They can replace a line-only
+transcription independently. Replacing another complete measured result additionally
+requires the same normalized words and aligned starts as in step 4.
+
+The optional discovery budget is at most 4.3 seconds inside the existing request deadline.
+Metadata expires after a day in the bounded process cache. Reload rereads it. Failed lookups
+do not replace an available result. The private evidence on a selected recording binds
+the Spotify request, provider IDs, supporting releases and catalog anchor and survives
+JSONB key reordering. Reopening rechecks it. A bare provider ID hint cannot reconstruct
+the evidence. Neither a manual correction nor repeated playback changes these rules.
+
+Run `node --test tests/unit/catalog-artist.test.js tests/unit/qq-artist-identity.test.js`.
+For evaluation, withhold whole artists from the reviewed registries and count unmatched
+queries and failed provider reads. Count a singer link separately from an actual gain
+in aligned words. Challenge candidates with covers, live versions and divergent clocks.

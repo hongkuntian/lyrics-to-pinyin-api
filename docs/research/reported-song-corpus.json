@@ -80,8 +80,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T15:43:25.290Z",
-    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "recordedAt": "2026-12-15T15:51:26.789Z",
+    "backendCommit": "eef48570b2ff81fd12d48c933f9d54622691298d",
     "latency": "instant",
     "faithful": true
    }
@@ -433,8 +433,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-0n7Ij8XEDfYYFRgBQjNjnf.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T15:44:52.368Z",
-    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "recordedAt": "2026-12-15T15:53:27.960Z",
+    "backendCommit": "eef48570b2ff81fd12d48c933f9d54622691298d",
     "latency": "instant",
     "faithful": true
    }
@@ -794,8 +794,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2b3xiEbYupj2QpQPNP9o1R-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T15:45:41.705Z",
-    "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
+    "recordedAt": "2026-12-15T15:52:23.782Z",
+    "backendCommit": "eef48570b2ff81fd12d48c933f9d54622691298d",
     "latency": "instant",
     "faithful": true
    }
@@ -1870,8 +1870,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-wohuainiande-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-13T19:18:05.866Z",
-    "backendCommit": "ea8c5d8d93a0594395ba1ae55e1d7116a095c701",
+    "recordedAt": "2026-12-15T15:52:49.118Z",
+    "backendCommit": "eef48570b2ff81fd12d48c933f9d54622691298d",
     "latency": "instant",
     "faithful": true
    }
@@ -2425,6 +2425,49 @@
    "replay": {
     "recordedAt": "2026-12-15T08:35:18.807Z",
     "backendCommit": "ccda53b342e3feedfe6d12762c160f9ea84388f3",
+    "latency": "instant",
+    "faithful": true
+   }
+  },
+  {
+   "caseID": "spotify-1qBSaLTMebXAga97dSjKuW-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/1qBSaLTMebXAga97dSjKuW",
+   "report": {
+    "date": "2026-12-15",
+    "summary": "Spotify App Remote omitted the featured singer. The stored result had line timing despite a complete QQ duet on the same album."
+   },
+   "request": {
+    "recording": {
+     "item_id": "1qBSaLTMebXAga97dSjKuW",
+     "version": 3,
+     "metadata": {
+      "album": "七年之氧",
+      "title": "小幸运",
+      "origin": "spotify",
+      "artists": [
+       "Tay Kewei"
+      ],
+      "artist_ids": [
+       "7CEGCiUDMO8Xr257mqIJl2"
+      ],
+      "duration_ms": 320227,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:107809352",
+    "minRows": 66,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-1qBSaLTMebXAga97dSjKuW-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-15T17:20:13.047Z",
+    "backendCommit": "67b1a40b1db63bedbdc1ebcf091a5a59d9ec0d6d",
     "latency": "instant",
     "faithful": true
    }

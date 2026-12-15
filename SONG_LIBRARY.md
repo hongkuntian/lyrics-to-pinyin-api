@@ -243,3 +243,63 @@ node scripts/song-library-admin.js migrate --database-config-file ~/.config/lyri
 SELECT name FROM library_schema_migrations WHERE name = '040-starter-song-totals.sql';
 SELECT bool_and(has_table_privilege('lyrica_runtime_v1', 'public.starter_song_totals', p)) FROM unnest(ARRAY['SELECT','INSERT','UPDATE']) AS p; -- true
 ```
+
+## Lyric source feedback
+
+When the automatic lyrics are wrong, a listener can search for lyrics and pick
+another source in the app. These counts show which automatic documents people
+replace and keep replaced, so an operator can find matching problems that
+affect many people. The app decides and deduplicates everything on the device
+(app repository: `docs/design/lyric-source-feedback.md`); the server keeps three
+totals per automatic document.
+
+| Action | Fields | Result |
+| --- | --- | --- |
+| `source_feedback` | `documentID` (64 hex), `sourceHash`, and exactly one of `shown: true` or `kept: "timing"` / `"words"` | `200 {version:1,state:"recorded"}` |
+
+- `shown` adds 1 to the document's `shown`: a device displayed it in the open app.
+- `kept` adds 1 to `kept_timing` or `kept_words`: a device replaced the document
+  with a source the person picked from lyric search, and still had that choice
+  when they came back to the song at least an hour later. `words` means the
+  picked lines differ from the document's; `timing` means the same words with
+  different line or word timing.
+
+The document must be a public automatic document whose current `sourceHash`
+matches. A missing document, or a private selected source (even for its owner),
+is `404 document_not_found`; a different hash is `409 source_changed`;
+anything else malformed, any extra key included, is `400 invalid_request`.
+None of these record anything. The action needs the app session and counts
+toward the per-account rate limit. It reads no lyrics provider, starts no
+generation and spends nothing.
+
+Migration `046-lyric-source-feedback.sql` holds the totals:
+`lyric_source_feedback_totals(document_id, shown, kept_timing, kept_words)`,
+one row per document, keyed to `lyric_documents`. No account, device, address,
+time, search, provider item or lyric is stored; the picked source never leaves
+the device. The runtime login may select, insert and update that table and
+nothing else on it; a runtime login created after 046 gets the same grant from
+the role replay (`scripts/membership-role-grants.js`). Nothing relabels or
+reselects a document from these totals: investigating is an operator's job.
+
+```sh
+node scripts/song-library-admin.js source-feedback --database-config-file <owner config> \
+  [--minimum-shown 20] [--kept-rate 0.1] [--minimum-kept 3]
+```
+
+The command is read-only. It lists up to 100 documents with any kept
+replacement, beside the `lyrics` and `timing` correction reports already filed
+against each, and marks the ones to investigate first:
+`elevated_kept_rate` (at least `minimum-shown` showings and a kept rate of at
+least `kept-rate`) or `kept_with_reports` (at least `minimum-kept` kept
+replacements and at least one lyrics or timing report). Totals can drift from
+true rates: one account can send many events within its rate limit, and a
+showing that failed to send is retried only when the song is shown again.
+
+Deployment order: apply migration 046 with the owner connection, then deploy.
+The production build refuses to continue without the 046 receipt, and the
+migration only adds a table, so the previous backend keeps working in between.
+
+```sql
+SELECT name FROM library_schema_migrations WHERE name = '046-lyric-source-feedback.sql';
+SELECT bool_and(has_table_privilege('lyrica_runtime_v1', 'public.lyric_source_feedback_totals', p)) FROM unnest(ARRAY['SELECT','INSERT','UPDATE']) AS p; -- true
+```

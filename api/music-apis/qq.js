@@ -1,3 +1,4 @@
+import {bilingualRelease} from '../utils/catalog-artist.js';
 import fetch from 'node-fetch';
 import {BaseMusicAPI} from './base.js';
 import {qqLanguageObservations,bindProviderLanguageObservations} from '../utils/provider-language-evidence.js';
@@ -301,7 +302,10 @@ function compatibleVersions(song,request) {
  // A closing dash Douyin label is a description under every policy, as in
  // brackets.
  const theme=value=>typeof value!=='string'?value:spotify?stripThemeDescriptionSuffix(stripDouyinDashDescription(value)):stripDouyinDashDescription(value);
- const left=editionDetails(song.album,{album:true,information}),right=editionDetails(request.album,{album:true});
+ // Only an ID-bound, clock-matched release can treat the caption as
+ // translation. A title descriptor still has to pass below.
+ const translated=spotify&&song.artistAliasEvidence&&qqIdentityRelease(song,request)&&bilingualRelease(song.album,request.album);
+ const left=editionDetails(song.album,{album:true,information}),right=translated?left:editionDetails(request.album,{album:true});
  // A row admitted with language-marker album evidence compares its title
  // without that one bare marker (qqLanguageMarkerTitle).
  const a=editionDetails(theme(qqLanguageMarkerTitle(song,request)??song.title),{information}),b=editionDetails(theme(request.title));
@@ -710,7 +714,16 @@ async function identitySelection(records,request,context,state,responses,failure
  try {
   try{admitted=await recoverArtistIdentities(records,request,context,state,{always:true});}
   catch(error){if(aborted(error))throw error;return null;}
-  if(!admitted.length)return null;
+  if(!admitted.length){
+   // Only a completed, unambiguous search may nominate a duet for a
+   // catalog check. A fresh search must still bind the credit and sheet.
+   if(!early&&!soloOnly&&!state.refused&&!state.unresolved&&context.onUnmatchedDuet
+     &&![...records.values()].some(song=>compatible(song,request))){
+    const rows=identityCandidates(records,request);
+    if(rows.length===1&&rows[0].creditedArtistNames?.length===2)context.onUnmatchedDuet(rows[0]);
+   }
+   return null;
+  }
   // A row with the request's performers alone (admitted here, or compatible
   // without identity evidence, even one QQ has no sheet for) keeps every row
   // that adds performers out.
@@ -790,7 +803,7 @@ async function observedIdentityResult(records,request,context,responses,failures
 // not name (identity evidence with an `additional` performer) is a candidate
 // only when no other row is admitted, as before that rule: a solo row
 // outranks a duet on the same album whatever their IDs or sheets.
-const addsPerformers=song=>song.artistAliasEvidence?.performers?.some(performer=>performer.rule==='additional')===true;
+const addsPerformers=song=>!!song.artistAliasEvidence?.catalog?.duet||song.artistAliasEvidence?.performers?.some(performer=>performer.rule==='additional')===true;
 // A search that ranks any row (`state.refused`) has found its candidates: a
 // later mismatch is a refusal of them, never a discovery miss.
 // The rows selectRecording hydrates: the best-scored compatible rows.

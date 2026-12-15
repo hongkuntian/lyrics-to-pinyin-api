@@ -1,3 +1,4 @@
+import {verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
 import {createRequire} from 'node:module';
 import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
@@ -163,7 +164,11 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
 export function recoveredArtistNames(song,request) {
   try {
     const e=song.artistAliasEvidence;
-    if(e?.policy===SPOTIFY_ARTIST_LINK_POLICY)return same(e,linkedEvidence(song,request))?[...request.creditedArtistNames]:null;
+    if(e?.policy===SPOTIFY_ARTIST_LINK_POLICY) {
+      const link=spotifyArtistLink(request)??verifiedCatalogLink(e,request,song.source);
+      if(!same(e,linkedEvidence(song,request,link)))return null;
+      return [...request.creditedArtistNames,...(link.catalog?.duet?[link.catalog.duet.guest]:[])];
+    }
     if(e?.policy===BILINGUAL_ARTIST_POLICY)return recoveredBilingualNames(song,request,e);
     if(e?.policy===ARTIST_DISCOVERY_CAPABILITY)return recoveredDiscoveryNames(song,request);
     if(e?.policy===SPOTIFY_REVIEWED_SOURCE_CAPABILITY)return recoveredReviewedSpotifyNames(song,request);
@@ -182,6 +187,9 @@ const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&
 // medium. This path still needs an independent Spotify-ID to QQ-MID link.
 export function qqIdentityRelease(song,request) {
   if(sameIdentityAlbum(song,request))return true;
+  if(request.creditedArtistIDs?.length===1&&song.creditedArtistNames?.length===1
+    &&song.duration===Math.floor(request.duration)&&normalizeRecordingText(song.title)===normalizeRecordingText(request.title)
+    &&bilingualRelease(song.album,request.album))return true;
   if(!incompleteCredit(song,request)||request.creditedArtistIDs?.length!==1||song.creditedArtistNames?.length!==1
     ||!text(song.subtitle)||!text(song.album)||!text(song.title)||!text(request.title)||!text(request.album)
     ||!Number.isInteger(song.duration)||song.duration!==Math.floor(request.duration))return false;
@@ -199,8 +207,10 @@ export function qqIdentityRelease(song,request) {
 export function identityEligible(song,request) {
   return request?.recordingProvider==='spotify'&&/^[A-Za-z0-9]{22}$/.test(request.recordingItemID??'')
     &&['netease','qq'].includes(song?.source)&&positiveID(song.id)&&text(song.album)&&text(request.album)
-    // QQ alone also accepts the release-label equivalences.
-    &&(song.source==='qq'?qqIdentityRelease(song,request):normalizedAlbum(song.album)===normalizedAlbum(request.album))
+    // Album translations are considered only with ID evidence and tight clocks.
+    &&(song.source==='qq'?qqIdentityRelease(song,request):normalizedAlbum(song.album)===normalizedAlbum(request.album)
+      ||song.creditedArtistNames?.length===1&&Math.abs(song.duration-request.duration)<=.5
+        &&normalizeRecordingText(song.title)===normalizeRecordingText(request.title)&&bilingualRelease(song.album,request.album))
     &&Array.isArray(request.creditedArtistNames)&&request.creditedArtistNames.length>0&&request.creditedArtistNames.length<=3
     &&request.creditedArtistNames.every(text)&&new Set(request.creditedArtistNames.map(normalizeRecordingText)).size===request.creditedArtistNames.length
     &&Array.isArray(request.creditedArtistIDs)&&request.creditedArtistIDs.length===request.creditedArtistNames.length
@@ -280,32 +290,38 @@ export function spotifyArtistLink(request) {
   return artistLinks.find(link=>request.creditedArtistIDs[0]===link.spotifyID
     &&request.creditedArtistNames[0]===link.spotifyName)??null;
 }
-function linkedEvidence(song,request) {
-  const link=spotifyArtistLink(request);
-  if(!link||!identityEligible(song,request)||song.artist!==link.nativeName
-    ||!same(song.creditedArtistNames,[link.nativeName])||!same(song.creditedArtistIDs,[link[song.source+'ID']])
-    ||!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)
+function linkedEvidence(song,request,link) {
+  if(!link||!identityEligible(song,request))return null;
+  const duet=link.catalog?.duet;
+  if(duet&&!same(catalogDuet(song,request),duet))return null;
+  const names=duet?[link.nativeName,duet.guest]:[link.nativeName];
+  if(song.artist!==names.join(' & ')||!same(song.creditedArtistNames,names)
+    ||!same(song.creditedArtistIDs,[link[song.source+'ID'],...(duet?[duet.guestID]:[])])
+    ||!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
     ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title))return null;
-  // QQ reports whole seconds. A floored interval cannot justify even a
-  // one-second shift. NetEase reports milliseconds.
-  if(song.source==='qq') {
-    if(!same(song.creditedArtistMIDs,[link.qqMID])||song.duration!==Math.floor(request.duration))return null;
-  } else if(Math.abs(song.duration-request.duration)>0.5)return null;
+  if(song.source==='qq'&&!same(song.creditedArtistMIDs,[link.qqMID,...(duet?[duet.guestMID]:[])]))return null;
+  // Only the catalog continuation compares the complete words and their
+  // starts against a previously admitted sheet before allowing a wider gap.
+  if(!tightClock(song,request)&&(link.catalog?.compareClock!==true||normalizedAlbum(song.album)!==normalizedAlbum(request.album)
+    ||normalizeRecordingText(link.catalog.anchor.artist)!==normalizeRecordingText(request.artist)))return null;
   return {version:1,policy:SPOTIFY_ARTIST_LINK_POLICY,source:sourceSignature(song),
+    ...(link.catalog?{catalog:link.catalog,fingerprint:link.fingerprint}:{}),
     request:{...requestSignature(request),complete:request.creditedArtistsComplete}};
 }
 export function buildArtistIdentityEvidence(song,performers,request,profiles,identities) {
   if(!identityEligible(song,request)||!Array.isArray(performers)||!Array.isArray(identities)||identities.length>4)return null;
   const entries=performers.map(p=>({id:String(p.id),...(song.source==='qq'?{mid:p.mid}:{}),name:p.name,names:(profiles.get(String(p.id))??[p.name]).slice(0,32)}));
   if(!validPerformers(entries,song))return null;
-  const link=spotifyArtistLink(request);
+  const link=spotifyArtistLink(request)??identities.map(v=>verifiedCatalogLink(v,request,song.source)).find(Boolean);
   const linked=link&&identities.some(v=>same(v,link));
+  if(linked&&link.catalog&&artistLinks.some(other=>other.spotifyID!==link.spotifyID
+      &&(other[song.source+'ID']===link[song.source+'ID']||song.source==='qq'&&other.qqMID===link.qqMID)))return null;
   if(identities.length>3&&!linked)return null;
   if(linked) {
     // A positive external claim takes precedence, including a conflict.
     const claims=identities.filter(v=>v?.spotifyArtistID===link.spotifyID)
       .flatMap(v=>(song.source==='qq'?v.qqSingerMIDs:v.neteaseArtistIDs)??[]);
-    if(!claims.length)return linkedEvidence(song,request);
+    if(!claims.length)return linkedEvidence(song,request,link);
   }
   const matches=identityAssignments(entries,request,identities,song.source);
   if(matches.length!==1||!matches[0].some(p=>p.rule==='catalog_artist_identity'))return null;

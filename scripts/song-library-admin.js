@@ -8,6 +8,7 @@ import {database} from '../api/utils/song-library/database.js';
 import {SongLibraryStore} from '../api/utils/song-library/store.js';
 import {publishEditorialAnnotations,requeueAnnotation,settleUnknownAnnotationSpend} from '../api/utils/song-library/context-annotations.js';
 import {readingJobs,requeueReading,settleUnknownReadingSpend} from '../api/utils/song-library/generated-readings.js';
+import {sourceFeedbackReport} from '../api/utils/song-library/source-feedback.js';
 import {canonicalTarget} from '../api/utils/song-library/languages.js';
 import {migrateLibrary} from './library-migrations.js';
 import {repairTranslationReuse} from './repair-translation-reuse.js';
@@ -20,7 +21,8 @@ const {values,positionals}=parseArgs({allowPositionals:true,options:{
   'user-daily':{type:'string',default:'10'},'user-monthly':{type:'string',default:'50'},'max-daily':{type:'string',default:'5'},
   unlimited:{type:'boolean'},limited:{type:'boolean'},apply:{type:'boolean'},execute:{type:'boolean'},
   'expected-attempt':{type:'string'},'request-key':{type:'string'},actor:{type:'string'},reason:{type:'string'},
-  'database-config-file':{type:'string'},'annotation-file':{type:'string'},'actual-usd':{type:'string'}
+  'database-config-file':{type:'string'},'annotation-file':{type:'string'},'actual-usd':{type:'string'},
+  'minimum-shown':{type:'string'},'kept-rate':{type:'string'},'minimum-kept':{type:'string'}
 }});
 const dollars=value=> {
   if(typeof value!=='string'||!/^\d+(\.\d{1,6})?$/.test(value))throw new Error('Specify an explicit nonnegative USD amount.');
@@ -125,10 +127,15 @@ try {
     console.log(JSON.stringify({userID:values.id,unlimitedGeneration:values.unlimited===true}));
   } else if(command==='usage') {
     console.log(JSON.stringify({usage:await store.usage(),budget:await store.budget()}));
+  } else if(command==='source-feedback') {
+    // Read-only: kept manual replacements per automatic document beside its correction reports.
+    const number=(name,parse)=>values[name]===undefined?undefined:parse(values[name]);
+    console.log(JSON.stringify(await sourceFeedbackReport(db,{minimumShown:number('minimum-shown',Number),keptRate:number('kept-rate',Number),
+      minimumKept:number('minimum-kept',Number)}),null,2));
   } else if(command==='reports') {
     const result=await db.query('SELECT id,document_id,translation_id,source_id,category,detail,status,created_at FROM correction_reports ORDER BY created_at DESC LIMIT 100');
     console.log(JSON.stringify(result.rows,null,2));
-  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, publish-annotations, retry-annotations, annotation-reports, annotation-jobs, settle-annotation-spend, pronunciation-jobs, settle-pronunciation-spend, retry-pronunciation.');
+  } else throw new Error('Commands: migrate, repair-translations, retry-translation, run-translation, configure, configure-emergency, configure-reviews, configure-publication, disable, disable-user, revoke-sessions, revoke-key, user, user-access, usage, reports, source-feedback, publish-annotations, retry-annotations, annotation-reports, annotation-jobs, settle-annotation-spend, pronunciation-jobs, settle-pronunciation-spend, retry-pronunciation.');
 } catch(error) {
   // Never print connection strings, tokens, provider bodies or driver diagnostics.
   console.error(error.code??'admin_command_failed');process.exitCode=1;

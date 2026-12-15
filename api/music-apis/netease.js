@@ -71,6 +71,13 @@ const corroborationPlans=new WeakMap();
 export class NeteaseAPI extends BaseMusicAPI {
   constructor() { super('NeteaseAPI',['zh','yue','en','ja','ko','ru']); this.supportsVocalTiming=true; this.languageAgnosticDiscovery=true; this.baseURL='https://netease-cloud-music-api-gules-mu.vercel.app'; this.artistAliases=new BoundedCache({limit:128,ttlMs:86400000}); }
   supportsLanguage(language) { return typeof language==='string'&&/^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/.test(language); }
+  async searchArtistReleases(name,context) {
+    const data=await fetchJSON(`${this.baseURL}/search?limit=30&keywords=${encodeURIComponent(simplifyRecordingScript(name))}`,context);
+    if(data.code!==200)return [];
+    return (data.result?.songs??[]).filter(row=>row.originCoverType!==2&&row.artists?.length===1)
+      .map(row=>({id:String(row.id),title:row.name,album:row.album?.name,duration:row.duration/1000,isrc:row.isrc,
+        artist:row.artists[0].name,creditedArtistNames:[row.artists[0].name],creditedArtistIDs:[String(row.artists[0].id)]}));
+  }
   async searchSong(artist,title,context={}) {
     context.signal?.throwIfAborted();
     const request={artist,title,...context},records=new Map(),profiles=new Map(),hydrated=new Set();

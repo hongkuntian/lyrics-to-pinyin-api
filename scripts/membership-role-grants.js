@@ -41,6 +41,12 @@ export async function replayMembershipRoleGrants(db) {
     .filter(match=>match[1].includes('pg_roles')&&match[1].includes('GRANT '));
   if(starterMatches.length!==1)throw new Error('membership_privilege_block_mismatch');
   blocks.push(starterMatches[0][1]+';');
+  // Lyric source feedback totals: the same three rights.
+  const feedbackSQL=await readFile(new URL('../db/046-lyric-source-feedback.sql',import.meta.url),'utf8');
+  const feedbackMatches=[...feedbackSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)]
+    .filter(match=>match[1].includes('pg_roles')&&match[1].includes('GRANT '));
+  if(feedbackMatches.length!==1)throw new Error('membership_privilege_block_mismatch');
+  blocks.push(feedbackMatches[0][1]+';');
   // Prepared content: read-only tables, relation-guarded for historical fixtures.
   const preparedSQL=await readFile(new URL('../db/041-prepared-editions.sql',import.meta.url),'utf8');
   const preparedMatches=[...preparedSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)]

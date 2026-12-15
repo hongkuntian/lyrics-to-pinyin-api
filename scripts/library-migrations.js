@@ -31,6 +31,8 @@ migrationNames.push('043-shared-allowance.sql');
 migrationNames.push('044-context-annotations.sql');
 // Generated pronunciation profiles (ar-latin): one shared job per lyric source and its spend kind.
 migrationNames.push('045-generated-readings.sql');
+// Lyric source feedback: shown and kept-replacement totals per automatic document, no account data.
+migrationNames.push('046-lyric-source-feedback.sql');
 export async function migrateLibrary(database,{expectedPending}={}) {
   return database.transaction(async db=> {
     await db.query("SET LOCAL lock_timeout='5s'");

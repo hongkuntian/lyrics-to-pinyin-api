@@ -35,6 +35,10 @@ test('song library document, job, translation, status, report and error follow t
   assert.deepEqual(status.translation,ready.translation);
   await call({action:'report',documentID:document.id,translationID:ready.translation.id,sourceID:'L0001',category:'translation',detail:'Review the meaning.'});
   await call({action:'invalid'});
+  // Lyric source feedback: shown and kept totals for the automatic document.
+  assert.deepEqual(await call({action:'source_feedback',documentID:document.id,sourceHash:document.sourceHash,shown:true}),{version:1,state:'recorded'});
+  assert.deepEqual(await call({action:'source_feedback',documentID:document.id,sourceHash:document.sourceHash,kept:'words'}),{version:1,state:'recorded'});
+  assert.deepEqual(await call({action:'source_feedback',documentID:document.id,sourceHash:document.sourceHash,kept:'lyrics'}),{version:1,code:'invalid_request'});
   // Starter songs: the pool in a server-chosen order, then what was shown and picked.
   const {starters}=await call({action:'starters',languages:['yue','es']});
   assert.deepEqual(starters.map(entry=>entry.language),['yue','es']);

@@ -67,7 +67,8 @@ export function createVerifiedContextCache({redis,getFn=getCached,setFn=setLyric
    // with none.
    // NetEase admits identity evidence for an App Remote credit only after
    // searching (`appRemoteIdentityRecording`), never from an exact-ID read.
-   if(candidate.target?.creditedArtistsComplete===false&&(candidate.api.name==='QQMusicAPI'&&candidate.song.artistAliasEvidence
+   // Catalog links are rebuilt during discovery, never on a direct ID read.
+   if(candidate.song.artistAliasEvidence?.catalog||candidate.target?.creditedArtistsComplete===false&&(candidate.api.name==='QQMusicAPI'&&candidate.song.artistAliasEvidence
      ||candidate.api.name==='NeteaseAPI'&&[ARTIST_ID_ALIAS_POLICY,SPOTIFY_ARTIST_LINK_POLICY].includes(candidate.song.artistAliasEvidence?.policy)))return {...context,metadata,hints:[]};
    return {...context,metadata,hints:[{provider:candidate.api.name,id:String(candidate.song.id),signature:sourceSignature(candidate.song),target:sourceTarget(candidate.target),
      ...(context.kind==='spotify'&&candidate.api.name==='NeteaseAPI'&&candidate.song.artistAliasEvidence?.policy===BILINGUAL_ARTIST_POLICY

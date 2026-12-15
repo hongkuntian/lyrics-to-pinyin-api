@@ -1591,7 +1591,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "A starter_event (shown or picked) was added to the song totals. Nothing about the caller is stored."
+      "description": "A starter_event (shown or picked) was added to the song totals, or a source_feedback event (shown, or kept timing or words) to an automatic document's totals. Nothing about the caller is stored."
     }
   ]
 }

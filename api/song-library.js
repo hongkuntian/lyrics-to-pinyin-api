@@ -25,6 +25,7 @@ import {admitLibraryTranslation} from './utils/membership/store.js';
 import {validBatch,FAST_TRANSLATIONS} from './utils/membership/policy.js';
 import {publicDocument,publicTranslation} from './utils/song-library/public-content.js';
 import {starterSongs,starterEvent,recordStarterEvent} from './utils/song-library/starter-songs.js';
+import {sourceFeedbackEvent,feedbackDocument,recordSourceFeedback} from './utils/song-library/source-feedback.js';
 
 import {TARGETS,canonicalTarget,environmentLanguagePolicy,requireDirection,capabilities} from './utils/song-library/languages.js';
 import {selectionV2,explanationRecipe,selectionFor,explanationBody,explanationKey,generateExplanation} from './utils/song-library/study-explanation.js';
@@ -42,7 +43,7 @@ import {responseTimingRejectionReason,SOURCE_DURATION_OVERRUN} from './utils/tim
 
 export const config={maxDuration:300,supportsResponseStreaming:true};
 const actions={selected_source:['provider','itemID','query','expectedTextHash'],capabilities:[],pronunciation:['documentID','sourceHash','profileID'],explain:['documentID','sourceHash','translationID','sourceID','lower','upper','contractVersion','studyText','selection','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly'],lyrics:['recording','refresh','lyric_sources_version'],annotations:['documentID','sourceHash','language','revisionID'],report_annotation:['documentID','sourceHash','language','revisionID','noteID','detail'],translate:['documentID','sourceHash','target','allowGeneration','resumeOnly','delivery','unlock'],explain_line:['documentID','sourceHash','contractVersion','studyText','manifest','explanationLanguage','contextTranslation','allowGeneration','readOnly','resumeOnly','nearby'],current:['documentID','sourceHash','revisionID','target','unlock'],status:['jobID'],report:['documentID','translationID','sourceID','category','detail'],
-  starters:['languages'],starter_event:['shown','picked'],...preparedActions};
+  starters:['languages'],starter_event:['shown','picked'],source_feedback:['documentID','sourceHash','shown','kept'],...preparedActions};
 // A corrupt request pointer can be replaced under its own lookup lease. Never
 // publish that head while a fresh source is being acquired.
 function validStoredSpotifyDocument(value,recording) {
@@ -152,6 +153,12 @@ export function createSongLibraryService({store,loadLyrics=lyricLoader(),generat
       if(input.action==='starters')return send(200,{starters:starterSongs(input.languages,randomIndex)});
       // Two running totals per song; nothing about the caller is stored.
       if(input.action==='starter_event') {await recordStarterEvent(db.db,starterEvent(input));return send(200,{state:'recorded'});}
+      // Three running totals per automatic document; nothing about the caller is stored.
+      if(input.action==='source_feedback') {
+        const event=sourceFeedbackEvent(input);
+        feedbackDocument(await db.document(event.documentID),event);
+        await recordSourceFeedback(db.db,event);return send(200,{state:'recorded'});
+      }
       if(input.action==='pronunciation') {
         if(typeof input.documentID!=='string'||!/^[a-f0-9]{64}$/.test(input.documentID)||typeof input.sourceHash!=='string'||typeof input.profileID!=='string')throw new LibraryError('invalid_request',400);
         const doc=await db.document(input.documentID);if(!doc)throw new LibraryError('document_not_found',404);

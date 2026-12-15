@@ -73,3 +73,27 @@ test('QQ legacy discovery requires exact fresh detail before artist recovery',as
  await assert.rejects(unknown.api.searchSong(target.artist,target.title,target),{code:'recording_mismatch'});
  assert.equal(unknown.calls.length,2);
 });
+
+test('an ID-bound QQ release can omit a translated album caption but not an edition marker',async()=>{
+ for(const caption of ['Night Colors','Uncut','Live Edition','Instrumental','Acoustic Mix']) {
+  const f=qqIdentityFixture();f.detail.album.name='夜色';
+  const target={...spotifySearchRequest(f.recording),album:'夜色 ('+caption+')'};
+  const run=()=>f.api.searchSong(target.artist,target.title,{...target,resolveArtistIdentities:()=>f.resolve(target.creditedArtistIDs)});
+  if(caption==='Night Colors')assert.equal((await run()).id,'123');
+  else await assert.rejects(run,{code:'recording_mismatch'});
+ }
+});
+
+test('QQ only nominates an omitted guest after completing its legacy search',async()=>{
+ for(const complete of [false,true]){
+  const fixture=qqIdentityFixture();
+  fixture.recording.metadata.artists_complete=false;
+  fixture.recording.metadata.observation='app_remote';
+  fixture.detail.singer.push({id:2,mid:'003ABCdef45679',name:'Guest'});
+  if(!complete)fixture.legacyUnavailable();
+  const target=spotifySearchRequest(fixture.recording),seen=[];
+  await assert.rejects(fixture.api.searchSong(target.artist,target.title,{...target,
+   resolveArtistIdentities:async()=>[],onUnmatchedDuet:song=>seen.push(song.id)}));
+  assert.deepEqual(seen,complete?['123']:[]);
+ }
+});

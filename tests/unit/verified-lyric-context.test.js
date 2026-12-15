@@ -78,6 +78,8 @@ test('a NetEase row admitted by an App Remote artist ID\'s identity leaves no so
  assert.deepEqual(hint('artist-id-alias-recovery-1',false),[]);
  assert.deepEqual(hint('spotify-provider-artist-link-1',false),[]);
  assert.equal(hint('spotify-provider-artist-link-1',true)[0].id,'42');
+ for(const name of ['QQMusicAPI','NeteaseAPI'])for(const complete of [false,true])
+  assert.deepEqual(cache.hint(context,{api:{name},song:{...song,artistAliasEvidence:{policy:'spotify-provider-artist-link-1',catalog:{version:1}}},target:target(complete)},2).hints,[]);
  assert.equal(hint('artist-id-alias-recovery-1',true)[0].id,'42');
  assert.equal(hint(null,false)[0].id,'42');
 });
