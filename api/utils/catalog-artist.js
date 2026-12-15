@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {hasCompleteMeasuredVocalTiming} from './lyric-selection.js';
 import {withDeadline} from './fetch-json.js';
 import {BoundedCache} from './bounded-cache.js';
-import {normalizeRecordingText as norm,normalizedAlbum,sameRecordingVersions,spotifyGateFailure} from './recording-match.js';
+import {normalizeRecordingText as norm,normalizedAlbum,bareSoundtrackMatch,sameRecordingVersions,spotifyGateFailure} from './recording-match.js';
 
 // An independent catalog can bridge spellings. It does not attest to Spotify
 // playback. Each provider must still name the singer on the requested track.
@@ -98,21 +98,39 @@ export function verifiedCatalogLink(v,r,provider) {
   ...(provider==='qq'?{qqMID:performer.mid}:{}),catalog:c,fingerprint:v.fingerprint};
 }
 
+// Storefronts may translate both fields. Keep title and album together and
+// count the underlying item once, including when excluding the played song.
+const baseTitle=title=>norm(parseRecordingTitle(title,{themeSuffix:true}).title);
+const latinTitle=s=>!han(s.title)&&/\p{Script=Latin}/u.test(s.title);
+function storefrontLabels(s,local,translate) {
+ const labels=[{title:s.title,album:s.album}];
+ if(translate&&latinTitle(s)&&han(local.title)&&text(local.album)&&sameRecordingVersions(s,local)
+    &&(!s.artist_ids?.length||s.artist_ids.length===1&&s.artist_ids[0]===local.artist_ids[0])
+    &&(!s.content_rating||!local.content_rating||s.content_rating===local.content_rating)
+    &&[s,local].every(row=>{
+      const p=parseRecordingTitle(row.title,{themeSuffix:true});
+      return !p.malformedAnnotations&&!p.guests.length;
+    }))
+   labels.push({title:local.title,album:local.album});
+ return labels;
+}
 function corroborate(r,anchor,others,provider,rows,duet) {
- const votes=[],seen=new Set();
+ const votes=[],seen=new Set([baseTitle(r.title),...anchor.labels.map(l=>baseTitle(l.title))]);
+ const soundtrack=!duet&&same(anchor.artist,r.artist);
  for(const s of others) {
-  const title=norm(s.title);
-  if(!title||title===norm(r.title)||seen.has(title)||s.isrc===anchor.isrc||s.catalog_id===anchor.catalog_id)continue;
+  const titles=s.labels.map(l=>baseTitle(l.title));
+  if(titles.some(t=>!t||seen.has(t))||s.isrc===anchor.isrc||s.catalog_id===anchor.catalog_id)continue;
   if(duet&&(parseRecordingTitle(s.title).guests.length||same(parseRecordingTitle(s.title).title,r.title)))continue;
-  const hits=rows.filter(x=>same(x.title,s.title)&&release(x.album,s.album)&&sameRecordingVersions(x,s)
-   // Some QQ durations round up. Only supporting releases may do this.
-   &&(duet?x.id!==duet.id&&Number.isInteger(x.duration)&&Math.abs(x.duration-s.duration)<1
+  // Some QQ durations round up. Only supporting releases for duets may do this.
+  const hits=rows.filter(x=>(duet?x.id!==duet.id&&Number.isInteger(x.duration)&&Math.abs(x.duration-s.duration)<1
       :provider==='qq'?x.duration===Math.floor(s.duration):Math.abs(x.duration-s.duration)<=.5)
-   &&(!x.isrc||x.isrc===s.isrc));
+   &&(!x.isrc||x.isrc===s.isrc)&&sameRecordingVersions(x,s)
+   &&s.labels.some(l=>same(x.title,l.title)&&release(x.album,l.album)||soundtrack&&bareSoundtrackMatch(x,l)));
   const ids=hits.map(h=>endpoint(h,provider));
   if(!ids.length||ids.includes(null)||distinct(ids.map(x=>JSON.stringify(x)))!==1)continue;
   if(!same(ids[0].name,anchor.native))return null;
-  seen.add(title);votes.push({who:ids[0],fact:{appleID:s.catalog_id,providerID:hits[0].id,title,isrc:s.isrc}});
+  for(const title of titles)seen.add(title);
+  votes.push({who:ids[0],fact:{appleID:s.catalog_id,providerID:hits[0].id,title:titles[0],isrc:s.isrc}});
  }
  if(votes.length<2||distinct(votes.map(x=>JSON.stringify(x.who)))!==1)return null;
  return {performer:votes[0].who,votes:votes.slice(0,2).map(v=>v.fact)};
@@ -146,7 +164,10 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
   const credit=alias?releases[0].artist:r.artist;
   const solo=[...new Map(songs.filter(s=>same(s.artist,credit)&&numeric(s.catalog_id)&&text(s.isrc)
     &&text(s.title)&&text(s.album)&&Number.isFinite(s.duration)&&s.duration>0).map(s=>[s.catalog_id,s])).values()];
-  if(solo.length<3||!solo.some(target))return [];
+  // A translated target must already have the exact submitted credit and
+  // a plausible US recording. Never broaden the surname or guest paths.
+  const translate=!duet&&!alias;
+  if(solo.length<3||!solo.some(s=>target(s)||translate&&latinTitle(s)&&Math.abs(s.duration-r.duration)<=.5&&!spotifyGateFailure(s,r)))return [];
   const ids=solo.map(s=>s.catalog_id);
   const localized=await read('tw:'+ids.join(','),()=>catalog.localizedSongs(ids,'tw',{signal}));
   const joined=solo.flatMap(s=>{
@@ -157,7 +178,9 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
    // Storefront languages can render a guest in different scripts on the
    // same item. Count the artist relationship, never the number of labels.
    if(duet?distinct(local.map(t=>t.artist_ids[0]))!==1:local.length!==1)return [];
-   return [{...s,artistID:local[0].artist_ids[0],native:duet?.name??local[0].artist_entities[0].name,
+   const labels=storefrontLabels(s,local[0],translate);
+   const match=labels.find(label=>target({...s,...label}));
+   return [{...s,...match,labels,artistID:local[0].artist_ids[0],native:duet?.name??local[0].artist_entities[0].name,
     explicit:s.content_rating==='explicit'?true:s.content_rating==='clean'?false:null}];
   });
   const matches=joined.filter(target);

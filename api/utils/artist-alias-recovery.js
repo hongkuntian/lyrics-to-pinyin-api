@@ -1,6 +1,6 @@
 import {verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
 import {createRequire} from 'node:module';
-import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,sameRecordingVersions,recordingScore} from './recording-match.js';
+import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
 import {simplifyRecordingScript} from './recording-script.js';
 import {validArtistIdentity} from './artist-identities.js';
@@ -292,13 +292,17 @@ export function spotifyArtistLink(request) {
 }
 function linkedEvidence(song,request,link) {
   if(!link||!identityEligible(song,request))return null;
+  if(link.catalog?.providers[song.source].votes.some(v=>v.providerID===song.id))return null;
   const duet=link.catalog?.duet;
   if(duet&&!same(catalogDuet(song,request),duet))return null;
   const names=duet?[link.nativeName,duet.guest]:[link.nativeName];
+  const soundtrack=link.catalog&&!duet&&tightClock(song,request)
+    &&normalizeRecordingText(link.catalog.anchor.artist)===normalizeRecordingText(request.artist)
+    &&bareSoundtrackMatch(song,request);
   if(song.artist!==names.join(' & ')||!same(song.creditedArtistNames,names)
-    ||!same(song.creditedArtistIDs,[link[song.source+'ID'],...(duet?[duet.guestID]:[])])
-    ||!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
-    ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title))return null;
+    ||!same(song.creditedArtistIDs,[link[song.source+'ID'],...(duet?[duet.guestID]:[])]))return null;
+  if(!soundtrack&&(!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
+    ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title)))return null;
   if(song.source==='qq'&&!same(song.creditedArtistMIDs,[link.qqMID,...(duet?[duet.guestMID]:[])]))return null;
   // Only the catalog continuation compares the complete words and their
   // starts against a previously admitted sheet before allowing a wider gap.

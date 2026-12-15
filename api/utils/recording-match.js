@@ -227,6 +227,18 @@ function sameSoundtrackRelease(sourceAlbum,requestAlbum,title) {
   return /^影视原声(?:音乐|大碟|专辑|带|集)?$/u.test(requestAlbum.slice(work.length))
     &&/^(?:电影|电视剧)原声(?:音乐|大碟|专辑|带|集)?$/u.test(label)&&kinds.has(mediumKind(label));
 }
+// A plain provider title can omit a single soundtrack description. Require
+// the named work on the actual release, even when both album strings match.
+export function bareSoundtrackMatch(song,request) {
+  const p=parseRecordingTitle(request.title,{themeSuffix:true});
+  if(p.malformedAnnotations||p.rules.length!==1||!['theme_description_suffix','soundtrack_description'].includes(p.rules[0])
+    ||!normalizeRecordingText(p.title)||normalizeRecordingText(p.title)!==normalizeRecordingText(song.title)
+    ||!sameIdentityAlbum(song,request)||soundtrackMediumConflict(song,request))return false;
+  const works=descriptionWorks(p),album=normalizedAlbum(song.album);
+  if(works.size!==1)return false;
+  const [work]=works;
+  return album.startsWith(work)&&soundtrackAlbumLabel.test(album.slice(work.length));
+}
 function soundtrackAlbumOfSingle(sourceAlbum,requestAlbum,requestTitle) {
   if(typeof requestTitle!=='string'||requestAlbum!==normalizeRecordingText(requestTitle))return false;
   const parsed=parseRecordingTitle(requestTitle,{themeSuffix:true}),works=descriptionWorks(parsed);

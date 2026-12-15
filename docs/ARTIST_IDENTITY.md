@@ -322,9 +322,14 @@ There is no listener token, Apple lyric document or persistent name dictionary.
    ISRC and clock. Require a single localized performer ID. A different given name
    needs a unanimous artist search containing the target, a shared surname, the
    same release, a clock within 50 ms and agreement from both lyric providers below.
+   For an exact solo credit with a Latin catalog title, the joined Taiwan item
+   may supply a Han title and album together. Never mix fields across storefronts
+   or translate away guest credits, edition or explicit conflicts. A new lookup
+   still needs a plausible US clock. Both spellings count as one recording.
 2. On each provider, require two other distinct titles and recordings for the same
    catalog artist with the same release, edition and clock on each pair. The target
-   cannot vote. A provider needs one consistent native credit and numeric ID,
+   cannot vote under either spelling or reuse a supporting provider item ID.
+   A provider needs one consistent native credit and numeric ID,
    plus the singer MID on QQ. An ambiguous title cannot vote. Conflicting votes
    invalidate the provider. Public ID claims take precedence.
 3. Search again by native name only on corroborated providers. Recheck the original
@@ -332,6 +337,10 @@ There is no listener token, Apple lyric document or persistent name dictionary.
    QQ normally truncates to whole seconds. NetEase must be within 500 ms. An ID-bound
    solo performance with a matching title and this tight clock can omit a trailing
    English translation of the Han album name. Keep edition labels significant.
+   A bare song title can match one recognized soundtrack description when the
+   provider files it on that work's soundtrack and the album and medium agree.
+   Using this for the playing item requires the exact catalog artist spelling,
+   a solo credit and the tight clock.
 4. A complete synchronized result already in hand supplies a timing check before
    any alternate can be previewed or saved. Compare the entire normalized text
    in order. Match line starts at the same character offsets, including repeated

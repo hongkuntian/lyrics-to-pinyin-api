@@ -270,3 +270,53 @@ test('a fast NetEase duet can lead to QQ only after independent verification and
   assert.equal(String(res.body.song.id),words===text?'400':'42',words);
  }
 });
+
+test('joined storefront title and album travel together for the target and two other releases',async()=>{
+ const apple=catalog.map((s,i)=>({...s,title:['Stars','Morning','Breeze'][i],album:['Night','Sunrise','Wind'][i]}));
+ const links=await fixture({apple}).lookup();
+ assert.ok(build(links));
+ assert.equal(links[0].catalog.anchor.title,'星空');
+ assert.equal(build(links,{...qq[0],id:qq[1].id}),null);
+ for(const change of [{isrc:'CN1232400009'},{duration:250},{title:'清晨 (Live)'},{artist_ids:['555']},
+   {title:'清晨 (feat. 另一位)'},{album:'Another release'}]){
+   const native=local.with(1,{...local[1],...change});
+   assert.deepEqual(await fixture({apple,native}).lookup(),[]);
+ }
+ // No cross-storefront mixing, even though both labels belong to the same item.
+ assert.deepEqual(await fixture({apple,rows:qq.with(2,{...qq[2],album:'Wind'})}).lookup(),[]);
+ assert.deepEqual(await fixture({apple}).lookup({...request,album:'Night'}),[]);
+ assert.deepEqual(await fixture({apple:apple.with(0,{...apple[0],title:'Stars (Live)'})}).lookup(),[]);
+ assert.deepEqual(await fixture({apple:apple.with(0,{...apple[0],title:'另一首歌'})}).lookup(),[]);
+ assert.deepEqual(await fixture({apple:apple.with(0,{...apple[0],artist:'Someone Else'})}).lookup(),[]);
+ assert.deepEqual(await fixture({apple:apple.with(0,{...apple[0],artist_ids:['777']})}).lookup(),[]);
+ assert.deepEqual(await fixture({apple:apple.with(0,{...apple[0],content_rating:'clean'}),
+    native:local.with(0,{...local[0],content_rating:'explicit'})}).lookup(),[]);
+});
+test('a translation cannot turn the target or a repeated release into an independent vote',async()=>{
+ const apple=catalog.map((s,i)=>({...s,title:['Stars','Morning','Breeze'][i]}));
+ for(const title of ['星空','清晨','星空 (《某劇》電視劇插曲)']){
+   const native=local.with(2,{...local[2],title}),rows=qq.with(2,{...qq[2],title});
+   assert.deepEqual(await fixture({apple,native,rows}).lookup(),[]);
+ }
+ const extra={...catalog[0],catalog_id:'900',title:'Another translation'};
+ assert.deepEqual(await fixture({apple:[...apple,extra],native:[...local,{...local[0],catalog_id:'900'}]}).lookup(),[]);
+});
+test('a named TV song can use the bare QQ listing on the same soundtrack and clock',async()=>{
+ const works=['山河','故鄉','冬日'];
+ const apple=catalog.map((s,i)=>({...s,title:s.title+' (電視劇《'+works[i]+'》插曲)',album:'《'+works[i]+'》影視原聲大碟 - EP'}));
+ const rows=qq.map((s,i)=>({...s,album:works[i]+' 电视剧原声带'}));
+ const r={...request,title:'星空 - 电视剧《山河》插曲',album:'《山河》影视原声大碟'};
+ const native=local.map((s,i)=>({...s,title:apple[i].title,album:apple[i].album}));
+ const links=await fixture({apple,native,rows}).lookup(r,false,true);
+ const evidence=build(links,rows[0],r);
+ assert.ok(evidence);
+ const reopened=JSON.parse(JSON.stringify({...rows[0],artistAliasEvidence:evidence}));
+ assert.ok(recordingScore(reopened,r)>=0);
+ for(const change of [{album:'山河 电影原声带'},{album:'另一部 电视剧原声带'},{title:'星空 (Live)'},
+  {title:'星空 (feat. 另一位)'},{title:'星空 (电视剧《别的》插曲)'},{duration:207},{creditedArtistIDs:['55']}]){
+   assert.equal(build(links,{...rows[0],...change},r),null);
+   assert.equal(recordingScore({...reopened,...change},r),-1);
+ }
+ for(const change of [{album:'故鄉 电影原声带'},{title:'清晨 (Live)'},{album:'另外 电视剧原声带'}])
+   assert.deepEqual(await fixture({apple,native,rows:rows.with(1,{...rows[1],...change})}).lookup(r),[]);
+});
