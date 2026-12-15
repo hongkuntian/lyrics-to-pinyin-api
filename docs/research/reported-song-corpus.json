@@ -2312,6 +2312,51 @@
     "latency": "instant",
     "faithful": true
    }
+  },
+  {
+   "caseID": "spotify-6w7LuFlBLYoIuOsuzdYOJ9-app-remote",
+   "platform": "spotify",
+   "catalogURL": "https://open.spotify.com/track/6w7LuFlBLYoIuOsuzdYOJ9",
+   "report": {
+    "date": "2026-12-15",
+    "summary": "Spotify App Remote returned line timing from LRCLIB for 阿拉斯加海湾 despite complete measured QQ timing on A Letter under 菲道尔."
+   },
+   "request": {
+    "recording": {
+     "item_id": "6w7LuFlBLYoIuOsuzdYOJ9",
+     "version": 3,
+     "metadata": {
+      "album": "A Letter",
+      "title": "阿拉斯加海湾",
+      "origin": "spotify",
+      "artists": [
+       "Firdhaus"
+      ],
+      "artist_ids": [
+       "6fOqdhRNsMQqtwRwgo3NUv"
+      ],
+      "duration_ms": 246000,
+      "observation": "app_remote",
+      "artists_complete": false
+     },
+     "provider": "spotify"
+    }
+   },
+   "expect": {
+    "outcome": "word-timed",
+    "source": "qq:272655698",
+    "language": "zh",
+    "minRows": 39,
+    "maxRows": 39,
+    "nativeScript": true
+   },
+   "cassette": "tests/fixtures/provider-cassettes/spotify-6w7LuFlBLYoIuOsuzdYOJ9-app-remote.json.gz",
+   "replay": {
+    "recordedAt": "2026-12-15T07:30:30.690Z",
+    "backendCommit": "407c6ee0fa2c64aa46eb835ddfa0fc5c8f84b670",
+    "latency": "recorded",
+    "faithful": true
+   }
   }
  ],
  "unrecorded": {
