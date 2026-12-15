@@ -95,7 +95,7 @@ export function createSpotifyLyricsService(dependencies={}) {
       const sourceVersion=options.lyric_sources_version??1;
       const link=spotifyArtistLink(target);
       const catalogEligible=!link&&canCheckCatalogArtist(target)&&!['qq','netease'].some(p=>reviewedSpotifySourceID(target,p));
-      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-1':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
+      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-2':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       // diagnose-song reads this response's production cache entry by the same key.
       observeResponseKeyFn?.(key);
       const send=result=>{
@@ -159,7 +159,7 @@ export function createSpotifyLyricsService(dependencies={}) {
           const label=api.name.replace(/[^a-zA-Z0-9_]/g,'');
           let hintCandidate=null,stage='discovery',deferred;
           try {
-            const localized=localization?.catalogLink?{...target,artistSearchNames:[localization.catalogLink.nativeName]}
+            const localized=localization?.catalogLink?{...target,artistSearchNames:[localization.catalogLink.nativeName],localizedCredit:localization.credit}
               :localization?.discovery?{...target,artistSearchNames:localization.names,artistDiscovery:localization.discovery}
               :localization?{...target,artist:localization.names.join(' & '),creditedArtistNames:localization.names}:target;
             const searchTarget={...localized,...(target.creditedArtistIDs?{resolveArtistIdentities:async options=>{
@@ -387,15 +387,21 @@ export function createSpotifyLyricsService(dependencies={}) {
           // Keep even a transliteration as a veto on changing a measured duet.
           const reference=duet?selected:
             selected&&timingQuality(selected).usable&&!selected.lyrics.partial&&!isLatinScriptFallback(selected)?selected:null;
-          const links=await measure('catalog_artist',()=>withDeadline(signal=>resolveCatalogArtist(target,
-            {apis:remaining,signal,refresh:options.refresh===true,duet,compareClock:!!reference}),budget,req.lyricDelivery?.signal)).catch(()=>[]);
-          const linkFor=api=>links.find(v=>v[independentProvider(api.name)+'ID']);
+          let credit;
+          const links=await measure('catalog_artist',()=>withDeadline(async signal=>resolveCatalogArtist(target,
+            {apis:remaining,signal,refresh:options.refresh===true,duet,compareClock:!!reference,
+             identities:discoveryWork?await identities.read({signal}):[],onLocalizedCredit:v=>{credit=v;}}),budget,req.lyricDelivery?.signal)).catch(()=>[]);
+          const linkFor=api=>{
+            const provider=independentProvider(api.name);
+            if(!['qq','netease'].includes(provider))return null;
+            return links.find(v=>v[provider+'ID'])??credit;
+          };
           const linked=remaining.filter(linkFor);
           if(linked.length&&Date.now()<deadline) {
             const retry=async(api,signal)=>{
-              const extra=await lookup(api,signal,{catalogLink:linkFor(api)});
+              const extra=await lookup(api,signal,{catalogLink:linkFor(api),credit,discovery:localizations[0]?.discovery});
               // Compare before the hedge can publish even a preview.
-              return catalogUpgrade(reference,extra,target)?extra:null;
+              return catalogUpgrade(reference,extra,target,credit)?extra:null;
             };
             const recovered=await hedgedLookup(linked,retry,hedgeOptions());
             // Prefer a fully identified duet for an otherwise equivalent sheet.

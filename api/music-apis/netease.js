@@ -1,3 +1,4 @@
+import {localizedRecordingMatches} from '../utils/catalog-artist.js';
 import {isDeepStrictEqual} from 'node:util';
 import {BaseMusicAPI} from './base.js';
 import {fetchJSON,withDeadline} from '../utils/fetch-json.js';
@@ -368,13 +369,18 @@ export class NeteaseAPI extends BaseMusicAPI {
     const fallback=context.appRemoteIdentity?.rows.size>0,credits=(request.creditedArtistNames??[]).map(normalizeRecordingText);
     const withheldTie=()=>lastMismatch?.reason==='duplicate_candidates';
     const ordinaryAdmitted=()=>[...records.values()].some(({song})=>recordingScore(song,request)>=0);
-    const unknownProfile=async()=>(await Promise.all([...records.values()].flatMap(({song,raw})=>
-      plausibleMetadata(song)&&Array.isArray(raw.artists)&&raw.artists.length<=3?raw.artists:[])
+    const unknownProfile=async(sameAlbumOnly=false)=>(await Promise.all([...records.values()].flatMap(({song,raw})=>
+      plausibleMetadata(song)&&(!sameAlbumOnly||normalizedAlbum(song.album)===normalizedAlbum(request.album))
+       &&Array.isArray(raw.artists)&&raw.artists.length<=3?raw.artists:[])
       .filter(p=>/^\d{1,20}$/.test(String(p?.id))&&!credits.includes(normalizeRecordingText(p.name??'')))
       .map(async p=>!profiles.has(String(p.id))||!(await profiles.get(String(p.id)))?.length))).some(Boolean);
-    const vetoed=fallback&&(withheldTie()||ordinaryAdmitted()||await unknownProfile());
+    // An unread profile on a different album cannot compete with the
+    // independently identified recording. Same-release uncertainty stands.
+    const uncertain=fallback&&await unknownProfile();
+    const vetoed=fallback&&(withheldTie()||ordinaryAdmitted()||uncertain&&(!context.localizedCredit||await unknownProfile(true)));
     const identified=fallback&&!vetoed&&await this.appRemoteIdentityRecording(request,context);
-    if(identified)return this.measuredRelease(identified,records,request,context,established);
+    if(identified&&(!uncertain||localizedRecordingMatches(context.localizedCredit,identified,request)))
+      return this.measuredRelease(identified,records,request,context,established);
     if(lastMismatch) throw lastMismatch;
     return null;
   }

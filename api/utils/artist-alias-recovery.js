@@ -1,4 +1,4 @@
-import {verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
+import {localizedRecordingMatches,verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
 import {createRequire} from 'node:module';
 import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
@@ -165,7 +165,7 @@ export function recoveredArtistNames(song,request) {
   try {
     const e=song.artistAliasEvidence;
     if(e?.policy===SPOTIFY_ARTIST_LINK_POLICY) {
-      const link=spotifyArtistLink(request)??verifiedCatalogLink(e,request,song.source);
+      const link=spotifyArtistLink(request)??sourceLink(e,song,request);
       if(!same(e,linkedEvidence(song,request,link)))return null;
       return [...request.creditedArtistNames,...(link.catalog?.duet?[link.catalog.duet.guest]:[])];
     }
@@ -290,13 +290,20 @@ export function spotifyArtistLink(request) {
   return artistLinks.find(link=>request.creditedArtistIDs[0]===link.spotifyID
     &&request.creditedArtistNames[0]===link.spotifyName)??null;
 }
+// A localized catalog row attests only to this song's credit. Keep the
+// provider's own numeric ID and MID in the source signature on every read.
+function sourceLink(v,song,request) {
+  if(!localizedRecordingMatches(v,song,request))return verifiedCatalogLink(v,request,song.source);
+  return {spotifyID:v.catalog.spotifyID,nativeName:song.artist,[song.source+'ID']:song.creditedArtistIDs[0],
+    ...(song.source==='qq'?{qqMID:song.creditedArtistMIDs[0]}:{}),catalog:v.catalog,fingerprint:v.fingerprint};
+}
 function linkedEvidence(song,request,link) {
   if(!link||!identityEligible(song,request))return null;
-  if(link.catalog?.providers[song.source].votes.some(v=>v.providerID===song.id))return null;
+  if(link.catalog?.providers?.[song.source].votes.some(v=>v.providerID===String(song.id)))return null;
   const duet=link.catalog?.duet;
   if(duet&&!same(catalogDuet(song,request),duet))return null;
   const names=duet?[link.nativeName,duet.guest]:[link.nativeName];
-  const soundtrack=link.catalog&&!duet&&tightClock(song,request)
+  const soundtrack=link.catalog?.anchor&&!duet&&tightClock(song,request)
     &&normalizeRecordingText(link.catalog.anchor.artist)===normalizeRecordingText(request.artist)
     &&bareSoundtrackMatch(song,request);
   if(song.artist!==names.join(' & ')||!same(song.creditedArtistNames,names)
@@ -316,8 +323,8 @@ export function buildArtistIdentityEvidence(song,performers,request,profiles,ide
   if(!identityEligible(song,request)||!Array.isArray(performers)||!Array.isArray(identities)||identities.length>4)return null;
   const entries=performers.map(p=>({id:String(p.id),...(song.source==='qq'?{mid:p.mid}:{}),name:p.name,names:(profiles.get(String(p.id))??[p.name]).slice(0,32)}));
   if(!validPerformers(entries,song))return null;
-  const link=spotifyArtistLink(request)??identities.map(v=>verifiedCatalogLink(v,request,song.source)).find(Boolean);
-  const linked=link&&identities.some(v=>same(v,link));
+  const link=spotifyArtistLink(request)??identities.map(v=>sourceLink(v,song,request)).find(Boolean);
+  const linked=link&&identities.some(v=>same(v,link)||link.catalog?.kind==='localized-recording'&&v.fingerprint===link.fingerprint);
   if(linked&&link.catalog&&artistLinks.some(other=>other.spotifyID!==link.spotifyID
       &&(other[song.source+'ID']===link[song.source+'ID']||song.source==='qq'&&other.qqMID===link.qqMID)))return null;
   if(identities.length>3&&!linked)return null;

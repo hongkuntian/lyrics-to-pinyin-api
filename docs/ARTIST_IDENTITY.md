@@ -317,6 +317,36 @@ requests take precedence. This path reads public catalog metadata only. The play
 recording stays Spotify's, and the words and clocks come from the lyric provider.
 There is no listener token, Apple lyric document or persistent name dictionary.
 
+### A native name for one recording
+
+A US search hit can lead to two language labels on the same Taiwan catalog
+song. Require the same song ID and ISRC, one shared artist relationship with
+the printed name in each language, and both durations within 50 ms of playback.
+The English label must agree with the US search. The native title and album
+must match the request together. Reject edition, guest, ISRC and rating conflicts.
+Repeated editions count once only when the ISRC and performer agree. The Latin
+name can reverse two whole tokens. Another romanization needs both names in
+a public identity for the observed Spotify artist ID.
+
+Use that name only for a QQ or NetEase search for this recording. Retain the
+Spotify credit and its ID for admission. Public provider IDs and corroborated
+provider links keep precedence. Each provider must credit one performer with
+the same native name, return its IDs (including the QQ singer MID in fresh
+details), and match title, album and clock. QQ truncates to the whole second.
+NetEase must be within 500 ms. Unresolved profiles on a different album no
+longer veto this particular NetEase match. A same-album uncertainty still does.
+The private record binds both localized catalog labels and the provider
+recording to the original request. Reopening checks those bindings again.
+
+Only this exact match with complete measured timing may correct an imprecise
+line-only reference. Keep the common start and coverage checks below. Require
+equal normalized length with at least 95% of characters identical in position,
+90% of shared starts within one second and 95% within two. A reference with
+measured cues or a wider provider clock still requires the full comparison.
+No artist name or timing from a manual choice enters this path.
+
+### Corroborating a provider artist on other releases
+
 1. Match the requested title, release and clock within 500 ms, including any ISRC,
    edition and explicit constraints. Join US and Taiwan catalog entries on item ID,
    ISRC and clock. Require a single localized performer ID. A different given name

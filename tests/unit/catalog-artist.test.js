@@ -320,3 +320,152 @@ test('a named TV song can use the bare QQ listing on the same soundtrack and clo
  for(const change of [{album:'故鄉 电影原声带'},{title:'清晨 (Live)'},{album:'另外 电视剧原声带'}])
    assert.deepEqual(await fixture({apple,native,rows:rows.with(1,{...rows[1],...change})}).lookup(r),[]);
 });
+
+const exactRequest={...request,album:catalog[0].album};
+const english={...catalog[0],artist_ids:['501'],artist_entities:[{id:'501',name:request.artist}]};
+async function creditFor({us=[catalog[0]],tw=[english,local[0]],r=exactRequest,identities=[]}={}) {
+ let credit;
+ const resolve=createCatalogArtistResolver({catalog:{search:async()=>us,localizedSongs:async()=>tw}});
+ await resolve(r,{apis:[{name:'QQMusicAPI'}],signal:AbortSignal.timeout(1000),identities,onLocalizedCredit:v=>{credit=v;}});
+ return credit;
+}
+test('two labels for one solo recording supply a native query without an artist-wide link',async()=>{
+ const credit=await creditFor();
+ assert.equal(credit?.nativeName,'月光');
+ for(const source of [qq[0],{...net[0],id:400}]){
+  const proof=build([credit],source,exactRequest);
+  assert.ok(proof);
+  const stored=JSON.parse(JSON.stringify({...source,artistAliasEvidence:proof}));
+  assert.ok(recordingScore(stored,exactRequest)>=0);
+  for(const change of [{creditedArtistIDs:['79']},{artist:'他人'},{album:'夜色2'},{title:'星空 (Live)'},{duration:205}])
+   assert.equal(recordingScore({...stored,...change},exactRequest),-1);
+  for(const change of [{recordingItemID:'1234567890123456789012'},{creditedArtistIDs:['123456789ABCDEFGHIJKLM']},{creditedArtistsComplete:true}])
+   assert.equal(recordingScore(stored,{...exactRequest,...change}),-1);
+  stored.artistAliasEvidence.catalog.nativeName='他人';
+  assert.equal(recordingScore(stored,exactRequest),-1);
+ }
+ for(const change of [{artist:'他人',creditedArtistNames:['他人']},{duration:207},{album:'夜色2'},{isrc:'GB1232400001'},{creditedArtistMIDs:[]}])
+  assert.equal(build([credit],{...qq[0],...change},exactRequest),null);
+ assert.equal(build([credit,{spotifyArtistID:request.creditedArtistIDs[0],qqSingerMIDs:['003ABCdef45679']}],qq[0],exactRequest),null);
+});
+test('ambiguous localized artists, editions, guests and incompatible releases cannot bridge a credit',async()=>{
+ const alternative={...local[0],catalog_id:'319',artist:'另人',artist_ids:['999'],artist_entities:[{id:'999',name:'另人'}]};
+ const duplicate={...catalog[0],catalog_id:'319'};
+ assert.ok(await creditFor({us:[catalog[0],duplicate],tw:[english,local[0],{...english,catalog_id:'319'},{...local[0],catalog_id:'319'}]}));
+ for(const patch of [{artist_ids:['88']},{artist_entities:[]},{title:'星空 (Live)'},{title:'星空 (feat. 日光)'},{album:'白天'},
+   {isrc:'GB1232400001'},{content_rating:'explicit'},{duration:206.6},{catalog_id:'111'}])
+  assert.equal(await creditFor({tw:[english,{...local[0],...patch}],r:{...exactRequest,explicit:false}}),undefined);
+ for(const tw of [[local[0]],[english,local[0],alternative,{...english,catalog_id:'319',artist_ids:['999'],artist_entities:[{id:'999',name:english.artist}]}],
+  [english,local[0],{...alternative,catalog_id:'32'}]])
+  assert.equal(await creditFor({us:[catalog[0],duplicate],tw}),undefined);
+ for(const r of [{...exactRequest,artist:'Other Ray',creditedArtistNames:['Other Ray']},request])
+  assert.equal(await creditFor({r}),undefined);
+});
+test('localized name order requires a matching recording and two whole names',async()=>{
+ const r={...exactRequest,artist:'Ray Moon',creditedArtistNames:['Ray Moon']};
+ assert.ok(await creditFor({r}));
+ assert.equal(await creditFor({r:{...r,duration:r.duration+.1}}),undefined);
+ assert.equal(await creditFor({r:{...r,artist:'R Moon',creditedArtistNames:['R Moon']}}),undefined);
+});
+test('Spotify can search a verified native name with the observed ID and take measured words over an imprecise line sheet',async()=>{
+ const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
+ const resolve=createCatalogArtistResolver({catalog:{search:async()=>[catalog[0]],localizedSongs:async()=>[english,local[0]]}});
+ const seen=[];
+ const lines=Array.from('星空春夏秋冬日月風雲',(_,i)=>{
+  const text='星空明月春夏秋冬日'+i,start=15+i*10,end=start+1;
+  const cues=Array.from(text,(text,j)=>({text,utf16Start:j,utf16Length:1,start:start+j*.1,end:start+(j+1)*.1}));
+  return {text,timestamp:start,vocalTiming:{end,segments:cues.map(c=>({...c,syllables:[c]}))}};
+ });
+ const timed={source:'qq',songId:'400',lines,timingSource:{source:'qq:400:qrc',revision:'a'.repeat(64)}};
+ const api={name:'QQMusicAPI',supportsVocalTiming:true,async searchSong(artist,title,ctx){
+  seen.push([artist,ctx.artistSearchNames]);
+  if(!ctx.artistSearchNames)return null;
+  const ids=await ctx.resolveArtistIdentities({signal:ctx.signal});
+  return {...qq[0],artistAliasEvidence:build(ids,qq[0],{...ctx,artist,title})};
+ },getLyrics:async()=>timed};
+ const ref=lines.map(({text,timestamp},i)=>({text:i===2?text.replace('春','冬'):text,timestamp}));
+ const lrc={name:'LRCAPI',searchSong:async(artist,title,ctx)=>{
+  assert.equal(ctx.artistSearchNames,undefined);return {...exactRequest,id:'22',source:'lrclib',artist,title};
+ },getLyrics:async()=>({source:'lrclib',lines:ref})};
+ const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[api,lrc],logger:{info(){},error(){}},
+  resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>null,resolveCatalogArtistFn:resolve,
+  detectLanguageFn:async()=> 'zh',getProcessorFn:()=>({romanize:async text=>({romanized:text})})});
+ const res=createMockRes();
+ await run(createMockReq({body:{recording:input,options:{lyric_sources_version:3}}}),res);
+ assert.equal(res.statusCode,200);
+ assert.deepEqual(seen,[[request.artist,undefined],[request.artist,['月光']]]);
+ assert.equal(res.body.song_details.source_id,'400');
+ assert.ok(!JSON.stringify(res.body).includes(english.isrc));
+ const credit=await creditFor(),extra={song:qq[0],lyrics:timed};
+ assert.equal(catalogUpgrade({lyrics:{lines:ref}},extra,exactRequest,credit),true);
+ assert.equal(catalogUpgrade({lyrics:{lines:ref}},extra,exactRequest),false);
+ assert.equal(catalogUpgrade({lyrics:{lines:ref.slice().reverse()}},extra,exactRequest,credit),false);
+ assert.equal(catalogUpgrade({lyrics:{lines:ref.map(l=>({...l,timestamp:l.timestamp+4}))}},extra,exactRequest,credit),false);
+ assert.equal(catalogUpgrade({song:qq[0],lyrics:timed},{song:qq[0],lyrics:{...timed,lines:lines.slice().reverse()}},exactRequest,credit),false);
+});
+
+import {NeteaseAPI} from '../../api/music-apis/netease.js';
+import {fixtureAPI} from '../helpers/artist-alias-recovery.js';
+test('a missing NetEase profile on another album cannot veto the exact localized recording or excuse a same-album tie',async()=>{
+ const credit=await creditFor();
+ const track={id:401,name:'星空',album:{name:'夜色'},artists:[{name:'月光',id:100}],duration:206467};
+ for(const [album,grant,ok] of [['冬夜',credit,true],['冬夜',undefined,false],['冬夜',{},false],['夜色',credit,false]]){
+  const cover={...track,id:402,artists:[{name:'余音',id:101}],album:{name:album}};
+  const {api}=fixtureAPI(NeteaseAPI,{songs:[track,cover],profiles:{100:track.artists[0]}});
+  const context={...exactRequest,artistSearchNames:['月光'],localizedCredit:grant,resolveArtistIdentities:async()=>[credit]};
+  const song=await api.searchSong(request.artist,request.title,context).catch(error=>{
+   assert.equal(error.code,'recording_mismatch');return null;
+  });
+  assert.equal(song?.id??null,ok?401:null,album+': '+JSON.stringify(grant)?.slice(0,12));
+ }
+});
+test('a numeric NetEase ID cannot vote for the target under its string spelling',async()=>{
+ const resolve=createCatalogArtistResolver({catalog:{search:async()=>catalog,localizedSongs:async()=>local}});
+ const links=await resolve(request,{apis:[{name:'NeteaseAPI',searchArtistReleases:async()=>net}],signal:AbortSignal.timeout(1000)});
+ assert.equal(links.length,1);
+ assert.equal(build(links,{...net[0],id:Number(net[1].id)}),null);
+});
+
+import {createArtistIdentityResolver} from '../../api/utils/artist-identities.js';
+import {artistIDs,identityFixture} from '../helpers/artist-identities.js';
+test('a third romanization must belong to the observed public Spotify artist',async()=>{
+ const r={...exactRequest,artist:'Zhang Yusheng',creditedArtistIDs:[artistIDs[0]],creditedArtistNames:['Zhang Yusheng']};
+ const identities=await createArtistIdentityResolver(identityFixture())([artistIDs[0]]);
+ const artist='Tom Chang',us=[{...catalog[0],artist}];
+ const tw=[{...english,artist,artist_entities:[{id:'501',name:artist}]},
+  {...local[0],artist:'張雨生',artist_entities:[{id:'501',name:'張雨生'}]}];
+ assert.equal(await creditFor({r,us,tw}),undefined);
+ assert.ok(await creditFor({r,us,tw,identities}));
+ assert.equal(await creditFor({r,us,tw,identities:[{...identities[0],spotifyArtistID:artistIDs[1]}]}),undefined);
+});
+test('line-only uncertainty permits one outlying start in twenty but never a shifted passage',()=>{
+ const lines=Array.from({length:20},(_,i)=>({text:'春來了'+i,timestamp:5*i}));
+ const shift=n=>lines.map((l,i)=>({...l,timestamp:l.timestamp+(i>9&&i<=9+n?4:0)}));
+ assert.ok(!agreesWithTimedWords(lines,shift(1)));
+ assert.ok(agreesWithTimedWords(lines,shift(1),{lineReference:true}));
+ assert.ok(!agreesWithTimedWords(lines,shift(2),{lineReference:true}));
+});
+
+import {createArtistDiscoveryResolver} from '../../api/utils/artist-discovery.js';
+import {discoveryFixture,recording as discoveredTrack} from '../helpers/artist-discovery.js';
+test('the catalog retry retains a conflicting QQ singer MID learned through MusicBrainz',async()=>{
+ const f=discoveryFixture();
+ f.entity.claims.P10410=[{rank:'normal',mainsnak:{snaktype:'value',datavalue:{value:'001123456789AB'}}}];
+ const {title,album,artists:[artist]}=discoveredTrack.metadata;
+ const us={...catalog[0],title,album,artist,duration:207.84};
+ const tw=[artist,'陳芳語'].map(name=>({...us,artist:name,artist_ids:['501'],artist_entities:[{id:'501',name}]}));
+ const seen=[];
+ const api={name:'QQMusicAPI',supportsVocalTiming:true,async searchSong(artist,title,context){
+  if(!context.localizedCredit)return null;
+  const ids=await context.resolveArtistIdentities();
+  const row={...qq[0],title,album,duration:207,artist:'陳芳語',creditedArtistNames:['陳芳語']};
+  seen.push(build(ids,row,{artist,title,...context}));
+  return null;
+ }};
+ const svc=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[api],logger:{info(){},error(){}},
+  resolveArtistIdentitiesFn:async()=>[],detectLanguageFn:async()=>'zh',
+  resolveArtistDiscoveryFn:createArtistDiscoveryResolver({fetchFn:f.fetchFn,rateGate:async()=>{},appleCatalog:null}),
+  resolveCatalogArtistFn:createCatalogArtistResolver({catalog:{search:async()=>[us],localizedSongs:async()=>tw}})});
+ await svc(createMockReq({body:{recording:discoveredTrack,options:{lyric_sources_version:3}}}),createMockRes());
+ assert.deepEqual(seen,[null]);
+});

@@ -1,3 +1,4 @@
+import {validArtistIdentity} from './artist-identities.js';
 import {parseRecordingTitle,namesLatinEdition} from './recording-title.js';
 import {createHash} from 'node:crypto';
 import {hasCompleteMeasuredVocalTiming} from './lyric-selection.js';
@@ -136,9 +137,66 @@ function corroborate(r,anchor,others,provider,rows,duet) {
  return {performer:votes[0].who,votes:votes.slice(0,2).map(v=>v.fact)};
 }
 
+// Two language labels on the *same recording* are stronger evidence than a
+// search hit. This does not identify the artist on any other recording.
+const recordingLabel=s=>({id:s.catalog_id,isrc:s.isrc,title:s.title,album:s.album,artist:s.artist,
+ duration:s.duration,explicit:s.content_rating==='explicit'?true:s.content_rating==='clean'?false:null});
+const oneArtist=s=>s.artist_ids?.length===1&&numeric(s.artist_ids[0])&&s.artist_entities?.length===1
+ &&s.artist_entities[0].id===s.artist_ids[0]&&same(s.artist,s.artist_entities[0].name);
+function creditMatches(name,r,identity) {
+ if(same(name,r.artist))return true;
+ // A different romanization needs a public alias for the Spotify ID. A
+ // family-name reversal may reorder two whole tokens, never initials.
+ const words=name?.match(/^([a-z]{2,}) ([a-z]{2,})$/i);
+ return !!(words&&r.artist.toLowerCase()===(words[2]+' '+words[1]).toLowerCase()
+   ||validArtistIdentity(identity)&&identity.spotifyArtistID===r.creditedArtistIDs[0]
+     &&[name,r.artist].every(n=>identity.names.some(a=>same(n,a))));
+}
+function isExactRecording(c,r) {
+ const {english,native,identity}=c;
+ return canCheckCatalogArtist(r)&&c.spotifyID===r.creditedArtistIDs[0]&&c.spotifyName===r.artist
+  &&numeric(c.artistID)&&numeric(english.id)&&english.id===native.id&&text(english.isrc)&&english.isrc===native.isrc
+  &&han(native.artist)&&c.nativeName===native.artist&&creditMatches(english.artist,r,identity)
+  &&same(native.title,r.title)&&release(native.album,r.album)
+  &&(same(english.title,r.title)&&release(english.album,r.album)||latinTitle(english)&&text(english.album))
+  &&!spotifyGateFailure(english,native)&&[english,native].every(s=>{
+   const parsed=parseRecordingTitle(s.title,{themeSuffix:true});
+   return !parsed.malformedAnnotations&&!parsed.guests.length&&Math.abs(s.duration-r.duration)<=.05&&!spotifyGateFailure(s,r);
+  });
+}
+function localizedRecording(songs,localized,r,identities) {
+ const matches=[];
+ for(const us of songs) {
+  const labels=localized.filter(s=>s.catalog_id===us.catalog_id);
+  const names=labels.filter(s=>han(s.artist)),latin=labels.filter(s=>same(s.artist,us.artist));
+  if(names.length!==1||latin.length!==1||labels.length!==2||!labels.every(oneArtist))continue;
+  const [native]=names,[english]=latin;
+  if(english.artist_ids[0]!==native.artist_ids[0]||!same(us.title,english.title)||!release(us.album,english.album)
+    ||us.isrc!==english.isrc||Math.abs(us.duration-english.duration)>.05||spotifyGateFailure(recordingLabel(us),recordingLabel(english))
+    ||spotifyGateFailure(recordingLabel(us),r))continue;
+  const identity=!creditMatches(us.artist,r)&&identities.find(v=>creditMatches(us.artist,r,v));
+  const c={version:1,kind:'localized-recording',spotifyID:r.creditedArtistIDs[0],spotifyName:r.artist,artistID:native.artist_ids[0],
+   nativeName:native.artist,english:recordingLabel(english),native:recordingLabel(native),
+   ...(identity?{identity}:{})};
+  if(isExactRecording(c,r))matches.push(c);
+ }
+ // Reissues can have several song IDs. Never split a tie between singers
+ // or recordings by search order.
+ if(!matches.length||distinct(matches.map(c=>JSON.stringify([c.artistID,norm(c.nativeName),c.native.isrc])))!==1)return null;
+ const catalog=matches[0];
+ return {nativeName:catalog.nativeName,catalog,fingerprint:signature(catalog)};
+}
+export function localizedRecordingMatches(v,song,r) {
+ const c=v?.catalog;
+ if(c?.kind!=='localized-recording'||c.version!==1||v.fingerprint!==signature(c)||!isExactRecording(c,r))return false;
+ return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
+  &&same(song.title,r.title)&&release(song.album,r.album)&&tightClock(song,r)&&!spotifyGateFailure(song,r)
+  &&[c.native,c.english].every(s=>!spotifyGateFailure(song,s));
+}
+
 export function createCatalogArtistResolver({catalog,now=Date.now}) {
  const cache=new BoundedCache({limit:128,ttlMs:86400000,now});
- return async(r,{apis,signal,refresh=false,compareClock=false,duet=null})=>{
+ return async(r,{apis,signal,refresh=false,compareClock=false,duet=null,onLocalizedCredit,identities=[]})=>{
   if(!catalog?.localizedSongs||!canCheckCatalogArtist(r))return [];
   const providers=apis.filter(a=>a.name==='QQMusicAPI'||a.name==='NeteaseAPI');
   if(!providers.length)return [];
@@ -167,9 +225,18 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
   // A translated target must already have the exact submitted credit and
   // a plausible US recording. Never broaden the surname or guest paths.
   const translate=!duet&&!alias;
-  if(solo.length<3||!solo.some(s=>target(s)||translate&&latinTitle(s)&&Math.abs(s.duration-r.duration)<=.5&&!spotifyGateFailure(s,r)))return [];
-  const ids=solo.map(s=>s.catalog_id);
+  const canVote=solo.length>=3&&solo.some(s=>target(s)||translate&&latinTitle(s)&&Math.abs(s.duration-r.duration)<=.5&&!spotifyGateFailure(s,r));
+  const possible=onLocalizedCredit&&!duet?songs.filter(s=>numeric(s.catalog_id)&&text(s.isrc)&&text(s.artist)&&text(s.title)
+    &&Math.abs(s.duration-r.duration)<=.05&&(target(s)||latinTitle(s))
+    &&(creditMatches(s.artist,r)||identities.some(v=>creditMatches(s.artist,r,v)))):[];
+  if(!canVote&&!possible.length)return [];
+  const ids=[...new Set([...(canVote?solo:[]),...possible].map(s=>s.catalog_id))];
   const localized=await read('tw:'+ids.join(','),()=>catalog.localizedSongs(ids,'tw',{signal}));
+  if(possible.length){
+   const credit=localizedRecording(possible,localized,r,identities);
+   if(credit)onLocalizedCredit(credit);
+  }
+  if(!canVote)return [];
   const joined=solo.flatMap(s=>{
    const local=localized.filter(t=>t.catalog_id===s.catalog_id&&t.isrc===s.isrc&&Math.abs(t.duration-s.duration)<=.5
     &&t.artist_ids?.length===1&&numeric(t.artist_ids[0])&&t.artist_entities?.length===1
@@ -181,7 +248,7 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
    const labels=storefrontLabels(s,local[0],translate);
    const match=labels.find(label=>target({...s,...label}));
    return [{...s,...match,labels,artistID:local[0].artist_ids[0],native:duet?.name??local[0].artist_entities[0].name,
-    explicit:s.content_rating==='explicit'?true:s.content_rating==='clean'?false:null}];
+    explicit:recordingLabel(s).explicit??recordingLabel(local[0]).explicit}];
   });
   const matches=joined.filter(target);
   if(matches.length!==1||distinct(joined.map(s=>s.artistID))!==1)return [];
@@ -215,7 +282,7 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
 
 // Line splits may differ. Compare starts by position in the complete words,
 // including repeats. A long drift on a single verse still vetoes the upgrade.
-export function agreesWithTimedWords(primary,alternate) {
+export function agreesWithTimedWords(primary,alternate,{lineReference=false}={}) {
  const sheet=lines=>{
   const starts=new Map();let words='';
   for(const line of lines){
@@ -226,11 +293,18 @@ export function agreesWithTimedWords(primary,alternate) {
   return {words,starts};
  };
  const a=sheet(primary),b=sheet(alternate);
- if(!a.words||a.words!==b.words)return false;
+ if(!a.words)return false;
+ if(a.words!==b.words){
+  if(!lineReference||a.words.length!==b.words.length)return false;
+  // An occasional transcription substitution doesn't move the subsequent
+  // character offsets. Insertions, omissions and reordered verses still fail.
+  const left=Array.from(a.words),right=Array.from(b.words);
+  if(left.length!==right.length||left.filter((ch,i)=>ch!==right[i]).length>left.length*.05)return false;
+ }
  const shared=[...a.starts.keys()].filter(k=>b.starts.has(k));
  if(shared.length<8||shared[0]!==0||shared.at(-1)<a.words.length*.75)return false;
  const errors=shared.map(k=>Math.abs(a.starts.get(k)-b.starts.get(k))).sort((x,y)=>x-y);
- return errors.at(-1)<=2&&errors[Math.ceil(errors.length*.9)-1]<=1;
+ return errors[lineReference?Math.ceil(errors.length*.95)-1:errors.length-1]<=2&&errors[Math.ceil(errors.length*.9)-1]<=1;
 }
 
 // A small duration discrepancy may enter the comparison. It can never
@@ -238,7 +312,7 @@ export function agreesWithTimedWords(primary,alternate) {
 export function tightClock(song,r) {
  return song.source==='qq'?song.duration===Math.floor(r.duration):Math.abs(song.duration-r.duration)<=.5;
 }
-export function catalogUpgrade(reference,extra,r) {
+export function catalogUpgrade(reference,extra,r,credit) {
  if(!extra)return false;
  if(extra.song.artistAliasEvidence?.catalog?.duet) {
   // The catalog independently identifies the recording down to the
@@ -247,5 +321,10 @@ export function catalogUpgrade(reference,extra,r) {
   if(!reference||!hasCompleteMeasuredVocalTiming(reference))return true;
  }
  if(!reference)return tightClock(extra.song,r);
- return agreesWithTimedWords(reference.lyrics.lines,extra.lyrics.lines);
+ // The exact recording in two catalog languages and a complete provider
+ // clock can correct imprecise line timestamps. Never relax the comparison
+ // against measured cues, or when the provider clock needs a wider allowance.
+ const lineReference=!!credit&&!reference.lyrics.lines.some(line=>line.vocalTiming)
+  &&localizedRecordingMatches(credit,extra.song,r)&&hasCompleteMeasuredVocalTiming(extra);
+ return agreesWithTimedWords(reference.lyrics.lines,extra.lyrics.lines,{lineReference});
 }
