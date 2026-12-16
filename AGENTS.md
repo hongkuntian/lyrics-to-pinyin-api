@@ -30,6 +30,18 @@ carrying old shapes, and say in the report what an installed build loses.
   fix lands; remove `open` in the fix's commit. Record while providers answer: a recording keeps
   a provider's outage and its replay reproduces it, so when `--add-case` or `--record` lists
   provider failures it recorded, re-record once that provider is back.
+- Record a new report before fixing it: `--add-case --failing` from a clean checkout of the
+  deployed production commit (it refuses anything else). The row names that recording
+  `failingCassette` (under `tests/fixtures/provider-cassettes/failing/`) and the production commit
+  deployed when it was recorded `failingCommit`. To redo it before committing (a provider was
+  down, or the expectation was too loose), restore the corpus with `git restore --staged
+  --worktree docs/research/reported-song-corpus.json` and run it again; a committed failing
+  recording is never replaced. A later `--add-case` re-records only the
+  case's `cassette`. Once the fix is on `origin/main`, name it in a follow-up commit with
+  `--fix-commit <sha> --case-id <caseID>` (`fixCommit`). That checks the commit is published and
+  follows the failing one, not that it is the fix: you name it. A retrospective then replays the
+  failure at the fix's parent and the fixed result at the fix. A new report on a case that is
+  closed or already has a failing recording is a new case (`--case-id`).
 - `--refresh` (bug route step 6) sends the app's explicit reload for that one song, so it writes
   what a reload writes: the song's library entry (for Apple Music, also the recording head its
   other storefronts read), its response and verified-context cache entries, and the shared artist
@@ -98,7 +110,8 @@ force-pushing `main`), or something only they can do.
   route (song, service, device), find the root cause, make a durable fix with a test that fails
   without it, run the council and the checkpoint, publish, refresh the server data the owner's
   phone holds for the case (`diagnose-song --refresh`), and show the reported instance fixed. A
-  song report also adds a corpus case (`diagnose-song --add-case`).
+  song report also adds a corpus case, recorded before the fix (`diagnose-song --add-case
+  --failing`).
 - **Finish your own next step.** When the next step is a measurement, an experiment, a rerun or a
   read-only check that writes nothing to production, run it. Paid API experiments may spend up to
   $5 each and $15 per thread without asking; state each spend in the report.

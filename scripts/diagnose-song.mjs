@@ -26,6 +26,12 @@
 //     [--expect-source provider:id] [--expect-not-source provider:id] [--expect-language yue]
 //     [--expect-dialect yue]
 //     [--expect-rows N] [--expect-max-rows N] [--expect-native-script] [--case-id ID] [--corpus PATH]
+//     [--failing]              a new report, before any fix: record at the deployed production commit
+//                              (refuses unless local HEAD is that clean commit) and keep the recording
+//                              as the case's failingCassette and failingCommit; refuses a fixed or closed
+//                              case, or one that has a failing recording (redo an uncommitted one after
+//                              git restore --staged --worktree of the corpus)
+//   --fix-commit SHA --case-id ID   once the fix is on origin/main, name it as the case's fixCommit
 import {installProviderHooks} from './lib/provider-hooks.mjs';
 installProviderHooks();
 import {parseArgs} from 'node:util';
@@ -41,8 +47,8 @@ const {values,positionals}=parseArgs({allowPositionals:true,options:{
  title:{type:'string'},artist:{type:'string'},album:{type:'string'},duration:{type:'string'},
  json:{type:'boolean'},'no-cache':{type:'boolean'},'env-file':{type:'string'},replay:{type:'string'},latency:{type:'string'},
  refresh:{type:'boolean'},'add-case':{type:'boolean'},report:{type:'string'},'reported-on':{type:'string'},expect:{type:'string'},
- 'expect-source':{type:'string'},'expect-not-source':{type:'string'},'expect-language':{type:'string'},'expect-dialect':{type:'string'},'expect-rows':{type:'string'},'expect-max-rows':{type:'string'},'expect-native-script':{type:'boolean'},'case-id':{type:'string'},corpus:{type:'string'},help:{type:'boolean',short:'h'}}});
-if(values.help||(!positionals.length&&!values.title&&!values.replay&&!values.request)) {
+ 'expect-source':{type:'string'},'expect-not-source':{type:'string'},'expect-language':{type:'string'},'expect-dialect':{type:'string'},'expect-rows':{type:'string'},'expect-max-rows':{type:'string'},'expect-native-script':{type:'boolean'},'case-id':{type:'string'},corpus:{type:'string'},failing:{type:'boolean'},'fix-commit':{type:'string'},help:{type:'boolean',short:'h'}}});
+if(values.help||(!positionals.length&&!values.title&&!values.replay&&!values.request&&!values['fix-commit'])) {
  console.log((await readFile(fileURLToPath(import.meta.url),'utf8')).split('\n').slice(1).join('\n').split(/\n(?!\/\/)/)[0].split('\n').map(l=>l.replace(/^\/\/ ?/,'')).join('\n'));
  process.exit(values.help?0:2);
 }
@@ -58,6 +64,12 @@ async function loadEnv(path) {
  return env;
 }
 const git=(...args)=>{try{return execFileSync('git',['-C',ROOT,...args],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{return null;}};
+if(values['fix-commit']) {
+ const songs=await import('./lib/reported-songs.mjs');
+ const result=await songs.recordFixCommit({caseID:values['case-id'],commit:values['fix-commit'],corpusPath:values.corpus});
+ console.log(values.json?JSON.stringify(result,null,1):result.recorded?`${result.caseID}: fixCommit ${result.fixCommit} ${result.change} in ${result.corpus}`:`Fix commit refused: ${result.reason}`);
+ process.exit(result.recorded?0:1);
+}
 async function deployedCommit() {
  const remote=git('remote','get-url','origin')??'';
  const slug=/github\.com[/:]([^/]+\/[^/.]+)/.exec(remote)?.[1];
@@ -71,6 +83,15 @@ async function deployedCommit() {
   }
   return {sha:null,error:'no successful production deployment listed'};
  }catch(error){return {sha:null,error:error.message};}
+}
+// A failing recording runs the deployed code; refuse before any provider is asked.
+let failingDeployed=null;
+if(values.failing) {
+ if(!values['add-case']||values.replay){console.error('--failing records a new case: use it with --add-case on a live run');process.exit(2);}
+ const {deployedRefusal}=await import('./lib/reported-songs.mjs');
+ failingDeployed=await deployedCommit();
+ const reason=deployedRefusal({head:git('rev-parse','HEAD'),dirty:Boolean(git('status','--porcelain','--untracked-files=no')),deployed:failingDeployed});
+ if(reason){console.error(`Failing recording refused: ${reason}`);process.exit(1);}
 }
 
 // A replay needs no credentials; every live run signs Apple Music requests as production does.
@@ -152,7 +173,7 @@ const [fresh,library,deployed]=await Promise.all([
  diagnosis.acquire(recording,{traffic:recorder,redis,refresh:true}),
  db&&!db.error&&!libraryError?diagnosis.readLibraryState(recording,{db,stored}).catch(error=>({read:false,error:diagnosis.scrubMessage(error.message)}))
   :{read:false,reason:libraryError??(values.replay?'replay':'no library database configured or --no-cache')},
- values.replay?{sha:null}:deployedCommit()]);
+ values.replay?{sha:null}:failingDeployed??deployedCommit()]);
 fresh.trafficEntries=recorder.entries;
 const report=diagnosis.acquisitionReport(fresh,recording);
 // The response cache entry, by the key production derives for this request.

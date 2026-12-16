@@ -8,13 +8,15 @@ import assert from 'node:assert/strict';
 import * as songs from '../../scripts/lib/reported-songs.mjs';
 const corpus=await songs.loadCorpus();
 
-test('reported-song corpus is well formed',()=>{
+test('reported-song corpus is well formed',async()=>{
  assert.equal(corpus.version,1);
  assert.equal(new Set(corpus.cases.map(c=>c.caseID)).size,corpus.cases.length);
  for(const row of corpus.cases) {
   assert.ok(row.report?.date&&row.report?.summary,`${row.caseID} names what the owner saw`);
   assert.ok(['word-timed','line-timed','readable','none'].includes(row.expect?.outcome),`${row.caseID} has an expected outcome`);
   assert.ok(row.cassette||row.replay?.liveOnly,`${row.caseID} has a recording or is marked live-only`);
+  // failingCassette, failingCommit and fixCommit (scripts/lib/reported-songs.mjs).
+  assert.deepEqual(await songs.caseProblems(row),[],row.caseID);
  }
 });
 

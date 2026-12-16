@@ -1,12 +1,13 @@
 {
  "version": 1,
  "kind": "reported-song-regressions",
- "selection": "Every lyric problem the owner reported on a specific recording, one case per exact app request. Add cases with `node scripts/diagnose-song.mjs <link> --add-case`.",
+ "selection": "Every lyric problem the owner reported on a specific recording, one case per exact app request. Add a case when the report arrives, before any fix, with `node scripts/diagnose-song.mjs <link> --add-case --failing`; name its fix later with `--fix-commit` (AGENTS.md, Song reports).",
  "limitations": [
   "Each case replays the provider responses its acquisition received on the recorded date. Upstream changes after that date need a live run (`diagnose-song <link>`) or a new recording (`--add-case` again, which replaces the row).",
   "Performed words in recordings are permuted within the recording (scripts/lib/lyric-redaction.mjs); metadata, credits, timing and structure are verbatim. Unread lyric copies (LRCLIB lyricsfile, QQ detail intro) are dropped, and a recording in which any original row survives is refused. Lyric-content SHA-256 digests that production pins are mapped back to their live values (scripts/lib/content-digests.mjs).",
   "A case whose redacted replay does not reproduce its live result is marked unfaithful and npm test does not replay it; diagnose it live.",
-  "No production cache, deployed authenticated request, playback or phone display is exercised."
+  "No production cache, deployed authenticated request, playback or phone display is exercised.",
+  "fixCommit on cases reported before 2026-12-16 comes from the app repository’s lyric root-cause retrospective (docs/research/lyric-root-cause-retrospective/fix-map.json), only where its offline replay missed the case’s expectation at the fix’s parent and met it at the fix with every request recorded. Those cases have no failing recording, and most of their parent replays asked for responses the recording lacks, so they do not replay the reported failure faithfully. One of them, da85398 on spotify-4GKpv9f2Rqa9rThTJVivSM-app-remote, works around a QQ outage rather than fixing backend code."
  ],
  "cases": [
   {
@@ -1109,7 +1110,8 @@
     "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "60a36476e9f56f853ec1579f0b67d5de300b6e43"
   },
   {
    "caseID": "spotify-12q8LH0H5fweYlJXmArgVC-app-remote",
@@ -1195,7 +1197,8 @@
     "latency": "instant",
     "faithful": true
    },
-   "note": "Since backend a7c1659 deployed and both requests were refreshed on 2026-12-11, production serves QQ 433696029 documents 9cdcc586 (request 679f5e19, 258625 ms) and 11c88957 (request c2323400, 258627 ms): 41 word-timed rows and 23 credits, replacing 1e32d9cb and 9270d3b0 (47 rows, 18 credits). Before the fix the same sheet cleans to 47 rows, so the row ceiling fails without it."
+   "note": "Since backend a7c1659 deployed and both requests were refreshed on 2026-12-11, production serves QQ 433696029 documents 9cdcc586 (request 679f5e19, 258625 ms) and 11c88957 (request c2323400, 258627 ms): 41 word-timed rows and 23 credits, replacing 1e32d9cb and 9270d3b0 (47 rows, 18 credits). Before the fix the same sheet cleans to 47 rows, so the row ceiling fails without it.",
+   "fixCommit": "39738fe10a48743ed30dbe6e31a450e72e85b080"
   },
   {
    "caseID": "spotify-0dA9lQtuXkJj6NomKD1jQq-app-remote",
@@ -1322,7 +1325,8 @@
     "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "242b55e31848b9ffdfeeb3827a106073fbd2c8db"
   },
   {
    "caseID": "spotify-2S7Lzg7lgCUKUafPJT5EKq-app-remote",
@@ -1364,7 +1368,8 @@
     "latency": "instant",
     "faithful": true
    },
-   "note": "Recorded first on 2026-12-13 at 7647845 while QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, so Kugou 863934370 was expected (55/55 rows, 485/485 words since 6e2d2d5). With the legacy search read from shc.y.qq.com (da85398), QQ 277974776 (当你 · 王心凌 · My! Cyndi!, 263 s, 66/66 rows, 485/485 words) is found first and served. Kugou 863934370 still serves when QQ's search fails: a live run at 15:47 UTC that day, whose shc.y.qq.com search answered HTTP 500 after 6.6 s, served it with 485/485 words. The KRC one-millisecond rule stays covered by tests/unit/kugou-krc.test.js."
+   "note": "Recorded first on 2026-12-13 at 7647845 while QQ's legacy search (c.y.qq.com client_search_cp) answered HTTP 500, so Kugou 863934370 was expected (55/55 rows, 485/485 words since 6e2d2d5). With the legacy search read from shc.y.qq.com (da85398), QQ 277974776 (当你 · 王心凌 · My! Cyndi!, 263 s, 66/66 rows, 485/485 words) is found first and served. Kugou 863934370 still serves when QQ's search fails: a live run at 15:47 UTC that day, whose shc.y.qq.com search answered HTTP 500 after 6.6 s, served it with 485/485 words. The KRC one-millisecond rule stays covered by tests/unit/kugou-krc.test.js.",
+   "fixCommit": "6e2d2d5efbfbf05a5a17f01bd1887b6bd233a191"
   },
   {
    "caseID": "spotify-5Vno9JgXecYMq0HeCiuDos-app-remote",
@@ -1447,7 +1452,8 @@
     "backendCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "da8539817a263e9cd8dc19af580e38fb4d489a75"
   },
   {
    "caseID": "spotify-34GSbu5gyOvcRYb8H06hZC-app-remote",
@@ -1531,7 +1537,8 @@
     "backendCommit": "25587e807da8a35183536d12cbb7e389e60b7870",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "62d1c593f5fa7cbed337e62121245d34e07b95ae"
   },
   {
    "caseID": "spotify-dongfengpo-short-app-remote",
@@ -1575,7 +1582,8 @@
     "backendCommit": "25587e807da8a35183536d12cbb7e389e60b7870",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "62d1c593f5fa7cbed337e62121245d34e07b95ae"
   },
   {
    "caseID": "spotify-gangganghao-short-app-remote",
@@ -1619,7 +1627,8 @@
     "backendCommit": "25587e807da8a35183536d12cbb7e389e60b7870",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "62d1c593f5fa7cbed337e62121245d34e07b95ae"
   },
   {
    "caseID": "spotify-xingbulai-short-app-remote",
@@ -1663,7 +1672,8 @@
     "backendCommit": "25587e807da8a35183536d12cbb7e389e60b7870",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "62d1c593f5fa7cbed337e62121245d34e07b95ae"
   },
   {
    "caseID": "spotify-womenbuyiyang-short-app-remote",
@@ -1707,7 +1717,8 @@
     "backendCommit": "3fd41f0f60e637aca6f2adedaa4d33e1a7645e9f",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "62d1c593f5fa7cbed337e62121245d34e07b95ae"
   },
   {
    "caseID": "spotify-huaxin-ii-app-remote",
@@ -1749,7 +1760,8 @@
     "backendCommit": "4b11d38ba5d3f74c88e17571f19326a02e0d20df",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "9e4f56346016862083a8c20b3c03ff42110e1806"
   },
   {
    "caseID": "spotify-qifengle-app-remote",
@@ -1791,7 +1803,8 @@
     "backendCommit": "6810d8934b05ac33432fb92bcaf86d84b9c3de88",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "3fd41f0f60e637aca6f2adedaa4d33e1a7645e9f"
   },
   {
    "caseID": "spotify-ganghaoyujianni-app-remote",
@@ -1834,7 +1847,8 @@
     "backendCommit": "ea8c5d8d93a0594395ba1ae55e1d7116a095c701",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "3a58825c156cdd18a19d7723a044fa9c691b184c"
   },
   {
    "caseID": "spotify-wohuainiande-app-remote",
@@ -1917,7 +1931,8 @@
     "backendCommit": "7706d945014bfafa7a6d5b6685ca34c8837efc95",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "3a58825c156cdd18a19d7723a044fa9c691b184c"
   },
   {
    "caseID": "spotify-yunyuhai-app-remote",
@@ -1960,7 +1975,8 @@
     "backendCommit": "3a58825c156cdd18a19d7723a044fa9c691b184c",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "bb5b1415c648cc2ae3918b67ccba8232ed64c178"
   },
   {
    "caseID": "spotify-guangdefangxiang-app-remote",
@@ -2004,7 +2020,8 @@
     "backendCommit": "bb5b1415c648cc2ae3918b67ccba8232ed64c178",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "0c4d68d01f1cb0a47e6e4a653e94b87a35859c98"
   },
   {
    "caseID": "spotify-jie-tiaray-app-remote",
@@ -2048,7 +2065,8 @@
     "backendCommit": "0c4d68d01f1cb0a47e6e4a653e94b87a35859c98",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "47d8345b2f18cccbdf194982f1663ee44bbd99d0"
   },
   {
    "caseID": "spotify-luosha-app-remote",
@@ -2136,7 +2154,8 @@
     "backendCommit": "23e7f26ab76b5e5885fb149b3d2f3f493d7e66d6",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "5a12d394bf04aa25746986c5455c4c765d9fadb7"
   },
   {
    "caseID": "spotify-hebe-little-happiness-app-remote",
@@ -2179,7 +2198,8 @@
     "backendCommit": "158ff47d1ee1bcfa78be04780ac29dd250017eb8",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "158ff47d1ee1bcfa78be04780ac29dd250017eb8"
   },
   {
    "caseID": "spotify-hebe-little-happiness-app-remote-265522-artist",
@@ -2222,7 +2242,8 @@
     "backendCommit": "2e78f3dbce2538cae91c12428768e83ef897ca7b",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "2e78f3dbce2538cae91c12428768e83ef897ca7b"
   },
   {
    "caseID": "spotify-4qkr8crdLQZUtdlEwJwhtr-app-remote",
@@ -2311,7 +2332,8 @@
     "backendCommit": "64d8b9424e5529d194d69436eec8375edffb6307",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "407c6ee0fa2c64aa46eb835ddfa0fc5c8f84b670"
   },
   {
    "caseID": "spotify-6w7LuFlBLYoIuOsuzdYOJ9-app-remote",
@@ -2356,7 +2378,8 @@
     "backendCommit": "407c6ee0fa2c64aa46eb835ddfa0fc5c8f84b670",
     "latency": "recorded",
     "faithful": true
-   }
+   },
+   "fixCommit": "9fdd61d49add2b1ad3ca1c17b29330759d9e172a"
   },
   {
    "caseID": "spotify-6Ca48UTggzmfqE45NrzDm5-app-remote",
@@ -2398,7 +2421,8 @@
     "backendCommit": "9fdd61d49add2b1ad3ca1c17b29330759d9e172a",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "ccda53b342e3feedfe6d12762c160f9ea84388f3"
   },
   {
    "caseID": "apple-541857030-ca",
@@ -2470,7 +2494,8 @@
     "backendCommit": "67b1a40b1db63bedbdc1ebcf091a5a59d9ec0d6d",
     "latency": "instant",
     "faithful": true
-   }
+   },
+   "fixCommit": "5317c452d28eb53e99d42fc0c2f49b2f3fd952e1"
   }
  ],
  "unrecorded": {

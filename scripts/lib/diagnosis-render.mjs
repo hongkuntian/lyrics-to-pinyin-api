@@ -85,6 +85,8 @@ export function renderDiagnosis(r) {
   out.push('  To replace it now with the fresh result (owner-reported case, after a fix is deployed): add --refresh');
  out.push('  The phone also keeps its own copy until it next refreshes the song.');
  if(r.addedCase)out.push('',`Corpus case ${r.addedCase.caseID} → ${r.addedCase.corpus}`,`  cassette ${r.addedCase.cassette} (${r.addedCase.interactions} responses, replay ${r.addedCase.latency}${r.addedCase.faithful?'':' — NOT FAITHFUL: '+r.addedCase.divergence})`,
+  ...(r.addedCase.failingCommit?[`  failing recording at deployed ${r.addedCase.failingCommit}; a re-record after the fix keeps it. Once the fix is on main: --fix-commit <sha> --case-id ${r.addedCase.caseID}`,
+   ...(r.addedCase.expectationMet?['  THE DEPLOYED COMMIT ALREADY MEETS THIS EXPECTATION: check the expectation, or whether the fault is app-side, intermittent or already gone.']:[])]:[]),
   `  expectation ${JSON.stringify(r.addedCase.expect)} → ${r.addedCase.expectationMet?'met by the live result':'NOT met by the live result (the test fails until fixed)'}`,
   ...(r.addedCase.providerFailures?.length?[`  PROVIDER FAILURES RECORDED: ${r.addedCase.providerFailures.join(', ')}. The replay reproduces them; if a provider was down, re-record once it answers.`]:[]));
  return out.join('\n');
