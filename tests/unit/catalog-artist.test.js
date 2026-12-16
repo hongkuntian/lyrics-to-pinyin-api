@@ -1,7 +1,7 @@
-import {agreesWithTimedWords} from '../../api/utils/lyric-alignment.js';
+import {agreesWithTimedWords,agreesAfterReferenceCheck} from '../../api/utils/lyric-alignment.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogDuet,featuredSearchHint,createCatalogArtistResolver,catalogUpgrade} from '../../api/utils/catalog-artist.js';
+import {catalogDuet,featuredSearchHint,createCatalogArtistResolver,catalogUpgrade,recoverCatalogTiming as recover} from '../../api/utils/catalog-artist.js';
 import {buildArtistIdentityEvidence} from '../../api/utils/artist-alias-recovery.js';
 import {recordingScore} from '../../api/utils/recording-match.js';
 import {spotifySearchRequest} from '../../api/utils/song-library/spotify-recording.js';
@@ -368,41 +368,57 @@ test('localized name order requires a matching recording and two whole names',as
  assert.equal(await creditFor({r:{...r,duration:r.duration+.1}}),undefined);
  assert.equal(await creditFor({r:{...r,artist:'R Moon',creditedArtistNames:['R Moon']}}),undefined);
 });
-test('Spotify can search a verified native name with the observed ID and take measured words over an imprecise line sheet',async()=>{
+async function catalogTrial({kind='headings',format,nominate=false}={}) {
  const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
  const resolve=createCatalogArtistResolver({catalog:{search:async()=>[catalog[0]],localizedSongs:async()=>[english,local[0]]}});
- const seen=[];
- const lines=Array.from('星空春夏秋冬日月風雲',(_,i)=>{
-  const text='星空明月春夏秋冬日'+i,start=15+i*10,end=start+1;
-  const cues=Array.from(text,(text,j)=>({text,utf16Start:j,utf16Length:1,start:start+j*.1,end:start+(j+1)*.1}));
-  return {text,timestamp:start,vocalTiming:{end,segments:cues.map(c=>({...c,syllables:[c]}))}};
- });
- const timed={source:'qq',songId:'400',lines,timingSource:{source:'qq:400:qrc',revision:'a'.repeat(64)}};
- const api={name:'QQMusicAPI',supportsVocalTiming:true,async searchSong(artist,title,ctx){
-  seen.push([artist,ctx.artistSearchNames]);
-  if(!ctx.artistSearchNames)return null;
+ const {extra,ref,witness}=comparisonFixture(),seen=[],sheets=[];
+ ref[2].text=ref[2].text.replace('春','冬');
+ if(kind==='headings')addHeadings(ref);
+ if(kind==='repeat')ref[5].text='星空明月'+ref[5].text;
+ const provider=(name,{song,lyrics})=>({name,supportsVocalTiming:true,async searchSong(artist,title,ctx){
+  if(name==='QQMusicAPI')seen.push([artist,ctx.artistSearchNames]);
+  if(!ctx.artistSearchNames){
+   if(nominate)ctx.onUnmatchedDuet(duet);
+   return null;
+  }
   const ids=await ctx.resolveArtistIdentities({signal:ctx.signal});
-  return {...qq[0],artistAliasEvidence:build(ids,qq[0],{...ctx,artist,title})};
- },getLyrics:async()=>timed};
- const ref=lines.map(({text,timestamp},i)=>({text:i===2?text.replace('春','冬'):text,timestamp}));
+  return {...song,artistAliasEvidence:build(ids,song,{...ctx,artist,title})};
+ },getLyrics:async()=>{sheets.push(name);return lyrics;}});
  const lrc={name:'LRCAPI',searchSong:async(artist,title,ctx)=>{
   assert.equal(ctx.artistSearchNames,undefined);return {...exactRequest,id:'22',source:'lrclib',artist,title};
  },getLyrics:async()=>({source:'lrclib',lines:ref})};
- const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[api,lrc],logger:{info(){},error(){}},
-  resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>null,resolveCatalogArtistFn:resolve,
-  detectLanguageFn:async()=> 'zh',getProcessorFn:()=>({romanize:async text=>({romanized:text})})});
+ const apis=[provider('QQMusicAPI',extra),lrc];
+ if(kind==='repeat')apis.push(provider('NeteaseAPI',witness));
+ let formatted=false,duetHint;
+ const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>apis,logger:{info(){},error(){}},
+  resolveArtistIdentitiesFn:async()=>[],resolveArtistDiscoveryFn:async()=>null,
+  resolveCatalogArtistFn:async(r,opts)=>{
+   if(!nominate)return resolve(r,opts);
+   duetHint=opts.duet;
+   opts.onLocalizedCredit(await creditFor());
+   return [];
+  },
+  detectLanguageFn:async()=> 'zh',getProcessorFn:()=>({romanize:async text=>{
+   if(text==='月光'){formatted=true;if(format)return {romanized:await format()};}
+   return {romanized:text};
+  }})});
  const res=createMockRes();
  await run(createMockReq({body:{recording:input,options:{lyric_sources_version:3}}}),res);
  assert.equal(res.statusCode,200);
+ return {body:res.body,seen,sheets,ref,timed:extra.lyrics,formatted,duetHint};
+}
+
+test('Spotify can search a verified native name with the observed ID and take measured words over an imprecise line sheet',async()=>{
+ const {seen,body,ref,timed}=await catalogTrial({kind:'ordinary'});
  assert.deepEqual(seen,[[request.artist,undefined],[request.artist,['月光']]]);
- assert.equal(res.body.song_details.source_id,'400');
- assert.ok(!JSON.stringify(res.body).includes(english.isrc));
+ assert.equal(body.song_details.source_id,'400');
+ assert.ok(!JSON.stringify(body).includes(english.isrc));
  const credit=await creditFor(),extra={song:qq[0],lyrics:timed};
  assert.equal(catalogUpgrade({lyrics:{lines:ref}},extra,exactRequest,credit),true);
  assert.equal(catalogUpgrade({lyrics:{lines:ref}},extra,exactRequest),false);
  assert.equal(catalogUpgrade({lyrics:{lines:ref.slice().reverse()}},extra,exactRequest,credit),false);
  assert.equal(catalogUpgrade({lyrics:{lines:ref.map(l=>({...l,timestamp:l.timestamp+4}))}},extra,exactRequest,credit),false);
- assert.equal(catalogUpgrade({song:qq[0],lyrics:timed},{song:qq[0],lyrics:{...timed,lines:lines.slice().reverse()}},exactRequest,credit),false);
+ assert.equal(catalogUpgrade({song:qq[0],lyrics:timed},{song:qq[0],lyrics:{...timed,lines:timed.lines.slice().reverse()}},exactRequest,credit),false);
 });
 
 import {NeteaseAPI} from '../../api/music-apis/netease.js';
@@ -686,7 +702,11 @@ test('only the verified named soundtrack can connect a generic soundtrack captio
 test('another release requires one unambiguous item across storefronts and never overrides the played album',async()=>{
  const edition=(item,change={})=>({...item,album:'第二張',catalog_id:'400',...change});
  const us=[edition(english)],tw=[edition(english),edition(local[0])],opts={us,tw,compareAlbums:true};
- assert.equal((await creditFor(opts))?.catalog.kind,'comparison-recording');
+ const lead=await creditFor(opts);
+ assert.equal(lead?.catalog.kind,'comparison-recording');
+ const {ref,reference,extra}=comparisonFixture();
+ addHeadings(ref);
+ assert.equal(recover(reference,[extra],exactRequest,lead),null);
  assert.equal(await creditFor({us,tw}),undefined);
  for(const change of [{album:'第三張'},{isrc:'CN1232400888'},{duration:207},{artist_ids:['502']},{title:'星空 (Live)'}]){
   assert.equal(await creditFor({...opts,tw:[tw[0],{...tw[1],...change}]}),undefined);
@@ -696,4 +716,127 @@ test('another release requires one unambiguous item across storefronts and never
  const primary=await creditFor({...opts,us:[...us,english],tw:[...tw,english,local[0]]});
  assert.equal(primary.catalog.kind,'localized-recording');
  assert.equal(primary.catalog.native.id,english.catalog_id);
+});
+
+function comparisonFixture(){
+ const lines=Array.from({length:32},(_,i)=>{
+  const text='星空明月春夏秋冬'+String(i).padStart(2,'0'),start=5+5*i;
+  const cues=Array.from(text,(text,j)=>({text,utf16Start:j,utf16Length:1,start:start+j*.1,end:start+(j+1)*.1}));
+  return {text,timestamp:start,vocalTiming:{end:start+1,segments:cues.map(c=>({...c,syllables:[c]}))}};
+ });
+ const ref=lines.map(({text,timestamp})=>({text,timestamp}));
+ const extra={song:qq[0],lyrics:{source:'qq',songId:'400',lines,timingSource:{source:'qq:400:qrc',revision:'a'.repeat(64)}}};
+ const witness={song:net[0],lyrics:{source:'netease',lines:structuredClone(ref)}};
+ const reference={song:{source:'lrclib'},lyrics:{lines:ref}};
+ return {reference,ref,extra,witness};
+}
+const insert=(rows,i,text)=>rows.splice(i,0,{timestamp:rows[i-1].timestamp+1,text});
+function addHeadings(ref){
+ for(const [i,label] of [[30,'Eden＋曉光：'],[20,'Eden+曉光:'],[10,'Eden:'],[1,'曉光：']])insert(ref,i,label);
+}
+test('the catalog hedge delivers only QQ words and timing, even when NetEase confirms the repeat last',async()=>{
+ for(const kind of ['headings','repeat']){
+  const {body,sheets,timed}=await catalogTrial({kind});
+  assert.deepEqual(sheets,kind==='repeat'?['QQMusicAPI','NeteaseAPI']:['QQMusicAPI']);
+  assert.equal(body.song_details.source,'qq');
+  assert.equal(body.metadata.lyric_timing.source,'qq:400:qrc');
+  assert.deepEqual(body.lines.map(l=>l.original),timed.lines.map(l=>l.text));
+ }
+});
+test('a duet nomination or a format that drops or delays timing leaves the line reference intact',async()=>{
+ const {body,duetHint,formatted,sheets}=await catalogTrial({nominate:true});
+ assert.ok(duetHint);
+ assert.deepEqual(sheets,['QQMusicAPI']);
+ assert.equal(formatted,false);
+ assert.equal(body.song_details.source_id,'22');
+ const slow=Promise.withResolvers();
+ try {
+  for(const format of [()=> 'x'.repeat(161000),()=>slow.promise]){
+   const trial=await catalogTrial({format});
+   assert.equal(trial.formatted,true);
+   assert.equal(trial.body.song_details.source_id,'22');
+   assert.equal(trial.body.metadata.lyric_timing,undefined);
+  }
+ }finally{slow.resolve('moon');}
+});
+test('a pair of recurring singer headings may be omitted only by the exact catalog recording',async()=>{
+ const {reference,ref,extra,witness}=comparisonFixture(),credit=await creditFor();
+ addHeadings(ref);
+ const original=structuredClone([reference,extra]);
+ assert.equal(agreesWithTimedWords(ref,extra.lyrics.lines,{lineReference:true}),false);
+ const match=(c=extra,r=reference,v=credit)=>recover(r,[c],exactRequest,v);
+ assert.equal(match(),extra);
+ assert.deepEqual([reference,extra],original);
+ assert.equal(match(extra,reference,null),null);
+ assert.equal(match({...extra,song:{...extra.song,artistAliasEvidence:{catalog:{duet:true}}}}),null);
+ assert.equal(match({...extra,lyrics:{...extra.lyrics,timingSource:{...extra.lyrics.timingSource,corroboration:{}}}}),null);
+ const second={song:witness.song,lyrics:{...extra.lyrics,source:'netease',timingSource:{...extra.lyrics.timingSource,source:'netease:400:yrc'}}};
+ assert.equal(match(second),second);
+ assert.equal(recover(reference,[extra,second],exactRequest,credit),null);
+ const mixed=structuredClone(reference);
+ mixed.lyrics.lines[3].text='星空明月'+mixed.lyrics.lines[3].text;
+ assert.equal(recover(mixed,[extra,witness],exactRequest,credit),null);
+ mixed.lyrics.lines[3].text=ref[3].text;
+ insert(mixed.lyrics.lines,6,'Yeah yeah');
+ assert.equal(match(extra,mixed),null);
+ assert.equal(match({...extra,song:{...extra.song,duration:205}}),null);
+ assert.equal(match({...extra,song:{...extra.song,album:'清晨'}}),null);
+ assert.equal(match({...extra,lyrics:{...extra.lyrics,partial:true}}),null);
+ assert.equal(match({...extra,lyrics:{...extra.lyrics,timingSource:null}}),null);
+ assert.equal(match(extra,{...reference,song:net[0]}),null);
+ ref[0].vocalTiming=extra.lyrics.lines[0].vocalTiming;
+ assert.equal(match(),null);
+ delete ref[0].vocalTiming;
+ for(const change of ['曉光','明月：','曉光：春夏']){ref[1].text=change;assert.equal(match(),null,change)}
+ ref[1].text='曉光：';
+ for(let i=0;i<4;i++)insert(ref,15,'Eden:');
+ assert.equal(match(),null);
+});
+test('only a tightly timed single in-line repeat confirmed independently can be collapsed',async()=>{
+ const {reference,ref,extra,witness}=comparisonFixture(),credit=await creditFor();
+ ref[5].text='星空明月'+ref[5].text;
+ ref[15].text=ref[15].text.replace('星','天');
+ const match=(other=witness)=>recover(reference,[extra,other],exactRequest,credit);
+ assert.equal(match(),extra);
+ assert.equal(recover(reference,[witness,extra],exactRequest,credit),extra);
+ assert.equal(recover(reference,[extra],exactRequest,credit),null);
+ assert.equal(match({...witness,song:qq[0]}),null);
+ assert.equal(match({...witness,lyrics:{...witness.lyrics,partial:true}}),null);
+ assert.equal(match({...witness,song:{...net[0],artist:'別人'}}),null);
+ witness.lyrics.lines[5].timestamp+=4;
+ assert.equal(match(),null);
+ witness.lyrics.lines[5].timestamp-=4;
+ witness.lyrics.lines[5].text=ref[5].text;
+ assert.equal(match(),null);
+ witness.lyrics.lines[5].text=extra.lyrics.lines[5].text;
+ ref[4].timestamp+=2;
+ assert.equal(match(),null);
+ ref[4].timestamp-=2;
+ ref[8].text='星空明月'+ref[8].text;
+ assert.equal(match(),null);
+ ref[8].text=extra.lyrics.lines[8].text;
+ ref[5].text='天空明月'+extra.lyrics.lines[5].text;
+ assert.equal(match(),null);
+ ref.splice(5,1,ref[6],ref[6]);
+ assert.equal(match(),null);
+});
+test('omitted vocal sounds require all remaining words and clocks, and never excuse a missing refrain',async()=>{
+ const {reference,ref,extra}=comparisonFixture(),credit=await creditFor();
+ for(const word of ['Oh oh oh','yeah yeah','ooh whoo','OH','yeah','oh'])insert(ref,ref.length,word);
+ const match=()=>recover(reference,[extra],exactRequest,credit);
+ assert.equal(match(),extra);
+ const split=extra.lyrics.lines.flatMap((l,i)=>i!==4?l:[{text:l.text.slice(0,4),timestamp:l.timestamp},{text:l.text.slice(4),timestamp:l.timestamp+.4}]);
+ assert.equal(agreesAfterReferenceCheck(ref,split),true);
+ ref[8].text=ref[8].text.replace('星','天');
+ assert.equal(match(),null);
+ ref[8].text=extra.lyrics.lines[8].text;
+ ref[17].timestamp+=3;
+ assert.equal(match(),null);
+ ref[17].timestamp-=3;
+ for(const word of ['who','oh dear','yeah 好','星空明月春夏秋冬31']){
+  ref.at(-1).text=word;assert.equal(match(),null,word);
+ }
+ ref.at(-1).text='oh';
+ for(let i=0;i<4;i++)insert(ref,ref.length,'oh');
+ assert.equal(match(),null);
 });

@@ -362,6 +362,35 @@ the final quarter. Require 90% within a second and 95% within two seconds.
 Measured references and wider provider clocks keep the strict comparison
 in step 4 below. Manual choices supply neither the text nor artist evidence.
 
+After an ordinary comparison fails, the Spotify catalog retry has three
+additional checks for a usable line-only LRCLIB sheet. Each requires an
+independently matched recording with the same localized credit and release,
+a tight duration, and a complete directly measured QQ or NetEase sheet.
+Neither alternate releases nor duet recovery can use these checks.
+
+* Ignore standalone singer headings only if both individual names appear
+  with colons and the same pair joined by a plus sign appears at least twice.
+  Recognize names of 2–10 Han or ASCII letters. A different recognized name
+  or pair disqualifies the set. Keep at least 85% of the rows and apply
+  the ordinary line comparison.
+* Ignore one adjacent repetition of 3–8 Han characters within a line only
+  when QQ and NetEase independently give the same shorter line, with one
+  copy and at least three other characters. Require equal row counts and
+  all three starts around the edit within a second of the reference on
+  both providers. Apply the ordinary comparison to the remaining text.
+* A line containing only the vocal sounds oh, ooh, whoo or yeah can be
+  absent. Keep at least 80% of the rows and of the normalized text. The
+  remainder must include Han text, match every normalized character and
+  pass the stricter measured clock comparison. The provider's display may omit those sounds.
+
+The retry evaluates sheets as they arrive. A heading or vocal-sound check
+can succeed on the first measured sheet. A repetition requires the other
+provider's line as well. If two complete measured sheets are already present,
+this fallback leaves the choice to the ordinary matcher.
+These checks never stack, initiate searches, or change the stored words.
+Only one whole provider sheet can win. A measured candidate that loses
+timing during formatting cannot replace the reference through these checks.
+
 ### Comparing releases when line timing already exists
 
 For a solo App Remote observation, a matching bilingual catalog item can

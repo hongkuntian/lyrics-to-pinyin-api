@@ -88,3 +88,59 @@ export function agreesWithTimedWords(primary,alternate,{lineReference=false}={})
  const errors=shared.map(k=>Math.abs(x.times.get(k)-y.times.get(k))).sort((a,b)=>a-b);
  return errors[flexible?Math.ceil(errors.length*.95)-1:errors.length-1]<=2&&errors[Math.ceil(errors.length*.9)-1]<=1;
 }
+
+// These comparisons are only for a line-only LRCLIB reference after the
+// ordinary alignment failed. No projection becomes a provider's lyrics.
+function withoutHeadings(lines) {
+ const marks=lines.map(l=>l.text.normalize('NFKC').trim()
+  .match(/^([\p{Script=Han}a-z]{2,10}(?:\+[\p{Script=Han}a-z]{2,10})?)\s*:$/iu)?.[1].toLowerCase());
+ const pairs=marks.filter(m=>m?.includes('+'));
+ if(pairs.length<2||new Set(pairs).size!==1)return null;
+ const [x,y]=pairs[0].split('+');
+ if(x===y||!marks.includes(x)||!marks.includes(y)||marks.some(m=>m&&m!==x&&m!==y&&m!==pairs[0]))return null;
+ const kept=lines.filter((_,i)=>!marks[i]);
+ return kept.length>=lines.length*.85?kept:null;
+}
+
+const near=(a,b)=>Number.isFinite(a.timestamp)&&Number.isFinite(b.timestamp)&&Math.abs(a.timestamp-b.timestamp)<=1;
+function onlyMissingSounds(lines,timed) {
+ const words=lines.map(l=>normalizeRecordingText(l.text));
+ const keep=words.map(w=>!/^(?:oh|ooh|whoo|yeah)+$/.test(w));
+ const kept=lines.filter((_,i)=>keep[i]);
+ if(kept.length===lines.length||kept.length<8||kept.length<lines.length*.8)return false;
+ const main=words.filter((_,i)=>keep[i]).join('');
+ return /\p{Script=Han}/u.test(main)&&main.length>=words.join('').length*.8
+  &&agreesWithTimedWords(kept,timed);
+}
+
+// Within one row only. Require the line with one copy to be identical
+// on both independent providers and the surrounding clocks to agree.
+function collapseRepeat(lines,timed,other) {
+ if(lines.length!==timed.length||other?.length!==lines.length)return null;
+ let changed;
+ for(let i=1;i<lines.length-1;i++) {
+  const row=Array.from(normalizeRecordingText(lines[i].text));
+  const single=normalizeRecordingText(timed[i].text);
+  const n=row.length-Array.from(single).length;
+  if(n<3||n>8||row.length<2*n+3||row.length>256||single!==normalizeRecordingText(other[i].text))continue;
+  if(![i-1,i,i+1].every(j=>near(lines[j],timed[j])&&near(lines[j],other[j])))continue;
+  for(let j=0;j<=row.length-2*n;j++) {
+   const phrase=row.slice(j,j+n).join('');
+   if(!/^\p{Script=Han}+$/u.test(phrase)||phrase!==row.slice(j+n,j+2*n).join(''))continue;
+   if(single.indexOf(phrase)!==single.lastIndexOf(phrase)||row.toSpliced(j,n).join('')!==single)continue;
+   if(changed)return null;
+   changed=lines.with(i,{...lines[i],text:single});
+   break;
+  }
+ }
+ return changed;
+}
+
+export function agreesAfterReferenceCheck(lines,timed,other) {
+ if([lines,timed,other].some(rows=>rows&&rows.reduce((n,l)=>n+Array.from(l.text).length,0)>8192))return false;
+ const unlabelled=withoutHeadings(lines);
+ if(unlabelled)return agreesWithTimedWords(unlabelled,timed,{lineReference:true});
+ if(onlyMissingSounds(lines,timed))return true;
+ const collapsed=collapseRepeat(lines,timed,other);
+ return !!collapsed&&agreesWithTimedWords(collapsed,timed,{lineReference:true});
+}

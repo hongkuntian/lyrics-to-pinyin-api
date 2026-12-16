@@ -1,4 +1,4 @@
-import {agreesWithTimedWords} from './lyric-alignment.js';
+import {agreesWithTimedWords,agreesAfterReferenceCheck} from './lyric-alignment.js';
 import {validArtistIdentity} from './artist-identities.js';
 import {parseRecordingTitle,namesLatinEdition} from './recording-title.js';
 import {createHash} from 'node:crypto';
@@ -321,4 +321,19 @@ export function catalogUpgrade(reference,extra,r,credit) {
  const lineReference=!!credit&&!reference.lyrics.lines.some(line=>line.vocalTiming)
   &&localizedRecordingMatches(credit,extra.song,r)&&hasCompleteMeasuredVocalTiming(extra);
  return agreesWithTimedWords(reference.lyrics.lines,extra.lyrics.lines,{lineReference});
+}
+
+// Inspect only results returned by this catalog retry. A second source can
+// confirm a repeated phrase, but cannot supply any part of the answer.
+export function recoverCatalogTiming(reference,attempts,r,credit) {
+ if(!credit||reference?.song?.source!=='lrclib'||reference.lyrics.partial
+   ||reference.lyrics.lines.some(l=>l.vocalTiming))return null;
+ const eligible=attempts.filter(({song,lyrics})=>['qq','netease'].includes(song.source)
+  &&!lyrics.partial&&!lyrics.timingSource?.corroboration&&!song.artistAliasEvidence?.catalog?.duet
+  &&localizedRecordingMatches(credit,song,r));
+ const measured=eligible.filter(hasCompleteMeasuredVocalTiming);
+ if(measured.length!==1)return null;
+ const [candidate]=measured;
+ const other=eligible.find(v=>v.song.source!==candidate.song.source);
+ return agreesAfterReferenceCheck(reference.lyrics.lines,candidate.lyrics.lines,other?.lyrics.lines)?candidate:null;
 }

@@ -1,6 +1,6 @@
 import {compareReleases} from './compared-release.js';
 import {configuredAppleCatalog} from './apple-catalog.js';
-import {createCatalogArtistResolver,catalogUpgrade,canCheckCatalogArtist,catalogDuet,featuredSearchHint} from './catalog-artist.js';
+import {createCatalogArtistResolver,catalogUpgrade,recoverCatalogTiming,canCheckCatalogArtist,catalogDuet,featuredSearchHint} from './catalog-artist.js';
 import {COMPARED_RELEASE_POLICY,spotifyArtistLink} from './artist-alias-recovery.js';
 import {withLyricsDelivery} from './lyrics-delivery.js';
 import {logLookup} from './lookup-diagnostics.js';
@@ -97,7 +97,7 @@ export function createSpotifyLyricsService(dependencies={}) {
       const sourceVersion=options.lyric_sources_version??1;
       const link=spotifyArtistLink(target);
       const catalogEligible=!link&&canCheckCatalogArtist(target)&&!['qq','netease'].some(p=>reviewedSpotifySourceID(target,p));
-      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-5':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
+      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-6':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       // diagnose-song reads this response's production cache entry by the same key.
       observeResponseKeyFn?.(key);
       const send=result=>{
@@ -404,12 +404,24 @@ export function createSpotifyLyricsService(dependencies={}) {
           };
           const linked=remaining.filter(linkFor);
           if((linked.length||comparisonOnly)&&Date.now()<deadline) {
-            const releases=new Map();
+            const releases=new Map(),attempts=[];
             const retry=async(api,signal)=>{
               const extra=await lookup(api,signal,{catalogLink:linkFor(api),credit:directCredit,
                 onAlternateReleases:credit?rows=>releases.set(api,rows):undefined,discovery:localizations[0]?.discovery});
               // Compare before the hedge can publish even a preview.
-              return catalogUpgrade(reference,extra,target,directCredit)?extra:null;
+              if(catalogUpgrade(reference,extra,target,directCredit))return extra;
+              if(!extra||!directCredit||duet||signal.aborted||Date.now()>=deadline)return null;
+              attempts.push(extra);
+              const match=recoverCatalogTiming(reference,attempts,target,directCredit);
+              if(!match)return null;
+              // An oversized response can lose its timing during formatting.
+              // Never drop words from the reference for another line sheet.
+              const remainingMs=deadline-Date.now()-2*cacheTimeoutMs-150;
+              if(remainingMs<=0)return null;
+              const response=await withDeadline(()=>formatCandidate(match),Math.min(remainingMs,2500),signal);
+              if(signal.aborted||!response.metadata.lyric_timing)return null;
+              formatted.set(match,Promise.resolve(response));
+              return match;
             };
             const recovered=linked.length?await hedgedLookup(linked,retry,hedgeOptions()):null;
             // Prefer a fully identified duet for an otherwise equivalent sheet.
