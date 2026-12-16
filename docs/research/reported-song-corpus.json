@@ -1871,7 +1871,7 @@
    "cassette": "tests/fixtures/provider-cassettes/spotify-wohuainiande-app-remote.json.gz",
    "replay": {
     "recordedAt": "2026-12-16T19:56:13.526Z",
-    "backendCommit": "11810d24cbf5a5e60efff7c41e2b56a32879fcf0",
+    "backendCommit": "c529ec6d86abed6636546a493ebfc88cad4d8067",
     "latency": "instant",
     "faithful": true
    }

@@ -1142,25 +1142,30 @@ test('a soundtrack outside the catalog album cannot use the usual line clock out
  assert.equal((await releaseTrial(promo)).body.song_details.source_id,'22');
 });
 
-async function missingTrial({netease=false,detail={},second,publicIDs=[],ordinary=false,includeCredit=true,
+async function missingTrial({netease=false,discovery,detail={},second,publicIDs=[],ordinary=false,includeCredit=true,
  title='星空 (劇集《山河》片尾曲)',subtitle='《山河》电视剧片尾曲',page={},hang=false}={}) {
  const input={...recording,metadata:{...recording.metadata,title,album:'夜色'}};
  const r=spotifySearchRequest(input),queries=[],reads=[];
  const credit=await creditFor({us:[{...catalog[0],title}],tw:[{...english,title},{...local[0],title}],r});
  assert.ok(credit);
  const row=netease?{...qq[0],source:'netease',creditedArtistMIDs:undefined,duration:206.467}:{...qq[0],qqMID:'003QDEZ019gV1b'};
- const search=async query=>{queries.push(query);return [{...row,...page},...second?[{...row,...second}]:[]];};
+ const search=async query=>{
+  queries.push(query);
+  if(query==='清晨 月光')return [{...row,id:'401',title:'清晨'}];
+  return [{...row,...page},...second?[{...row,...second}]:[]];
+ };
  const api={name:netease?'NeteaseAPI':'QQMusicAPI',supportsVocalTiming:true,
   async searchSong(){return null},searchLyrics:search,searchArtistReleases:search,
   async getRecording(id,ctx){
    reads.push([id,ctx.excludeCovers]);
+   if(id==='401')return {song:{...row,id,title:'清晨'},lyrics:{lines:rows}};
    if(hang)return new Promise((_,reject)=>ctx.signal.addEventListener('abort',()=>reject(ctx.signal.reason)));
    return {song:{...row,...netease?{}:{subtitle},...detail},lyrics:{lines:rows}};
   }};
  const apis=[api];
  if(ordinary)apis.push({name:'LRCAPI',async searchSong(){return {id:'99',source:'lrclib',artist:r.artist,title,album:r.album,duration:r.duration}},async getLyrics(){return {lines:rows}}});
  const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>apis,logger:{info(){},error(){}},
-  providerTimeoutMs:hang?60:1000,resolveArtistIdentitiesFn:async()=>publicIDs,resolveArtistDiscoveryFn:async()=>null,
+  providerTimeoutMs:hang?60:1000,resolveArtistIdentitiesFn:async()=>publicIDs,resolveArtistDiscoveryFn:discovery??(async()=>null),
   resolveCatalogArtistFn:async(_,opts)=>{if(includeCredit&&_.recordingItemID===input.item_id)opts.onLocalizedCredit(credit);return []},
   detectLanguageFn:async()=> 'zh',getProcessorFn:()=>({romanize:async text=>({romanized:text})})});
  const open=async(input)=>{const res=createMockRes();await run(createMockReq({body:{recording:input,options:{lyric_sources_version:3}}}),res);return res;};
@@ -1195,11 +1200,35 @@ test('a shorter search listing needs the complete unfamiliar soundtrack label on
  assert.notEqual((await missingTrial({title,detail:{title},subtitle:'《别的》影视剧回响曲'})).res.statusCode,200);
 });
 test('an earlier verified artist spelling can search another track but cannot authorize it',async()=>{
- const {res,open,input,queries,reads}=await missingTrial({});
+ const publicIDs=[];
+ const {res,open,input,queries,reads}=await missingTrial({publicIDs});
  assert.equal(res.statusCode,200);
  const next={...input,item_id:'222456789ABCDEFGHIJKLM',metadata:{...input.metadata,title:'清晨'}};
  assert.notEqual((await open(next)).statusCode,200);
  assert.deepEqual(queries,['星空 月光','清晨 月光']);assert.equal(reads.length,1);
  await open({...next,metadata:{...next.metadata,artist_ids:['2234567890123456789012']}});
  assert.equal(queries.length,2);
+ // A newly verified public provider ID on the same request can admit it.
+ const f=identityFixture(),id=input.metadata.artist_ids[0];
+ f.rows[0].spotify.value=f.entities.Q101.claims.P1902[0].mainsnak.datavalue.value=id;
+ f.entities.Q101.claims.P10410=[{rank:'normal',mainsnak:{snaktype:'value',datavalue:{value:qq[0].creditedArtistMIDs[0]}}}];
+ f.entities.Q101.labels.en.value='Moon Ray';f.entities.Q101.labels.zh.value='月光';
+ publicIDs.push(...await createArtistIdentityResolver(f)([id]));
+ assert.equal((await open(next)).body.song_details.source_id,'401');
+ assert.deepEqual(reads,[['400',true],['401',true]]);
+});
+
+test('the last search retains QQ and NetEase conflicts discovered through MusicBrainz',async()=>{
+ for(const netease of [false,true]){
+  const f=discoveryFixture();
+  f.reverse.resource=f.artist.relations[0].url.resource='https://open.spotify.com/artist/'+request.creditedArtistIDs[0];
+  f.artist.name=f.reverse.relations[0].artist.name=f.entity.labels.zh.value='月光';
+  f.entity.labels.en.value='Moon Ray';f.artist.aliases=[];
+  const value=netease?'8321':'001123456789AB';
+  f.entity.claims[netease?'P10445':'P10410']=[{rank:'normal',mainsnak:{snaktype:'value',datavalue:{value}}}];
+  const discovery=createArtistDiscoveryResolver({fetchFn:f.fetchFn,rateGate:async()=>{},appleCatalog:null});
+  const {res,reads}=await missingTrial({netease,discovery});
+  assert.deepEqual(reads,[['400',true]]);
+  assert.notEqual(res.statusCode,200);
+ }
 });

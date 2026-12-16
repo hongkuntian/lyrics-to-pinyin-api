@@ -124,8 +124,9 @@ async function previewQQ(id,signal) {
   return candidate&&lines?{...candidate,lines,...sourceEvidence(raw.lyrics,lines)}:null;
 }
 
+const searchLimit=20;
 function limitSearchResults(ranked,providers) {
-  const limit=20;
+  const limit=searchLimit;
   if(!providers.includes('qq')||ranked.length<=limit)return ranked.slice(0,limit);
   // The QQ opt-in serves manual comparison. Keep each returning source
   // visible in the provider filter even when one provider dominates the rank.
@@ -295,29 +296,33 @@ async function referenceChoices(ranked,h,artistIDs,namesForArtist,optional,readP
 // The app's second, title-only recovery query needs two providers. If
 // exactly one supplied a plausible native credit, search the missing one
 // under that spelling. Return the original labels for the app to preview
-// and compare. Never hide a competing artist or displace a search result.
-async function supplementRecovery(body,pages,searchers,sourceCandidate,deadline) {
+// and compare. Keep every returned row the client could consider.
+async function supplementRecovery(body,pages,searchers,sourceCandidate,deadline,visible) {
  const h=body.hints;
  if(!h?.spotifyItemID||body.query!==h.title||!h.album||!h.duration||h.artists?.length!==1
   ||h.artists[0]!==h.artist||!/[a-z]/i.test(h.artist)||/\p{Script=Han}/u.test(h.artist)||!/\p{Script=Han}/u.test(h.title)
-  ||pages.length!==3||!['lrclib','netease','kugou'].every(p=>pages.some(s=>s.provider===p)))return [];
+  ||pages.length!==3||!['lrclib','netease','kugou'].every(p=>pages.some(s=>s.provider===p)))return;
  const same=(a,b)=>a&&normalizeRecordingText(a)===normalizeRecordingText(b);
  const plausible=c=>c&&same(c.title,h.title)&&same(c.album,h.album)&&Math.abs(c.duration-h.duration)<=3
   &&(!c.artists||c.artists.length===1)&&/\p{Script=Han}/u.test(c.artist);
  const candidates=pages.flatMap(p=>p.candidates);
  const matches=candidates.filter(plausible);
- if(!matches.length||matches.some(c=>!same(c.artist,matches[0].artist)||c.provider!==matches[0].provider))return [];
+ if(!visible.some(plausible)||!matches.length||matches.some(c=>!same(c.artist,matches[0].artist)||c.provider!==matches[0].provider))return;
  const provider=matches[0].provider==='lrclib'?'netease':'lrclib';
+ // The app accepts at most 20 rows. Only a nonmatching row outside
+ // the client's duration window can make room on a full page.
+ const slot=visible.length<searchLimit?visible.length:visible.findLastIndex(c=>!c.namesMatch&&!c.durationMatches);
+ if(slot<0)return;
  const budget=Math.min(1500,deadline-Date.now()),query=h.title+' '+matches[0].artist;
- if(pages.find(p=>p.provider===provider).failed||budget<=0||!text(query))return [];
+ if(pages.find(p=>p.provider===provider).failed||budget<=0||!text(query))return;
  try {
   // LRCLIB already searched both title scripts on the first page.
   const raw=await withDeadline(signal=>searchers[provider](query,undefined,signal),budget);
   const more=raw.slice(0,100).map(r=>sourceCandidate[provider](r,h)).filter(plausible);
   const ids=new Set(candidates.map(c=>c.provider+':'+c.itemID));
-  if(more.some(c=>!same(c.artist,matches[0].artist)||ids.has(provider+':'+c.itemID))||ids.size+more.length>20)return [];
-  return more;
- } catch {return [];}
+  if(more.some(c=>!same(c.artist,matches[0].artist)||ids.has(provider+':'+c.itemID)))return;
+  if(more.length)visible[slot]=rank(more[0],h);
+ } catch {return;}
 }
 
 export function createLyricSearchService(dependencies={}) {
@@ -350,13 +355,13 @@ export function createLyricSearchService(dependencies={}) {
       }));
       const unavailable=pages.filter(p=>p.failed).map(p=>p.provider);
       if(unavailable.length===pages.length)return res.status(502).json({version:1,code:'provider_unavailable'});
-      const extra=await supplementRecovery(body,pages,searchers,sourceCandidate,deadline);
       const unique=new Map();
-      for(const candidate of [...pages.flatMap(p=>p.candidates),...extra])unique.set(candidate.provider+':'+candidate.itemID,rank(candidate,body.hints));
+      for(const candidate of pages.flatMap(p=>p.candidates))unique.set(candidate.provider+':'+candidate.itemID,rank(candidate,body.hints));
       const ranked=[...unique.values()].sort((a,b)=>Number(b.namesMatch)-Number(a.namesMatch)||b.score-a.score||a.provider.localeCompare(b.provider)||a.itemID.localeCompare(b.itemID,'en',{numeric:true}));
       const measured=manual?await measuredChoices(ranked,body.hints,artistIDs,namesForArtist,loadSource,deadline):[];
       const candidates=limitSearchResults([...measured,...ranked.filter(c=>
         !measured.some(m=>m.provider===c.provider&&m.itemID===c.itemID))],providers);
+      await supplementRecovery(body,pages,searchers,sourceCandidate,deadline,candidates);
       // Keep metadata choices even when several complete transcriptions exceed
       // the transport budget; those words can be requested explicitly later.
       let bytes=0;for(const c of candidates){bytes+=Buffer.byteLength(JSON.stringify(c));if(bytes>500000){delete c.lines;delete c.lyricStructure;}}

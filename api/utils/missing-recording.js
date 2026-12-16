@@ -6,7 +6,7 @@ import {needsCompletenessDiscovery} from './lyric-completeness.js';
 
 // The picker's title + artist page can expose an ID hidden by the automatic
 // search. A search spelling is never a credential, even on a warm instance.
-export async function recoverMissingRecording({api,provider,target,credit,link,name,identities,signal,qualify}) {
+export async function recoverMissingRecording({api,provider,target,credit,link,name,readIdentities,signal,qualify}) {
  const parsed=parseRecordingTitle(target.title,{themeSuffix:true});
  if(!parsed.title||parsed.guests.length||parsed.malformedAnnotations||parsed.descriptions.length>1)return null;
  // An unfamiliar parenthetical on a soundtrack is only a search hint.
@@ -29,7 +29,7 @@ export async function recoverMissingRecording({api,provider,target,credit,link,n
   ||provider==='qq'&&(!row.qqMID||!row.creditedArtistMIDs?.[0]))return null;
  const proof=credit&&missingRecordingCredit(credit,target);
  if(link&&(link[provider+'ID']!==row.creditedArtistIDs[0]||provider==='qq'&&link.qqMID!==row.creditedArtistMIDs[0]))return null;
- const snapshots=await identities.read({signal});
+ const snapshots=await readIdentities({signal});
  if(!proof&&!link&&!snapshots.length)return null;
  // The provider reads its own item, checks its own edition/cover and
  // sheet labels. Rebuild admission against the untouched request below.

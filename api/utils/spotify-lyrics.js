@@ -146,6 +146,10 @@ export function createSpotifyLyricsService(dependencies={}) {
         const identities=requestArtistIdentities((ids,options)=>measure('artist_identity_lookup',()=>resolveArtistIdentities(ids,options)),
           target.creditedArtistIDs,{signal:req.lyricDelivery?.signal,refresh:options.refresh===true});
         try {
+        const artistSnapshots=async(options,discovery)=>{
+          const snapshots=[...await identities.read(options),...(discovery?.identities??[])];
+          return [...new Map(snapshots.map(v=>[v.fingerprint,v])).values()];
+        };
         let discoveryWork;
         const discoverArtists=()=>{
           if(!discoveryWork) {
@@ -184,8 +188,7 @@ export function createSpotifyLyricsService(dependencies={}) {
               :localization?.discovery?{...target,artistSearchNames:localization.names,artistDiscovery:localization.discovery}
               :localization?{...target,artist:localization.names.join(' & '),creditedArtistNames:localization.names}:target;
             const searchTarget={...localized,...(target.creditedArtistIDs?{resolveArtistIdentities:async options=>{
-              const snapshots=[...await identities.read(options),...(localization?.discovery?.identities??[])];
-              const unique=[...new Map(snapshots.map(v=>[v.fingerprint,v])).values()];
+              const unique=await artistSnapshots(options,localization?.discovery);
               // The provider must bind its own artist IDs. Never expose a
               // reviewed link to general name discovery or the LRCLIB path.
               const providerLink=localization?.catalogLink??link;
@@ -488,7 +491,8 @@ export function createSpotifyLyricsService(dependencies={}) {
             const attempts=remaining.filter(api=>['QQMusicAPI','NeteaseAPI'].includes(api.name)).map(api=>{
               const provider=independentProvider(api.name);
               return measure(provider+'_missing',()=>withDeadline(signal=>recoverMissingRecording({api,provider,target,name,
-                credit:missingCredit,link:missingLinks.find(v=>v[provider+'ID']),identities,signal,
+                credit:missingCredit,link:missingLinks.find(v=>v[provider+'ID']),signal,
+                readIdentities:options=>artistSnapshots(options,localizations[0]?.discovery),
                 qualify:(song,lyrics)=>qualifySheet(api,provider,song,lyrics)}),budget,req.lyricDelivery?.signal)).catch(()=>null);
             });
             for(const result of await Promise.all(attempts))selected=chooseLyricCandidate(selected,result);

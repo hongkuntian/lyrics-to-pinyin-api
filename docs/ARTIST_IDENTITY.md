@@ -561,7 +561,8 @@ provider ID cannot grant this permission. No existing answer is displaced.
 
 Separately, on title-only suggestion recovery, a single matching native
 performer from LRCLIB or NetEase can supply a query for the other provider.
-Keep original labels and all existing results. Skip conflicting or crowded
-pages and failed providers. QQ remains outside suggestion search. The
+Keep original labels. A full 20-result page can add one match in place of
+a row that fails both name and duration checks. Skip conflicting pages,
+pages without room and failed providers. QQ remains outside suggestion search. The
 client still previews and compares both sheets before it can present an
 untimed suggestion. No suggestion creates automatic recording evidence.

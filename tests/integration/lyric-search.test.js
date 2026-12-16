@@ -342,3 +342,16 @@ test('native spelling supplementation never chooses between competing artists or
   assert.deepEqual(res.body.unavailable,mode==='outage'?['lrclib']:[]);
  }
 });
+test('a full recovery page can add a witness without displacing any possible match',async()=>{
+ const request={action:'search_lyrics',providers:['lrclib','netease','kugou'],query:'父亲',
+  hints:{...hints,artist:'Chopstick Brothers',artists:['Chopstick Brothers'],duration:300,spotifyItemID:'123456789abcdefghijklm'}};
+ const song={name:'父親',id:54,artists:[{name:'筷子兄弟'}],album:{name:'父亲'},duration:300000};
+ for(const full of [false,true]){
+  const page=[song,...Array.from({length:29},(_,i)=>({...song,id:i+60,duration:full?300000:360000}))];
+  const res=await call(fixture({searchKugou:async()=>[],searchNetEase:async()=>page,
+   searchLRCLIB:async q=>q==='父亲'?[]:[record]}),request);
+  assert.equal(res.body.candidates.length,20);
+  assert.ok(res.body.candidates.some(c=>c.itemID==='54'));
+  assert.equal(res.body.candidates.some(c=>c.provider==='lrclib'),!full);
+ }
+});
