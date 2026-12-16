@@ -80,8 +80,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH.json.gz",
    "replay": {
-    "recordedAt": "2026-12-16T15:40:39.797Z",
-    "backendCommit": "ebfdc2682c47e53f82815300141836df068ddb73",
+    "recordedAt": "2026-12-16T19:55:13.395Z",
+    "backendCommit": "4d40076c3ffe9407fd5c59ce7155636f339469ca",
     "latency": "instant",
     "faithful": true
    }
@@ -1870,8 +1870,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-wohuainiande-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-16T19:56:13.526Z",
-    "backendCommit": "c529ec6d86abed6636546a493ebfc88cad4d8067",
+    "recordedAt": "2026-12-16T20:11:34.738Z",
+    "backendCommit": "7a8646ca8baea25e1a0a5ddeb4d41f59fc60b3c2",
     "latency": "instant",
     "faithful": true
    }

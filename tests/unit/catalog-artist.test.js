@@ -369,9 +369,9 @@ test('localized name order requires a matching recording and two whole names',as
  assert.equal(await creditFor({r:{...r,duration:r.duration+.1}}),undefined);
  assert.equal(await creditFor({r:{...r,artist:'R Moon',creditedArtistNames:['R Moon']}}),undefined);
 });
-async function catalogTrial({kind='headings',format,nominate=false}={}) {
+async function catalogTrial({kind='headings',format,nominate=false,apple}={}) {
  const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
- const resolve=createCatalogArtistResolver({catalog:{search:async()=>[catalog[0]],localizedSongs:async()=>[english,local[0]]}});
+ const resolve=createCatalogArtistResolver({catalog:apple??{search:async()=>[catalog[0]],localizedSongs:async()=>[english,local[0]]}});
  const {extra,ref,witness}=comparisonFixture(),seen=[],sheets=[];
  ref[2].text=ref[2].text.replace('春','冬');
  if(kind==='headings')addHeadings(ref);
@@ -1280,4 +1280,23 @@ test('a Taiwan release missing from US search verifies one recording through bot
  assert.equal((await attempt({results:[hit,{...hit,catalog_id:'888'}]})).proof,undefined);
  assert.deepEqual((await attempt({us:[catalog[0]],other:[local[0],english]})).calls,[]);
  assert.deepEqual((await attempt({duet:{guest:'日光'}})).calls,[]);
+});
+
+test('Taiwan discovery retries QQ with the verified name and retains the line sheet on a lookup error',async()=>{
+ for(const failed of [false,true]){
+  const queries=[];
+  const trial=await catalogTrial({kind:'ordinary',apple:{
+   async search(q,region,{signal}){
+    if(region!=='tw')return [];
+    queries.push(q);
+    if(signal.aborted||failed)throw Error('unavailable');
+    return [local[0]];
+   },
+   async localizedSongs(){return [english,local[0]]}
+  }});
+  assert.deepEqual(queries,['星空 Moon Ray']);
+  assert.equal(trial.body.song_details.source_id,failed?'22':'400');
+  assert.deepEqual(trial.sheets,failed?[]:['QQMusicAPI']);
+  if(!failed)assert.deepEqual(trial.seen.at(-1),[request.artist,['月光']]);
+ }
 });
