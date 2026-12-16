@@ -581,6 +581,32 @@ test('a compared native release can break a duplicate tie and reopen only on its
   assert.equal(validSpotifyCandidate(proof,input,body),false);
  }
 });
+test('equivalent new-songs compilation captions permit sheet comparison only on the same release',async()=>{
+ const playbackAlbum='Live Like 42 (新曲+精選)';
+ for(const [provider,playback,album] of [
+  ['qq',playbackAlbum,'Live Like 42 新歌+精选'],
+  ['netease','星河 新歌 + 精选','星河（新曲＋精選）'],
+  ['qq','星河 - 新曲 + 精選','星河 [新歌+精选]']
+ ]){
+  const {body,proof,input}=await releaseTrial({provider,playbackAlbum:playback,catalogAlbum:playback,change:{album}});
+  assert.equal(body.song_details.source_id,'400',album);
+  assert.ok(body.metadata.lyric_timing);
+  const saved=JSON.parse(JSON.stringify(makeDocument(input,body,body.metadata.selection_revision)));
+  assert.ok(validSpotifyCandidate(saved.requestEvidence.candidate,input,saved.response));
+  assert.equal(validSpotifyCandidate({...proof,album:album+' (Live)'},input,body),false);
+ }
+ for(const [playback,album,opts] of [
+  [playbackAlbum,'Other 新歌+精选'],[playbackAlbum,'Live Like 42'],[playbackAlbum,'Live Like 42 新歌+2000~2008精选'],
+  [playbackAlbum,'Live Like 42 (新歌+精选 Remastered)'],[playbackAlbum,'Live Like 42 現場 新歌+精选'],
+  [playbackAlbum,'Live Like 42 (Radio Edit) 新歌+精选'],['星河 (唱片40系列)','星河'],
+  [playbackAlbum,'Live Like 42 新歌+精选',{words:true}],[playbackAlbum,'Live Like 42 新歌+精选',{shift:4}],
+  [playbackAlbum,'Live Like 42 新歌+精选',{drift:true}],[playbackAlbum,'Live Like 42 新歌+精选',{midDrift:true}]
+ ]){
+  const {body}=await releaseTrial({provider:'qq',playbackAlbum:playback,catalogAlbum:playback,change:{album},...opts});
+  assert.equal(body.song_details.source_id,'22',album);
+ }
+});
+
 test('a verified QQ reissue keeps its original measured sheet across small transcription edits',async()=>{
  const referenceLines=lines=>lines.map((l,i)=>({...l,text:'妳'+l.text.slice(1)+(i===3?'啊啊':'')}));
  const {body,proof,input}=await releaseTrial({provider:'qq',referenceLines,pronoun:true});
@@ -779,6 +805,19 @@ test('catalog singer votes still require a matching QQ subtitle for a self-title
   assert.equal(build(links,{...row,...change},r),null);
   assert.equal(recordingScore({...saved,...change},r),-1);
  }
+});
+
+test('the compilation comparison refreshes only eligible album responses',async()=>{
+ const keys=[];
+ const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[],logger:{info(){},error(){}},
+  resolveArtistIdentitiesFn:async()=>[],resolveCatalogArtistFn:async()=>[],resolveArtistDiscoveryFn:async()=>null,
+  observeResponseKeyFn:key=>keys.push(key)});
+ for(const [album,artist] of [['星河 (新曲+精選)','Moon Ray'],['星河 新歌 + 精选','Moon Ray'],
+  ['「星河 (新曲+精選)」數位專輯','Moon Ray'],['星河 (新曲+精選)','月光'],['星河','Moon Ray'],['星河 (新曲+精選 Remix)','Moon Ray']]){
+  const input={...recording,metadata:{...recording.metadata,artists:[artist],album}};
+  await run(createMockReq({body:{recording:input}}),createMockRes());
+ }
+ assert.deepEqual(keys.map(key=>key.includes(':compilation-1')),[true,true,true,false,false,false]);
 });
 
 test('Spotify refreshes theme response keys for ID-only and localized credits',async()=>{

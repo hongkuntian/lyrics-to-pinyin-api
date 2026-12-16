@@ -455,8 +455,13 @@ keep the native credit even when the search resolved a profile alias.
 Exclude covers flagged during search or on the fresh comparison read.
 A QQ nomination must keep its song MID as well as the
 numeric ID. Refused IDs stay excluded. Use QQ's full edition descriptor
-checks on both albums. Compilation and special-edition captions can
-differ, and a live release can repeat the same singer and live marker
+checks on both albums. For the new-songs compilation caption, accept
+新曲+精選 and 新歌+精选 as equivalent trailing labels when both releases
+carry the caption and the full album names before it agree. This only
+permits comparing the measured sheet with the existing line timing.
+Retain years, series names and edition qualifiers. Other recognized
+compilation and special-edition captions can differ, and a live release
+can repeat the same singer and live marker
 around the same concert name. A failed read, changed listing or disagreement between
 qualifying sheets leaves that provider out. Kugou can also search the
 native spelling, since its results often have neither album nor singer

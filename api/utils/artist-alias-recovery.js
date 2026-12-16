@@ -163,17 +163,31 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
   if(matches.length!==1||matches[0].every(p=>p.rule==='exact'))return null;
   return {version:1,policy:ARTIST_ALIAS_RECOVERY_POLICY,source:sourceSignature(song),request:requestSignature(request),performers:matches[0]};
 }
+// 新曲 and 新歌 both mean new songs in this compilation caption.
+// Match the entire trailing label, keeping the rest of the release intact.
+function compilationBase(album) {
+  if(typeof album!=='string'||!album.includes('新'))return null;
+  const text=simplifyRecordingScript(album).trim();
+  const match=/(?:\(\s*新[曲歌]\s*\+\s*精选\s*\)|\[\s*新[曲歌]\s*\+\s*精选\s*\]|\s+(?:[-–—]\s+)?新[曲歌]\s*\+\s*精选)$/u.exec(text);
+  return match&&text.slice(0,match.index).trim().toLowerCase()||null;
+}
+
+// A quoted title followed by a format label is the album's name.
+// Parse that title for editions too. Leave every other caption intact.
+const comparisonAlbum=album=>album.match(/^「([^「」]+)」\s*(?:數位|数位|数字|數字)?(?:專輯|专辑)$/u)?.[1]||album;
+export const hasCompilationCaption=album=>!!compilationBase(comparisonAlbum(album));
+
 // A different release can only be used after comparing its actual sheet.
 // Compare the original albums with the same descriptor grammar as a
 // QQ ID read. Only compilation and special-edition captions are optional.
 function compatibleReleaseAlbums(song,r,comparisonOnly) {
-  // A quoted title followed by a format label is the album's name.
-  // Parse that title for editions too. Leave every other caption intact.
-  const title=comparisonOnly&&r.album.match(/^「([^「」]+)」\s*(?:數位|数位|数字|數字)?(?:專輯|专辑)$/u)?.[1];
-  const left=editionDetails(song.album,{album:true}),right=editionDetails(title||r.album,{album:true});
+  const playback=comparisonOnly?comparisonAlbum(r.album):r.album;
+  const left=editionDetails(song.album,{album:true}),right=editionDetails(playback,{album:true});
   if(!left||!right)return false;
   const versions=parsed=>parsed.descriptors.filter(d=>!['精选','新歌+精选','特别版'].includes(d));
   if(sameDescriptors(versions(left),versions(right))||sameIdentityAlbum(song,r))return true;
+  const base=compilationBase(song.album);
+  if(base&&base===compilationBase(playback))return true;
   // A concert album may repeat the performer and live marker. Both
   // titles must say live and the complete concert name must remain.
   return /\blive\b/iu.test(song.title)&&/\blive\b/iu.test(r.title)
