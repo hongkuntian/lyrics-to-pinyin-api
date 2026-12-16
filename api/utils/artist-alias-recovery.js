@@ -378,7 +378,13 @@ function linkedEvidence(song,request,link) {
   // starts against a previously admitted sheet before allowing a wider gap.
   if(!tightClock(song,request)&&(link.catalog?.compareClock!==true||normalizedAlbum(song.album)!==normalizedAlbum(request.album)
     ||normalizeRecordingText(link.catalog.anchor.artist)!==normalizeRecordingText(request.artist)))return null;
-  return {version:1,policy:SPOTIFY_ARTIST_LINK_POLICY,source:localized||soundtrack?identitySource(song,request):sourceSignature(song),
+  const source=localized||soundtrack?identitySource(song,request):sourceSignature(song);
+  if(localized&&link.catalog.afterMiss&&song.source==='qq') {
+    if(!/^\d{3}[A-Za-z0-9]{11}$/.test(song.qqMID))return null;
+    source.subtitle=song.subtitle;
+  }
+  return {version:1,policy:SPOTIFY_ARTIST_LINK_POLICY,source,
+    ...(localized&&link.catalog.afterMiss&&song.source==='qq'?{songMID:song.qqMID}:{}),
     ...(link.catalog?{catalog:link.catalog,fingerprint:link.fingerprint}:{}),
     request:{...requestSignature(request),complete:request.creditedArtistsComplete}};
 }

@@ -536,3 +536,32 @@ Run `node --test tests/unit/catalog-artist.test.js tests/unit/qq-artist-identity
 For evaluation, withhold whole artists from the reviewed registries and count unmatched
 queries and failed provider reads. Count a singer link separately from an actual gain
 in aligned words. Challenge candidates with covers, live versions and divergent clocks.
+
+### Last search after a Spotify miss
+
+On a v3 App Remote miss with one Latin-script performer and a Han title,
+try the title and native name on QQ and NetEase, unless a duet is pending.
+Prefer evidence for this recording. A worker also retains up to 256 spellings
+from successful, revalidated bilingual recordings for six hours, keyed by
+Spotify artist ID and observed name. The spelling guides discovery only.
+A cold worker can still use the current recording's evidence.
+
+The pass has three seconds at most inside the delivery deadline. Each
+provider gets one page and at most one fresh item read. Require a unique
+listing on the playback album and a tight clock, recheck performer IDs,
+QQ MIDs, title, version, album, cover status where available and provider
+sheet, and reconstruct identity evidence against the original request.
+An abbreviated QQ listing for a less common soundtrack role must regain
+the complete title in detail. For the exact bilingual catalog item,
+a bare provider title can also agree through a matching QQ subtitle, or
+through a single recognized drama or film role and a NetEase clock within
+50 ms. The stored evidence binds the QQ song MID and subtitle for this
+catalog check. Another album, a prior spelling alone, and a conflicting
+provider ID cannot grant this permission. No existing answer is displaced.
+
+Separately, on title-only suggestion recovery, a single matching native
+performer from LRCLIB or NetEase can supply a query for the other provider.
+Keep original labels and all existing results. Skip conflicting or crowded
+pages and failed providers. QQ remains outside suggestion search. The
+client still previews and compares both sheets before it can present an
+untimed suggestion. No suggestion creates automatic recording evidence.

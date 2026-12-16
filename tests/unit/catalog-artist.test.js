@@ -1141,3 +1141,65 @@ test('a soundtrack outside the catalog album cannot use the usual line clock out
  assert.equal((await releaseTrial({...promo,referenceLines:undefined})).body.song_details.source_id,'400');
  assert.equal((await releaseTrial(promo)).body.song_details.source_id,'22');
 });
+
+async function missingTrial({netease=false,detail={},second,publicIDs=[],ordinary=false,includeCredit=true,
+ title='星空 (劇集《山河》片尾曲)',subtitle='《山河》电视剧片尾曲',page={},hang=false}={}) {
+ const input={...recording,metadata:{...recording.metadata,title,album:'夜色'}};
+ const r=spotifySearchRequest(input),queries=[],reads=[];
+ const credit=await creditFor({us:[{...catalog[0],title}],tw:[{...english,title},{...local[0],title}],r});
+ assert.ok(credit);
+ const row=netease?{...qq[0],source:'netease',creditedArtistMIDs:undefined,duration:206.467}:{...qq[0],qqMID:'003QDEZ019gV1b'};
+ const search=async query=>{queries.push(query);return [{...row,...page},...second?[{...row,...second}]:[]];};
+ const api={name:netease?'NeteaseAPI':'QQMusicAPI',supportsVocalTiming:true,
+  async searchSong(){return null},searchLyrics:search,searchArtistReleases:search,
+  async getRecording(id,ctx){
+   reads.push([id,ctx.excludeCovers]);
+   if(hang)return new Promise((_,reject)=>ctx.signal.addEventListener('abort',()=>reject(ctx.signal.reason)));
+   return {song:{...row,...netease?{}:{subtitle},...detail},lyrics:{lines:rows}};
+  }};
+ const apis=[api];
+ if(ordinary)apis.push({name:'LRCAPI',async searchSong(){return {id:'99',source:'lrclib',artist:r.artist,title,album:r.album,duration:r.duration}},async getLyrics(){return {lines:rows}}});
+ const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>apis,logger:{info(){},error(){}},
+  providerTimeoutMs:hang?60:1000,resolveArtistIdentitiesFn:async()=>publicIDs,resolveArtistDiscoveryFn:async()=>null,
+  resolveCatalogArtistFn:async(_,opts)=>{if(includeCredit&&_.recordingItemID===input.item_id)opts.onLocalizedCredit(credit);return []},
+  detectLanguageFn:async()=> 'zh',getProcessorFn:()=>({romanize:async text=>({romanized:text})})});
+ const open=async(input)=>{const res=createMockRes();await run(createMockReq({body:{recording:input,options:{lyric_sources_version:3}}}),res);return res;};
+ return {res:await open(input),queries,reads,r,input,open};
+}
+test('a final search verifies the fresh provider listing and persists the soundtrack evidence',async()=>{
+ for(const opts of [{},{netease:true},{detail:{title:'星空 (劇集《山河》片尾曲)'}}]){
+  const {res,queries,reads,r}=await missingTrial(opts);
+  assert.equal(res.statusCode,200);assert.deepEqual(queries,['星空 月光']);assert.deepEqual(reads,[['400',true]]);
+  const song=JSON.parse(JSON.stringify(spotifyMatchEvidence(res.body)));
+  assert.ok(recordingScore(song,r)>=0);
+  assert.equal(recordingScore({...song,album:'别的'},r),-1);
+  if(!opts.netease){
+   assert.equal(recordingScore({...song,subtitle:'《山河》电影片尾曲'},r),-1);
+   assert.equal(recordingScore({...song,qqMID:'003QDEZ019gV1c'},r),-1);
+  }
+ }
+});
+test('missing lyrics never authorize a stale, conflicting or alternate recording',async()=>{
+ const conflicts=[{second:{id:'401',creditedArtistIDs:['77']}},{page:{title:'星空 (Live)'}},{subtitle:'《山河》电影片尾曲'},
+  {detail:{title:'星空 (Live)'}},{detail:{artist:'同名'}},{detail:{duration:207}},{detail:{album:'别的'}},
+  {detail:{qqMID:'003QDEZ019gV1c'}},{detail:{creditedArtistIDs:['55']}},{detail:{id:'401'}},{detail:{creditedArtistMIDs:['003ABCdef45679']}},
+  {publicIDs:[{spotifyArtistID:request.creditedArtistIDs[0],qqSingerMIDs:['003ABCdef45679']}]},{includeCredit:false},{hang:true}];
+ for(const opts of conflicts)assert.notEqual((await missingTrial(opts)).res.statusCode,200,JSON.stringify(opts));
+ const {res,queries}=await missingTrial({ordinary:true});assert.equal(res.statusCode,200);assert.deepEqual(queries,[]);
+});
+test('a shorter search listing needs the complete unfamiliar soundtrack label on fresh QQ detail',async()=>{
+ const title='星空（《山河》影视剧回响曲）',subtitle='《山河》影视剧回响曲';
+ const {res,queries}=await missingTrial({title,detail:{title},subtitle});
+ assert.equal(res.statusCode,200);assert.deepEqual(queries,['星空 月光']);
+ assert.notEqual((await missingTrial({title,subtitle})).res.statusCode,200);
+ assert.notEqual((await missingTrial({title,detail:{title},subtitle:'《别的》影视剧回响曲'})).res.statusCode,200);
+});
+test('an earlier verified artist spelling can search another track but cannot authorize it',async()=>{
+ const {res,open,input,queries,reads}=await missingTrial({});
+ assert.equal(res.statusCode,200);
+ const next={...input,item_id:'222456789ABCDEFGHIJKLM',metadata:{...input.metadata,title:'清晨'}};
+ assert.notEqual((await open(next)).statusCode,200);
+ assert.deepEqual(queries,['星空 月光','清晨 月光']);assert.equal(reads.length,1);
+ await open({...next,metadata:{...next.metadata,artist_ids:['2234567890123456789012']}});
+ assert.equal(queries.length,2);
+});

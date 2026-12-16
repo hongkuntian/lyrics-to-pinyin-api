@@ -309,3 +309,36 @@ test('剛好遇見你 at 201.538 seconds ranks corroborated QQ first without ass
  for(const bad of [[a],[a,{...b,artistName:'李先生'}],[a,{...b,syncedLyrics:syncedLyrics.replace('41.10','42.10')}]])
   assert.equal((await run(bad)).provider,'lrclib');
 });
+
+test('title-only recovery can find a second provider by the sole native credit without relabeling it',async()=>{
+ const providers=['lrclib','netease','kugou'],queries=[];
+ const service=fixture({searchKugou:async()=>[],searchNetEase:async q=>{
+  queries.push(q);return q==='父亲 筷子兄弟'?[{name:'父親',id:54,artists:[{name:'筷子兄弟'}],album:{name:'父亲'},duration:300000}]:[];
+ }});
+ const request={action:'search_lyrics',providers,query:'父亲',hints:{...hints,artist:'Chopstick Brothers',artists:['Chopstick Brothers'],duration:300,spotifyItemID:'123456789abcdefghijklm'}};
+ const res=await call(service,request);
+ assert.deepEqual(queries,['父亲','父亲 筷子兄弟']);
+ assert.deepEqual(res.body.candidates.map(c=>c.provider).sort(),['lrclib','netease']);
+ assert.ok(res.body.candidates.every(c=>!c.namesMatch&&c.artist==='筷子兄弟'));
+ for(const patch of [{album:'别的'},{duration:340},{artists:['A','B']}]){
+  queries.length=0;await call(service,{...request,hints:{...request.hints,...patch}});assert.deepEqual(queries,['父亲']);
+ }
+});
+test('native spelling supplementation never chooses between competing artists or suppresses a provider outage',async()=>{
+ const request={action:'search_lyrics',providers:['lrclib','netease','kugou'],query:'父亲',
+  hints:{...hints,artist:'Chopstick Brothers',artists:['Chopstick Brothers'],duration:300,spotifyItemID:'123456789abcdefghijklm'}};
+ const song={name:'父親',id:54,artists:[{name:'筷子兄弟'}],album:{name:'父亲'},duration:300000};
+ for(const mode of ['found','conflict','outage','ambiguous']){
+  const queries=[],service=fixture({searchKugou:async()=>[],searchNetEase:async()=>mode==='ambiguous'?[song,{...song,id:55,artists:[{name:'別人'}]}]:[song],
+   searchLRCLIB:async q=>{
+    queries.push(q);if(mode==='outage')throw Error('unavailable');
+    if(q==='父亲')return [];
+    return mode==='conflict'?[record,{...record,id:77,artistName:'別人'}]:[record];
+   }});
+  const res=await call(service,request);
+  assert.equal(res.statusCode,200);
+  assert.equal(queries.length,['outage','ambiguous'].includes(mode)?1:2);
+  assert.equal(res.body.candidates.some(c=>c.provider==='lrclib'),mode==='found');
+  assert.deepEqual(res.body.unavailable,mode==='outage'?['lrclib']:[]);
+ }
+});

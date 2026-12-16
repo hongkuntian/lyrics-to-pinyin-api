@@ -245,6 +245,28 @@ function soundtrackListing(song,r,c) {
  return !subtitle.malformedAnnotations&&subtitle.descriptions.length===1&&other.works.size===1
   &&!other.both.size&&!other.workless.size&&other.works.get(work)?.has([...kinds][0]);
 }
+// An exact bilingual catalog recording can also identify a provider's
+// bare title on the very same album. Only the post-miss detail read may
+// request this check. Rebuild it on reopen, including any QQ subtitle.
+export function missingRecordingCredit(v,r) {
+ if(v?.catalog?.kind!=='localized-recording'||v.fingerprint!==signature(v.catalog)||!isExactRecording(v.catalog,r))return null;
+ const catalog={...v.catalog,afterMiss:true};
+ return {catalog,fingerprint:signature(catalog)};
+}
+export function missingRelease(song,r) {
+ if(r.creditedArtistsComplete!==false||!release(song.album,r.album))return false;
+ const parsed=parseRecordingTitle(r.title,{themeSuffix:true});
+ if(!parsed.descriptions.length) {
+  if(!same(song.title,r.title))return false;
+  const credit=parsed.title.match(/\((《[^《》()]+》[^()]+曲)\)$/u);
+  return !credit||!song.subtitle||same(song.subtitle,credit[1]);
+ }
+ if(parsed.descriptions.length!==1||parsed.guests.length||parsed.malformedAnnotations)return false;
+ const full=same(song.title,r.title),role=qqThemeCredit(parsed);
+ if(!full&&!same(song.title,parsed.title))return false;
+ if(song.source==='qq'&&song.subtitle)return same(song.subtitle,parsed.descriptions[0])||!!role&&matchesQQThemeSubtitle(song.subtitle,role);
+ return full||song.source==='netease'&&!!role&&Math.abs(song.duration-r.duration)<=.05;
+}
 export function localizedRecordingMatches(v,song,r,{compareRelease=false,pendingSubtitle=false}={}) {
  const c=v?.catalog;
  if(c?.version!==1||v.fingerprint!==signature(c))return false;
@@ -253,7 +275,7 @@ export function localizedRecordingMatches(v,song,r,{compareRelease=false,pending
     ||!(same(song.title,r.title)&&release(song.album,c.native.album)||soundtrackListing(song,r,c)))return false;
  } else if(c.kind!=='localized-recording'||!isExactRecording(c,r))return false;
  return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
-  &&(compareRelease||same(song.title,r.title)&&release(song.album,r.album)
+  &&(c.afterMiss?missingRelease(song,r):compareRelease||same(song.title,r.title)&&release(song.album,r.album)
     ||song.source==='qq'&&(bareSoundtrackMatch(song,r,{localized:true})||qqThemeRelease(song,r,{pendingSubtitle})))
   &&tightClock(song,r)&&!spotifyGateFailure(song,r)
   &&[c.native,c.english].every(s=>!spotifyGateFailure(song,s));
