@@ -51,7 +51,7 @@ export async function compareReleases({api,provider,target,reference,credit,rows
  // nomination and independently pass every playback check in compare().
  const matches=await Promise.all(candidates.sort(rank).slice(0,3).map(async row=>{
   const fresh=await api.getRecording(String(row.id),{...query,album:row.album}),s=fresh?.song;
-  if(!s||String(s.id)!==String(row.id)||s.source!==provider||s.album!==row.album||s.title!==row.title
+  if(!s||String(s.id)!==String(row.id)||s.source!==provider||s.qqMID!==row.qqMID||s.album!==row.album||s.title!==row.title
    ||row.isrc&&s.isrc!==row.isrc||typeof row.explicit==='boolean'&&s.explicit!==row.explicit
    ||s.artist!==row.artist||s.duration!==row.duration||singer(s)!==singer(row)||mid(s)!==mid(row))throw Error('changed release');
   return compare(fresh);

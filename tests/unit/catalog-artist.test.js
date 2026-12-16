@@ -474,14 +474,14 @@ import {makeDocument} from '../../api/utils/song-library/document.js';
 import {spotifyMatchEvidence,validSpotifyCandidate} from '../../api/utils/song-library/spotify-recording.js';
 
 async function releaseTrial({provider='netease',change={},shift=0,words=false,plain=false,conflict=false,
-  outage=false,ambiguous=false,noReference=false,drift=false,withLink=false,otherReleases=[],afterSearch=()=>{}}={}) {
+  outage=false,ambiguous=false,noReference=false,drift=false,withLink=false,otherReleases=[],afterSearch=()=>{},midDrift=false,hang,slowFormat}={}) {
  const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
  const lines=Array.from({length:12},(_,i)=>{
   const text='星空明月春夏秋冬日'+(i%10),start=15+i*13;
   return {text,timestamp:start};
  });
  const ref={source:'lrclib',lines};
- const base=provider==='kugou'?{source:provider,artist:'月光',title:'星空',duration:206.467}:provider==='qq'?qq[0]:net[0];
+ const base=provider==='kugou'?{source:provider,artist:'月光',title:'星空',duration:206.467}:provider==='qq'?{...qq[0],qqMID:'00000000000400'}:net[0];
  const row={...base,id:'400',...(provider==='kugou'?{}:{album:'夜色 (精選)'}),...change};
  const observed=[],reads=[];
  const timed=id=>({source:provider,songId:id,timingSource:{source:provider+':'+id+':'+({qq:'qrc',netease:'yrc',kugou:'krc'})[provider],revision:'a'.repeat(64)},
@@ -500,23 +500,27 @@ async function releaseTrial({provider='netease',change={},shift=0,words=false,pl
    }
    return null;
   },
-  async getRecording(id) {
+  async getRecording(id,{signal}) {
    reads.push(id);
+   if(hang)return new Promise((_,reject)=>signal.addEventListener('abort',()=>{hang(id);reject(signal.reason);},{once:true}));
    if(outage)throw Error('offline');
    const album=id.startsWith('8')?otherReleases[Number(id.slice(1))]:row.album;
-   return {song:{...row,id,album,...(drift?{creditedArtistIDs:['500']}: {})},
+   return {song:{...row,id,album,...(midDrift?{qqMID:'00000000000999'}:{}),...(drift?{creditedArtistIDs:['500']}: {})},
     lyrics:plain||id!=='400'?{source:provider,lines}:timed(id)};
   },getLyrics:async id=>timed(id)};
  const lrc={name:'LRCAPI',searchSong:async(artist,title)=>noReference?null:{...exactRequest,id:'22',source:'lrclib',artist,title},
   getLyrics:async()=>ref};
  const apis=[api,lrc];
  if(provider==='kugou')apis.push({name:'QQMusicAPI',supportsVocalTiming:true,searchSong:async()=>null});
- const svc=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>apis,hedgeDelayMs:0,logger:{info(){},error(){}},
+ const svc=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>apis,hedgeDelayMs:0,providerTimeoutMs:hang||slowFormat?75:6000,logger:{info(){},error(){}},
   resolveArtistIdentitiesFn:async()=>conflict?[{spotifyArtistID:request.creditedArtistIDs[0],neteaseArtistIDs:['900']}]:[],
   resolveArtistDiscoveryFn:async()=>null,resolveCatalogArtistFn:async(r,opts)=>{
    opts.onLocalizedCredit(await creditFor());
    return withLink?fixture().lookup(exactRequest):[];
-  },detectLanguageFn:async()=> 'zh',getProcessorFn:()=>({romanize:async text=>({romanized:text})})});
+  },detectLanguageFn:async()=>'zh',getProcessorFn:()=>({romanize:async text=>{
+   if(slowFormat&&text==='月光'){slowFormat.called=true;await slowFormat.promise;}
+   return {romanized:text};
+  }})});
  const open=async()=>{const res=createMockRes();await svc(createMockReq({body:{recording:input,options:{lyric_sources_version:3}}}),res);return res.body;};
  const body=await open(),again=await open();
  return {body,again,observed,reads,input,proof:JSON.parse(JSON.stringify(spotifyMatchEvidence(body)))};
@@ -591,4 +595,33 @@ test('an optional comparison must leave time to return the original line sheet',
  const {body,reads}=await releaseTrial({afterSearch:()=>{now+=15_500;}});
  assert.deepEqual(reads,[]);
  assert.equal(body.song_details.source_id,'22');
+});
+
+test('a refused QQ song MID or a material release label cannot be revived by a lyric match',async()=>{
+ for(const opts of [{midDrift:true},...['Example Monophonic','Example Stereophonic','Example SpedUp 1.2x','Example - Unknown'].map(album=>({change:{album}}))]){
+  const {body}=await releaseTrial({provider:'qq',...opts});
+  assert.equal(body.song_details.source_id,'22',JSON.stringify(opts));
+ }
+});
+test('a conflicting QQ Smartbox and legacy song MID is excluded from alternate releases',async()=>{
+ const f=qqIdentityFixture({legacyMID:'00000000000999'}),credit=await creditFor(),seen=[];
+ Object.assign(f.detail,{name:'星空',title:'星空',interval:206,singer:[{id:33,mid:qq[0].creditedArtistMIDs[0],name:'月光'}]});
+ f.detail.album.name='夜色 (精選)';
+ const ctx={...exactRequest,artistSearchNames:['月光'],localizedCredit:credit,resolveArtistIdentities:async()=>[credit],
+   onAlternateReleases:rows=>seen.push(...rows.map(x=>x.id))};
+ await f.api.searchSong(request.artist,request.title,ctx).catch(e=>assert.equal(e.code,'recording_mismatch'));
+ assert.deepEqual(seen,[]);
+});
+test('delivery retains the formatted line sheet when alternate reads or formatting hang',async()=>{
+ const stopped=[],start=performance.now();
+ const {body}=await releaseTrial({hang:id=>stopped.push(id)});
+ assert.equal(body.song_details.source_id,'22');
+ assert.deepEqual(stopped.sort(),['400','401']);
+ assert.ok(performance.now()-start<2000);
+ const slow=Promise.withResolvers();
+ try {
+  const result=await Promise.race([releaseTrial({slowFormat:slow}),new Promise(resolve=>setTimeout(()=>resolve(null),1500).unref())]);
+  assert.equal(slow.called,true);
+  assert.equal(result?.body.song_details.source_id,'22');
+ }finally{slow.resolve();}
 });

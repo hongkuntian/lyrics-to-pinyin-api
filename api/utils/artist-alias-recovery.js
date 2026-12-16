@@ -1,3 +1,4 @@
+import {editionDetails,sameDescriptors} from './recording-edition.js';
 import {localizedRecordingMatches,verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
 import {createRequire} from 'node:module';
 import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,sameRecordingVersions,recordingScore} from './recording-match.js';
@@ -163,16 +164,27 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
   return {version:1,policy:ARTIST_ALIAS_RECOVERY_POLICY,source:sourceSignature(song),request:requestSignature(request),performers:matches[0]};
 }
 // A different release can only be used after comparing its actual sheet.
+// Compare the original albums with the same descriptor grammar as a
+// QQ ID read. Only compilation and special-edition captions are optional.
+function compatibleReleaseAlbums(song,r) {
+  const left=editionDetails(song.album,{album:true}),right=editionDetails(r.album,{album:true});
+  if(!left||!right)return false;
+  const versions=parsed=>parsed.descriptors.filter(d=>!['精选','新歌+精选','特别版'].includes(d));
+  if(sameDescriptors(versions(left),versions(right))||sameIdentityAlbum(song,r))return true;
+  // A concert album may repeat the performer and live marker. Both
+  // titles must say live and the complete concert name must remain.
+  return /\blive\b/iu.test(song.title)&&/\blive\b/iu.test(r.title)
+    &&normalizedAlbum(r.album)===normalizeRecordingText(song.artist)+normalizedAlbum(song.album)+'live';
+}
 // This private snapshot binds the provider row and the bilingual credit to
 // one playback observation. It is never a general-purpose singer alias.
 export const COMPARED_RELEASE_POLICY='spotify-compared-release-1';
 export function comparedReleaseEvidence(song,r,credit) {
   if(r.creditedArtistsComplete!==false||!positiveID(song.id)||!['qq','netease','kugou'].includes(song.source)
     ||!localizedRecordingMatches(credit,song,r,{compareRelease:true}))return null;
-  // Reading a different album by its own ID must not hide an edition
-  // descriptor on either side that isn't part of the Spotify version flags.
-  const edition=/\b(?:re[ -]?record(?:ed|ing)?|sped|slowed|nightcore|daycore|reverb|pitch|mono|stereo|dolby|spatial|mix|speed up|\d{2,3} bpm)\b|重录|再录|立体声|单声道|加速|减速|变速|变调/iu;
-  if(parseRecordingTitle(song.title).guests.length||[song.album,r.album].some(a=>a&&edition.test(simplifyRecordingScript(a.normalize('NFKC')))))return null;
+  if(parseRecordingTitle(song.title).guests.length||!compatibleReleaseAlbums(song,r)
+    ||song.source==='kugou'&&normalizeRecordingText(song.title)!==normalizeRecordingText(r.title))return null;
+  if(song.source==='qq'&&!/^[A-Za-z0-9]{14}$/.test(song.qqMID??''))return null;
   if(song.source!=='kugou') {
     if(!text(song.album)||normalizedAlbum(song.album)===normalizedAlbum(r.album)
       ||song.creditedArtistIDs?.length!==1||!positiveID(song.creditedArtistIDs[0])
@@ -184,6 +196,7 @@ export function comparedReleaseEvidence(song,r,credit) {
   // medium. It may equate a descriptive soundtrack credit and a bare title.
   if(recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:r.creditedArtistNames},r)<0)return null;
   return {version:1,policy:COMPARED_RELEASE_POLICY,source:sourceSignature(song),request:requestSignature(r),
+    ...(song.source==='qq'?{songMID:song.qqMID}:{}),
     catalog:credit.catalog,fingerprint:credit.fingerprint};
 }
 export function recoveredArtistNames(song,request) {

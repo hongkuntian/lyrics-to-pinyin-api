@@ -356,12 +356,18 @@ A missing sheet, a guest or a measured reference cannot use this route.
 QQ and NetEase can nominate other albums from the native search. Check
 the whole eligible set for conflicting singer IDs before ranking. Read
 up to three IDs per provider, preferring similar album names and then
-title singles. A failed read, changed listing or disagreement between
+title singles. A QQ nomination must keep its song MID as well as the
+numeric ID. Refused IDs stay excluded. Use QQ's full edition descriptor
+checks on both albums. Compilation and special-edition captions can
+differ, and a live release can repeat the same singer and live marker
+around the same concert name. A failed read, changed listing or disagreement between
 qualifying sheets leaves that provider out. Kugou can also search the
 native spelling, since its results often have neither album nor singer
-ID. Require the entire credit, the same title and edition checks and
-a clock within 500 ms. The comparison runs for at most 2.5 seconds and stops 750 ms before
-the existing delivery deadline to leave room for the original answer.
+ID. Require the entire credit, exact normalized title, edition checks and
+a clock within 500 ms. QQ and NetEase identifiers are provider-specific.
+A rejected singer ID cannot grant or veto a Kugou match. The comparison runs for at most 2.5 seconds and stops 750 ms before
+the existing delivery deadline by default. Format the fallback first.
+Reserve two cache operations plus 150 ms for responding.
 
 The new recording must pass the comparison above, including eight common
 line starts from the start through at least the last quarter of the text.

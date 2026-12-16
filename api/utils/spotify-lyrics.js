@@ -59,6 +59,7 @@ export function createSpotifyLyricsService(dependencies={}) {
     try {
       if(!candidate||String(candidate.id)!==String(response?.song?.id)||recordingScore(candidate,spotifySearchRequest(r))<0)return false;
       if(missingSpotifyTimingDefault(r,response,sourceVersion)||!validSpotifyCandidate(candidate,r,response))return false;
+      if(candidate.source==='kugou'&&candidate.artistAliasEvidence?.policy!==COMPARED_RELEASE_POLICY)return false;
       if(candidate.neteaseTitleEvidence&&candidate.source!=='netease')return false;
       if(candidate.qqLanguageMarkerEvidence&&(candidate.source!=='qq'||independentProvider(response.metadata?.source)!=='qq'
         ||candidate.title!==response.song?.title?.original))return false;
@@ -412,9 +413,11 @@ export function createSpotifyLyricsService(dependencies={}) {
             // context write can escape the comparison.
             // Optional reads share one window, including delayed hedges.
             // Leave room before the delivery timeout to send the fallback.
-            const compareUntil=Math.min(deadline-750,Date.now()+2500);
+            // Inconclusive retention can still need a cache read and write.
+            const compareUntil=Math.min(deadline-2*cacheTimeoutMs-150,Date.now()+2500);
             if(credit&&target.creditedArtistsComplete===false&&!duet&&reference===selected&&reference
               &&!reference.lyrics.lines.some(l=>l.vocalTiming)&&needsTimingDiscovery(reference)&&Date.now()<compareUntil) {
+              await responseFor(reference);
               const providers=remaining.filter(api=>releases.has(api)||api.name==='KugouAPI');
               const compare=(api,parent)=>Date.now()>=compareUntil?null:withDeadline(async signal=>{
                 const provider=independentProvider(api.name);
@@ -423,7 +426,11 @@ export function createSpotifyLyricsService(dependencies={}) {
                   link:links.find(v=>v[provider+'ID']),qualify:(song,raw)=>qualifySheet(api,api.name,song,raw)});
                 // Formatting can strip oversized timing. Don't replace a
                 // usable reference unless the delivered sheet still qualifies.
-                if(result)await responseFor(result);
+                if(!result||signal.aborted)return null;
+                // An unselected format must not keep the delivery open.
+                const sheet=await formatCandidate(result);
+                if(signal.aborted||Date.now()>=compareUntil)return null;
+                formatted.set(result,Promise.resolve(sheet));
                 return result;
               },Math.max(1,Math.min(providerTimeoutMs,compareUntil-Date.now())),parent).catch(()=>null);
               selected=chooseLyricCandidate(selected,await hedgedLookup(providers,compare,hedgeOptions()));
@@ -457,6 +464,7 @@ export function createSpotifyLyricsService(dependencies={}) {
         // Late ordinary work cannot replace a newer explicit refresh in memory.
         const candidate={id:String(song.id),title:song.title,artist:song.artist,duration:song.duration,
           ...(song.neteaseTitleEvidence||song.artistAliasEvidence||song.qqLanguageMarkerEvidence?{source:song.source}:{}),
+          ...(song.artistAliasEvidence?.songMID?{qqMID:song.qqMID}:{}),
           ...(song.artistAliasEvidence?.source?.subtitle?{subtitle:song.subtitle}:{}),
           ...Object.fromEntries(['neteaseTitleEvidence','artistAliasEvidence','qqLanguageMarkerEvidence'].filter(k=>song[k]!==undefined).map(k=>[k,structuredClone(song[k])])),
           ...Object.fromEntries(['album','providerAlbumID','creditedArtistNames','creditedArtistIDs','creditedArtistMIDs','isrc','explicit'].filter(k=>song[k]!==undefined).map(k=>[k,song[k]]))};
