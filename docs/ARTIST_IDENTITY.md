@@ -344,6 +344,16 @@ and the QQ album names that work and medium. In this case the playback
 album can name the work followed simply by 原声大碟 or another recognized
 soundtrack caption. An album naming a different work or medium fails.
 
+QQ can also put the work in its subtitle. For a solo Spotify singer verified
+by ID or the localized catalog recording, require the same bare title, the
+same film or TV series, the same role (opening, closing, theme or insert)
+and the same whole second. The release must be a self-titled single with the
+full theme description on Spotify, or the same soundtrack with the medium
+moved from before the work to after it. A legacy QQ search row without the
+subtitle can prompt a detail read on the localized retry. Only fresh details
+confirm the work and role. Bind the subtitle to the saved recording and
+recheck it on reopen. Other editions and the lyric comparison stay unchanged.
+
 For a verified recording with a tight clock and complete measured timing,
 compare the candidate against a line-only sheet in sung order. Fold the
 written pronouns 妳 and 你 for this comparison only. Preserve every character

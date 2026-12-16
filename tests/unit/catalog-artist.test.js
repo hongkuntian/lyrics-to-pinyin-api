@@ -682,6 +682,109 @@ test('a bilingual listing on another album can only nominate its own release for
  }
 });
 
+test('localized QQ release binds the exact work and role across title, single and subtitle',async()=>{
+ for(const [title,album,providerAlbum,subtitle] of [
+  ['星空 (劇集《山河》片尾曲)','星空 (劇集 "山河" 片尾曲)','星空','《山河》 电视剧片尾曲'],
+  ['星空 - 電視劇《山河》主題曲','電視劇《山河》影視原聲帶','山河 电视剧影视原声带','《山河》电视剧主题曲'],
+  ['星空 (《山河》電影插曲)','星空 (《山河》電影插曲)','星空','《山河》电影插曲']
+ ]) {
+  const r={...exactRequest,title,album};
+  const label=s=>({...s,title,album:album+' - Single'});
+  const credit=await creditFor({us:[label(english)],tw:[label(english),label(local[0])],r});
+  assert.ok(credit);
+  const row={...qq[0],album:providerAlbum,subtitle};
+  const admit=s=>build([credit],s,{...r,localizedCredit:credit});
+  const proof=admit(row);
+  assert.ok(proof,title);
+  assert.equal(proof.source.subtitle,subtitle);
+  const cached=JSON.parse(JSON.stringify({...row,artistAliasEvidence:proof}));
+  assert.ok(recordingScore(cached,r)>=0);
+  assert.equal(build([],row,r),null);
+  for(const change of [{subtitle:undefined},{subtitle:subtitle.replace('山河','山河2')},
+    {subtitle:subtitle.replace(/(电视剧|电影)/,x=>x==='电影'?'电视剧':'电影')},
+    {subtitle:subtitle.replace(/(片尾曲|主题曲|插曲)/,'片头曲')},{subtitle:subtitle+' (Live)'},
+    {album:'星空 (Live)'},{album:'山河2 电视剧影视原声带'},{album:'山河 电影影视原声带'},
+    {title:'星空 (Live)'},{duration:207},{artist:'同名',creditedArtistNames:['同名']},{source:'netease'}]){
+   assert.equal(admit({...row,...change}),null,JSON.stringify(change));
+   assert.equal(recordingScore({...cached,...change},r),-1,JSON.stringify(change));
+  }
+  assert.equal(recordingScore({...cached,subtitle:' '+subtitle},r),-1);
+ }
+});
+
+test('a second soundtrack description cannot be hidden by repeating the same work',async()=>{
+ const title='星空 (劇集《山河》片尾曲)(《山河》電影插曲)';
+ const r={...exactRequest,title,album:title},label=s=>({...s,title,album:title});
+ const credit=await creditFor({us:[label(english)],tw:[label(english),label(local[0])],r});
+ assert.ok(credit);
+ const row={...qq[0],album:'星空',subtitle:'《山河》电视剧片尾曲'};
+ assert.equal(build([credit],row,{...r,localizedCredit:credit}),null);
+});
+
+test('only fresh QQ details can confirm a theme single omitted from the search row',async()=>{
+ const r={...exactRequest,title:'Synthetic (劇集《山河》片尾曲)',album:'Synthetic (劇集 "山河” 片尾曲)'};
+ const label=s=>({...s,title:r.title,album:r.album});
+ const credit=await creditFor({us:[label(english)],tw:[label(english),label(local[0])],r});
+ const lookup=async subtitle=>{
+  const f=qqIdentityFixture();
+  f.legacyOnly();
+  Object.assign(f.detail,{title:'Synthetic',name:'Synthetic',interval:206,subtitle});
+  f.detail.singer[0].name='月光';
+  f.detail.singer[0].title='Test';
+  f.detail.album.name='Synthetic';
+  f.echoSongName('Synthetic');
+  return f.api.searchSong(r.artist,r.title,{...r,localizedCredit:credit,artistSearchNames:['月光'],resolveArtistIdentities:async()=>[credit]});
+ };
+ const selected=await lookup('《山河》电视剧片尾曲');
+ assert.equal(selected.artistAliasEvidence.source.subtitle,'《山河》电视剧片尾曲');
+ for(const subtitle of [undefined,'《山河》电影片尾曲','《山河》电视剧片头曲','《山河2》电视剧片尾曲']){
+  await assert.rejects(lookup(subtitle),{code:'recording_mismatch'});
+ }
+});
+
+test('an ID-verified QQ theme retains the work, role and medium after a stored reopen',async()=>{
+ const f=qqIdentityFixture();
+ f.detail.subtitle='《山河》电视剧主题曲';
+ f.detail.album.name='山河 电视剧影视原声带';
+ const r={...spotifySearchRequest(f.recording),title:'Synthetic - 電視劇《山河》主題曲',album:'電視劇《山河》影視原聲帶'};
+ const song=await f.api.searchSong(r.artist,r.title,{...r,resolveArtistIdentities:()=>f.resolve(r.creditedArtistIDs)});
+ const cached=JSON.parse(JSON.stringify(song));
+ assert.ok(recordingScore(cached,r)>=0);
+ for(const change of [{subtitle:undefined},{subtitle:'《山河》电视剧插曲'},{album:'山河2 电视剧影视原声带'},{duration:121}]){
+  assert.equal(recordingScore({...cached,...change},r),-1);
+ }
+});
+
+test('catalog singer votes still require a matching QQ subtitle for a self-titled single',async()=>{
+ const r={...request,title:'星空 (劇集《山河》片尾曲)',album:'星空 (劇集《山河》片尾曲)'};
+ const lead=s=>({...s,title:r.title,album:r.album});
+ const apple=[lead(catalog[0]),...catalog.slice(1)],native=[lead(local[0]),...local.slice(1)];
+ const links=await fixture({apple,native}).lookup(r);
+ assert.equal(links[0]?.qqID,'33');
+ assert.ok(links[0].catalog.anchor);
+ const row={...qq[0],album:'星空',subtitle:'《山河》电视剧片尾曲'};
+ const proof=build(links,row,r);
+ assert.equal(proof?.source.subtitle,row.subtitle);
+ const saved=JSON.parse(JSON.stringify({...row,artistAliasEvidence:proof}));
+ assert.ok(recordingScore(saved,r)>=0);
+ for(const change of [{subtitle:'《山河》电视剧插曲'},{subtitle:undefined},{creditedArtistIDs:['55']},{album:'另一张'}]){
+  assert.equal(build(links,{...row,...change},r),null);
+  assert.equal(recordingScore({...saved,...change},r),-1);
+ }
+});
+
+test('Spotify refreshes theme response keys for ID-only and localized credits',async()=>{
+ const keys=[];
+ const run=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>[],logger:{info(){},error(){}},
+  resolveArtistIdentitiesFn:async()=>[],resolveCatalogArtistFn:async()=>[],resolveArtistDiscoveryFn:async()=>null,
+  observeResponseKeyFn:key=>keys.push(key)});
+ for(const [artist,title] of [['月光','星空 (劇集《山河》片尾曲)'],['Moon Ray','星空 - 电视剧《山河》插曲'],['Moon Ray','星空']]){
+  const input={...recording,metadata:{...recording.metadata,artists:[artist],title}};
+  await run(createMockReq({body:{recording:input}}),createMockRes());
+ }
+ assert.deepEqual(keys.map(key=>key.includes(':qq-theme-1')),[true,true,false]);
+});
+
 test('only the verified named soundtrack can connect a generic soundtrack caption to a bare QQ song',async()=>{
  const r={...exactRequest,title:'星空 (《山河》電視劇插曲)',album:'《山河》原聲大碟'};
  const label=s=>({...s,title:r.title,album:r.album+' - EP'});

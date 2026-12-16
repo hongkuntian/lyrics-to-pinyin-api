@@ -1,7 +1,7 @@
 import {editionDetails,sameDescriptors} from './recording-edition.js';
 import {localizedRecordingMatches,verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
 import {createRequire} from 'node:module';
-import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,sameRecordingVersions,recordingScore} from './recording-match.js';
+import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,qqThemeRelease,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
 import {parseRecordingTitle} from './recording-title.js';
 import {simplifyRecordingScript} from './recording-script.js';
@@ -228,7 +228,7 @@ const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&
 // names no work, require the QQ subtitle and album to name the same work and
 // medium. This path still needs an independent Spotify-ID to QQ-MID link.
 export function qqIdentityRelease(song,request) {
-  if(sameIdentityAlbum(song,request)||localizedRecordingMatches(request.localizedCredit,song,request))return true;
+  if(sameIdentityAlbum(song,request)||localizedRecordingMatches(request.localizedCredit,song,request)||qqThemeRelease(song,request))return true;
   if(request.creditedArtistIDs?.length===1&&song.creditedArtistNames?.length===1
     &&song.duration===Math.floor(request.duration)&&normalizeRecordingText(song.title)===normalizeRecordingText(request.title)
     &&bilingualRelease(song.album,request.album))return true;
@@ -349,7 +349,7 @@ function linkedEvidence(song,request,link) {
   const names=duet?[link.nativeName,duet.guest]:[link.nativeName];
   const soundtrack=link.catalog?.anchor&&!duet&&tightClock(song,request)
     &&normalizeRecordingText(link.catalog.anchor.artist)===normalizeRecordingText(request.artist)
-    &&bareSoundtrackMatch(song,request);
+    &&(bareSoundtrackMatch(song,request)||qqThemeRelease(song,request));
   if(song.artist!==names.join(' & ')||!same(song.creditedArtistNames,names)
     ||!same(song.creditedArtistIDs,[link[song.source+'ID'],...(duet?[duet.guestID]:[])]))return null;
   if(!localized&&!soundtrack&&(!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
@@ -359,7 +359,7 @@ function linkedEvidence(song,request,link) {
   // starts against a previously admitted sheet before allowing a wider gap.
   if(!tightClock(song,request)&&(link.catalog?.compareClock!==true||normalizedAlbum(song.album)!==normalizedAlbum(request.album)
     ||normalizeRecordingText(link.catalog.anchor.artist)!==normalizeRecordingText(request.artist)))return null;
-  return {version:1,policy:SPOTIFY_ARTIST_LINK_POLICY,source:sourceSignature(song),
+  return {version:1,policy:SPOTIFY_ARTIST_LINK_POLICY,source:localized||soundtrack?identitySource(song,request):sourceSignature(song),
     ...(link.catalog?{catalog:link.catalog,fingerprint:link.fingerprint}:{}),
     request:{...requestSignature(request),complete:request.creditedArtistsComplete}};
 }

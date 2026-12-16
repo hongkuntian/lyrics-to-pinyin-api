@@ -1,5 +1,5 @@
 import {descriptorSet,editionDetails,sameDescriptors} from '../utils/recording-edition.js';
-import {bilingualRelease} from '../utils/catalog-artist.js';
+import {bilingualRelease,localizedRecordingMatches} from '../utils/catalog-artist.js';
 import fetch from 'node-fetch';
 import {BaseMusicAPI} from './base.js';
 import {qqLanguageObservations,bindProviderLanguageObservations} from '../utils/provider-language-evidence.js';
@@ -7,7 +7,7 @@ import {cleanLyrics} from '../utils/lyric-quality.js';
 import {parseLRC} from '../utils/lrc.js';
 import {decryptQRC} from '../utils/vendor/qq-qrc-codec.js';
 import {parseQRC,qrcBody} from '../utils/qq-qrc.js';
-import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,stripDouyinDashDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
+import {sameRecordingNames,sameRecordingVersions,recordingNames,normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,qqThemeRelease,stripDouyinDashDescription,stripThemeDescriptionSuffix,recordingScore,findRecording,RecordingMismatchError,searchTitle,sameSpotifyTitle,creditSegmentations,displayAddsOnlyEdition,languageMarkerCandidate,qqLanguageMarkerTitle,titleStem,albumTrackStems,spotifyGateFailure} from '../utils/recording-match.js';
 import {simplifyRecordingScript} from '../utils/recording-script.js';
 import {buildArtistIdentityEvidence,qqIdentityRelease,spotifyArtistLink} from '../utils/artist-alias-recovery.js';
 import {reviewedSpotifySourceID,bindReviewedSpotifySource,reviewedSpotifySource,validReviewedClockSheet} from '../utils/spotify-reviewed-source.js';
@@ -261,7 +261,9 @@ function compatibleVersions(song,request) {
  const qualified=parts=>descriptorSet(parts.descriptors.filter(label=>request.explicit!==true||label!=='explicit'));
  // The same album. For a Spotify request this includes one live version's
  // release-level live marker and soundtrack label variants (sameIdentityAlbum).
- const sameAlbum=spotify?sameIdentityAlbum(song,request)
+ // A quoted work in the album can look like an edition until the fresh
+ // subtitle confirms it. Only the album check changes here.
+ const sameAlbum=spotify?sameIdentityAlbum(song,request)||song.artistAliasEvidence&&qqThemeRelease(song,request)
   :typeof song.album==='string'&&typeof request.album==='string'&&normalizedAlbum(song.album)===normalizedAlbum(request.album);
  return (sameAlbum||sameDescriptors(qualified(left),qualified(right)))
   &&(a.canonical===b.canonical||sameDescriptors(qualified(a),qualified(b)));
@@ -560,7 +562,10 @@ const readIdentities=(context,state)=>{
 };
 // Release matches only identity evidence could admit.
 const identityCandidates=(records,request)=>[...records.values()].filter(song=>!compatible(song,request)
- &&qqIdentityRelease(song,request)
+ // Legacy search omits subtitles. This exception only authorizes a detail
+ // read. The fresh row must independently pass buildArtistIdentityEvidence.
+ &&(qqIdentityRelease(song,request)||!boundLabels.has(song)
+   &&localizedRecordingMatches(request.localizedCredit,song,request,{pendingSubtitle:true}))
  &&recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:request.creditedArtistNames},request)>=0);
 // An incomplete App Remote credit with an observed ID, whose Smartbox rows
 // include no compatible row but some identity candidate.

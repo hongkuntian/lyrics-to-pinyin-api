@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {hasCompleteMeasuredVocalTiming} from './lyric-selection.js';
 import {withDeadline} from './fetch-json.js';
 import {BoundedCache} from './bounded-cache.js';
-import {normalizeRecordingText as norm,normalizedAlbum,bareSoundtrackMatch,sameRecordingVersions,spotifyGateFailure} from './recording-match.js';
+import {normalizeRecordingText as norm,normalizedAlbum,bareSoundtrackMatch,qqThemeRelease,sameRecordingVersions,spotifyGateFailure} from './recording-match.js';
 
 // An independent catalog can bridge spellings. It does not attest to Spotify
 // playback. Each provider must still name the singer on the requested track.
@@ -200,7 +200,7 @@ function localizedRecording(songs,localized,r,identities,compareAlbums) {
  const catalog=matches[0];
  return {nativeName:catalog.nativeName,catalog,fingerprint:signature(catalog)};
 }
-export function localizedRecordingMatches(v,song,r,{compareRelease=false}={}) {
+export function localizedRecordingMatches(v,song,r,{compareRelease=false,pendingSubtitle=false}={}) {
  const c=v?.catalog;
  if(c?.version!==1||v.fingerprint!==signature(c))return false;
  if(c.kind==='comparison-recording') {
@@ -209,7 +209,7 @@ export function localizedRecordingMatches(v,song,r,{compareRelease=false}={}) {
  } else if(c.kind!=='localized-recording'||!isExactRecording(c,r))return false;
  return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
   &&(compareRelease||same(song.title,r.title)&&release(song.album,r.album)
-    ||song.source==='qq'&&bareSoundtrackMatch(song,r,{localized:true}))
+    ||song.source==='qq'&&(bareSoundtrackMatch(song,r,{localized:true})||qqThemeRelease(song,r,{pendingSubtitle})))
   &&tightClock(song,r)&&!spotifyGateFailure(song,r)
   &&[c.native,c.english].every(s=>!spotifyGateFailure(song,s));
 }
