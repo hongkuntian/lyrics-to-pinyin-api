@@ -474,7 +474,7 @@ import {makeDocument} from '../../api/utils/song-library/document.js';
 import {spotifyMatchEvidence,validSpotifyCandidate} from '../../api/utils/song-library/spotify-recording.js';
 
 async function releaseTrial({provider='netease',change={},shift=0,words=false,plain=false,conflict=false,
-  outage=false,ambiguous=false,noReference=false,drift=false,withLink=false,otherReleases=[]}={}) {
+  outage=false,ambiguous=false,noReference=false,drift=false,withLink=false,otherReleases=[],afterSearch=()=>{}}={}) {
  const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
  const lines=Array.from({length:12},(_,i)=>{
   const text='星空明月春夏秋冬日'+(i%10),start=15+i*13;
@@ -494,7 +494,10 @@ async function releaseTrial({provider='netease',change={},shift=0,words=false,pl
   async searchSong(artist,title,ctx) {
    observed.push(artist);
    if(provider==='kugou')return artist==='月光'?row:null;
-   if(ctx.onAlternateReleases)ctx.onAlternateReleases([...otherReleases.map(album=>({...row,album,id:'8'+otherReleases.indexOf(album)})),row,{...row,id:'401',...(ambiguous?{creditedArtistIDs:['999']}:{})}]);
+   if(ctx.onAlternateReleases){
+    ctx.onAlternateReleases([...otherReleases.map(album=>({...row,album,id:'8'+otherReleases.indexOf(album)})),row,{...row,id:'401',...(ambiguous?{creditedArtistIDs:['999']}:{})}]);
+    afterSearch();
+   }
    return null;
   },
   async getRecording(id) {
@@ -580,4 +583,12 @@ test('a large reissue family ranks close labels before a bounded comparison, nev
  const refused=await releaseTrial({otherReleases,ambiguous:true});
  assert.equal(refused.body.song_details.source_id,'22');
  assert.deepEqual(refused.reads,[]);
+});
+
+test('an optional comparison must leave time to return the original line sheet',async t=>{
+ let now=Date.now();
+ t.mock.method(Date,'now',()=>now);
+ const {body,reads}=await releaseTrial({afterSearch:()=>{now+=15_500;}});
+ assert.deepEqual(reads,[]);
+ assert.equal(body.song_details.source_id,'22');
 });

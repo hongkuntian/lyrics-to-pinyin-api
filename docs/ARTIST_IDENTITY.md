@@ -360,7 +360,8 @@ title singles. A failed read, changed listing or disagreement between
 qualifying sheets leaves that provider out. Kugou can also search the
 native spelling, since its results often have neither album nor singer
 ID. Require the entire credit, the same title and edition checks and
-a clock within 500 ms. All work shares the existing response deadline.
+a clock within 500 ms. The comparison runs for at most 2.5 seconds and stops 750 ms before
+the existing delivery deadline to leave room for the original answer.
 
 The new recording must pass the comparison above, including eight common
 line starts from the start through at least the last quarter of the text.

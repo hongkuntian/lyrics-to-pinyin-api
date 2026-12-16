@@ -410,10 +410,13 @@ export function createSpotifyLyricsService(dependencies={}) {
             // Keep the original answer until a whole measured sheet agrees
             // with the line-only reference. No provisional answer, hint or
             // context write can escape the comparison.
+            // Optional reads share one window, including delayed hedges.
+            // Leave room before the delivery timeout to send the fallback.
+            const compareUntil=Math.min(deadline-750,Date.now()+2500);
             if(credit&&target.creditedArtistsComplete===false&&!duet&&reference===selected&&reference
-              &&!reference.lyrics.lines.some(l=>l.vocalTiming)&&needsTimingDiscovery(reference)&&Date.now()<deadline) {
+              &&!reference.lyrics.lines.some(l=>l.vocalTiming)&&needsTimingDiscovery(reference)&&Date.now()<compareUntil) {
               const providers=remaining.filter(api=>releases.has(api)||api.name==='KugouAPI');
-              const compare=(api,parent)=>withDeadline(async signal=>{
+              const compare=(api,parent)=>Date.now()>=compareUntil?null:withDeadline(async signal=>{
                 const provider=independentProvider(api.name);
                 const known=[...await identities.read({signal}),...(localizations[0]?.discovery?.identities??[])];
                 const result=await compareReleases({api,provider,target,reference,credit,rows:releases.get(api),signal,identities:known,
@@ -422,7 +425,7 @@ export function createSpotifyLyricsService(dependencies={}) {
                 // usable reference unless the delivered sheet still qualifies.
                 if(result)await responseFor(result);
                 return result;
-              },Math.max(1,Math.min(providerTimeoutMs,deadline-Date.now())),parent).catch(()=>null);
+              },Math.max(1,Math.min(providerTimeoutMs,compareUntil-Date.now())),parent).catch(()=>null);
               selected=chooseLyricCandidate(selected,await hedgedLookup(providers,compare,hedgeOptions()));
             }
           }

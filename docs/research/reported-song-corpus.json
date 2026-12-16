@@ -794,8 +794,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-2b3xiEbYupj2QpQPNP9o1R-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-15T23:19:48.854Z",
-    "backendCommit": "831bf9fe641d208bfe5f358e6f67d68e7bba15a4",
+    "recordedAt": "2026-12-16T03:02:25.720Z",
+    "backendCommit": "f37cf8069924acc9e839844027bd4bc846a6071d",
     "latency": "instant",
     "faithful": true
    }
