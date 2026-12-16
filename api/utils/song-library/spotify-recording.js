@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import {LibraryError} from './store.js';
 import {validLyricStructure} from '../lyric-annotations.js';
 import {timingQuality} from '../lyric-selection.js';
-import {validTimingProvenance} from '../vocal-timing.js';
+import {COMPARED_RELEASE_POLICY} from '../artist-alias-recovery.js';
+import {validSourceTiming,vocalCoverage,validTimingProvenance} from '../vocal-timing.js';
 import {BILINGUAL_ARTIST_POLICY} from '../bilingual-artist-policy.js';
 import {recordingScore} from '../recording-match.js';
 
@@ -105,6 +106,14 @@ export function validSpotifyCandidate(candidate,recording,response) {
       ||independentProvider(response.metadata?.source)!=='qq'||String(candidate.id)!==String(response.song.id)))return false;
   if(candidate?.creditedArtistNames===undefined&&candidate?.artistAliasEvidence===undefined)return true;
   try {
+    if(evidence?.policy===COMPARED_RELEASE_POLICY) {
+      const source=sourceCapsule(response),p=source.lyricTiming;
+      if(source.provider!==candidate.source||source.itemID!==String(candidate.id)
+        ||source.title!==candidate.title||source.artist!==candidate.artist||source.album!==candidate.album
+        ||response.song.duration!==candidate.duration||!validTimingProvenance(p)||p.recordingID!==recording.item_id
+        ||!validSourceTiming({source:source.provider,songId:source.itemID,timingSource:p,durationResolution:p.durationResolution})
+        ||!vocalCoverage(source.lines,{duration:candidate.duration,durationResolution:p.durationResolution}).complete)return false;
+    }
     const request=spotifySearchRequest(recording);
     return recordingScore(candidate,request)>=0&&validReviewedClockSheet(candidate,request,response.metadata?.lyric_timing,response.lines);
   }catch{return false;}

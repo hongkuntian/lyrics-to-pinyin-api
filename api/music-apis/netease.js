@@ -305,6 +305,8 @@ export class NeteaseAPI extends BaseMusicAPI {
       if(settled.data)heldSheet.release();
       return true;
     };
+    const nominate=()=>context.onAlternateReleases?.([...records.values()]
+      .filter(({raw})=>raw.originCoverType!==2).map(({song})=>song));
     const finish=row=>this.measuredRelease(row,records,request,context,established,ready);
     try {
       for(const limit of [30,100]) {
@@ -346,7 +348,10 @@ export class NeteaseAPI extends BaseMusicAPI {
         }
         const earlier=lastMismatch;lastMismatch=undefined;
         const song=await select();
-        if(song&&(established(song)||limit===100)) return song===held?await finish(keep()):await this.measuredRelease(song,records,request,context,established);
+        if(song&&(established(song)||limit===100)) {
+          nominate();
+          return song===held?await finish(keep()):await this.measuredRelease(song,records,request,context,established);
+        }
         if(limit===30){held=song;if(song)heldSheet=readHeld(song);}
         else if(held&&!lastMismatch) return await finish(keep());
         lastMismatch??=earlier;
@@ -379,8 +384,11 @@ export class NeteaseAPI extends BaseMusicAPI {
     const uncertain=fallback&&await unknownProfile();
     const vetoed=fallback&&(withheldTie()||ordinaryAdmitted()||uncertain&&(!context.localizedCredit||await unknownProfile(true)));
     const identified=fallback&&!vetoed&&await this.appRemoteIdentityRecording(request,context);
-    if(identified&&(!uncertain||localizedRecordingMatches(context.localizedCredit,identified,request)))
+    if(identified&&(!uncertain||localizedRecordingMatches(context.localizedCredit,identified,request))) {
+      nominate();
       return this.measuredRelease(identified,records,request,context,established);
+    }
+    if(context.onAlternateReleases&&!vetoed&&!withheldTie()&&!ordinaryAdmitted())nominate();
     if(lastMismatch) throw lastMismatch;
     return null;
   }

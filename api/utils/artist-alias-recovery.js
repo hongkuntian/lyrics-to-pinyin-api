@@ -2,6 +2,7 @@ import {localizedRecordingMatches,verifiedCatalogLink,bilingualRelease,tightCloc
 import {createRequire} from 'node:module';
 import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
+import {parseRecordingTitle} from './recording-title.js';
 import {simplifyRecordingScript} from './recording-script.js';
 import {validArtistIdentity} from './artist-identities.js';
 import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY,recoveredReviewedSpotifyNames} from './spotify-reviewed-source.js';
@@ -161,9 +162,34 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
   if(matches.length!==1||matches[0].every(p=>p.rule==='exact'))return null;
   return {version:1,policy:ARTIST_ALIAS_RECOVERY_POLICY,source:sourceSignature(song),request:requestSignature(request),performers:matches[0]};
 }
+// A different release can only be used after comparing its actual sheet.
+// This private snapshot binds the provider row and the bilingual credit to
+// one playback observation. It is never a general-purpose singer alias.
+export const COMPARED_RELEASE_POLICY='spotify-compared-release-1';
+export function comparedReleaseEvidence(song,r,credit) {
+  if(r.creditedArtistsComplete!==false||!positiveID(song.id)||!['qq','netease','kugou'].includes(song.source)
+    ||!localizedRecordingMatches(credit,song,r,{compareRelease:true}))return null;
+  // Reading a different album by its own ID must not hide an edition
+  // descriptor on either side that isn't part of the Spotify version flags.
+  const edition=/\b(?:re[ -]?record(?:ed|ing)?|sped|slowed|nightcore|daycore|reverb|pitch|mono|stereo|dolby|spatial|mix|speed up|\d{2,3} bpm)\b|重录|再录|立体声|单声道|加速|减速|变速|变调/iu;
+  if(parseRecordingTitle(song.title).guests.length||[song.album,r.album].some(a=>a&&edition.test(simplifyRecordingScript(a.normalize('NFKC')))))return null;
+  if(song.source!=='kugou') {
+    if(!text(song.album)||normalizedAlbum(song.album)===normalizedAlbum(r.album)
+      ||song.creditedArtistIDs?.length!==1||!positiveID(song.creditedArtistIDs[0])
+      ||song.source==='qq'&&(song.creditedArtistMIDs?.length!==1||!/^\d{3}[A-Za-z0-9]{11}$/.test(song.creditedArtistMIDs[0])))return null;
+    if(artistLinks.some(other=>other.spotifyID!==credit.catalog.spotifyID
+      &&(other[song.source+'ID']===song.creditedArtistIDs[0]||song.source==='qq'&&other.qqMID===song.creditedArtistMIDs[0])))return null;
+  }
+  // The ordinary title parser still checks guests, works and soundtrack
+  // medium. It may equate a descriptive soundtrack credit and a bare title.
+  if(recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:r.creditedArtistNames},r)<0)return null;
+  return {version:1,policy:COMPARED_RELEASE_POLICY,source:sourceSignature(song),request:requestSignature(r),
+    catalog:credit.catalog,fingerprint:credit.fingerprint};
+}
 export function recoveredArtistNames(song,request) {
   try {
     const e=song.artistAliasEvidence;
+    if(e?.policy===COMPARED_RELEASE_POLICY)return same(e,comparedReleaseEvidence(song,request,e))?[...request.creditedArtistNames]:null;
     if(e?.policy===SPOTIFY_ARTIST_LINK_POLICY) {
       const link=spotifyArtistLink(request)??sourceLink(e,song,request);
       if(!same(e,linkedEvidence(song,request,link)))return null;

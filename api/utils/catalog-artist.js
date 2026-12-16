@@ -186,11 +186,11 @@ function localizedRecording(songs,localized,r,identities) {
  const catalog=matches[0];
  return {nativeName:catalog.nativeName,catalog,fingerprint:signature(catalog)};
 }
-export function localizedRecordingMatches(v,song,r) {
+export function localizedRecordingMatches(v,song,r,{compareRelease=false}={}) {
  const c=v?.catalog;
  if(c?.kind!=='localized-recording'||c.version!==1||v.fingerprint!==signature(c)||!isExactRecording(c,r))return false;
  return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
-  &&same(song.title,r.title)&&release(song.album,r.album)&&tightClock(song,r)&&!spotifyGateFailure(song,r)
+  &&(compareRelease||same(song.title,r.title)&&release(song.album,r.album))&&tightClock(song,r)&&!spotifyGateFailure(song,r)
   &&[c.native,c.english].every(s=>!spotifyGateFailure(song,s));
 }
 

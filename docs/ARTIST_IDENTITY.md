@@ -328,7 +328,7 @@ Repeated editions count once only when the ISRC and performer agree. The Latin
 name can reverse two whole tokens. Another romanization needs both names in
 a public identity for the observed Spotify artist ID.
 
-Use that name only for a QQ or NetEase search for this recording. Retain the
+Use that name only to search for this recording. Try QQ and NetEase first. Retain the
 Spotify credit and its ID for admission. Public provider IDs and corroborated
 provider links keep precedence. Each provider must credit one performer with
 the same native name, return its IDs (including the QQ singer MID in fresh
@@ -338,12 +338,36 @@ longer veto this particular NetEase match. A same-album uncertainty still does.
 The private record binds both localized catalog labels and the provider
 recording to the original request. Reopening checks those bindings again.
 
-Only this exact match with complete measured timing may correct an imprecise
+An exact match with complete measured timing may correct an imprecise
 line-only reference. Keep the common start and coverage checks below. Require
 equal normalized length with at least 95% of characters identical in position,
 90% of shared starts within one second and 95% within two. A reference with
 measured cues or a wider provider clock still requires the full comparison.
 No artist name or timing from a manual choice enters this path.
+
+### Comparing releases when line timing already exists
+
+For a solo App Remote observation, a matching bilingual catalog item can
+also identify the native credit on a compilation, single or reissue.
+Try this only after ordinary and exact catalog searches leave the same
+usable, complete native sheet with line starts and no word timing.
+A missing sheet, a guest or a measured reference cannot use this route.
+
+QQ and NetEase can nominate other albums from the native search. Check
+the whole eligible set for conflicting singer IDs before ranking. Read
+up to three IDs per provider, preferring similar album names and then
+title singles. A failed read, changed listing or disagreement between
+qualifying sheets leaves that provider out. Kugou can also search the
+native spelling, since its results often have neither album nor singer
+ID. Require the entire credit, the same title and edition checks and
+a clock within 500 ms. All work shares the existing response deadline.
+
+The new recording must pass the comparison above, including eight common
+line starts from the start through at least the last quarter of the text.
+Keep one complete measured sheet from one provider. Check the formatted
+result before replacing the original, and revalidate its private provider
+and playback evidence and delivered timing when reopening. This grants
+no reusable artist alias and does not affect manual choices.
 
 ### Corroborating a provider artist on other releases
 

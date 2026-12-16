@@ -717,10 +717,11 @@ async function identitySelection(records,request,context,state,responses,failure
   if(!admitted.length){
    // Only a completed, unambiguous search may nominate a duet for a
    // catalog check. A fresh search must still bind the credit and sheet.
-   if(!early&&!soloOnly&&!state.refused&&!state.unresolved&&context.onUnmatchedDuet
+   if(!early&&!soloOnly&&!state.refused&&!state.unresolved&&(context.onUnmatchedDuet||context.onAlternateReleases)
      &&![...records.values()].some(song=>compatible(song,request))){
+    context.onAlternateReleases?.([...records.values()]);
     const rows=identityCandidates(records,request);
-    if(rows.length===1&&rows[0].creditedArtistNames?.length===2)context.onUnmatchedDuet(rows[0]);
+    if(rows.length===1&&rows[0].creditedArtistNames?.length===2)context.onUnmatchedDuet?.(rows[0]);
    }
    return null;
   }

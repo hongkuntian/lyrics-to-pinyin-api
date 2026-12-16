@@ -1,0 +1,62 @@
+import {comparedReleaseEvidence} from './artist-alias-recovery.js';
+import {agreesWithTimedWords} from './catalog-artist.js';
+import {hasCompleteMeasuredVocalTiming,timingQuality} from './lyric-selection.js';
+import {normalizedAlbum,normalizeRecordingText} from './recording-match.js';
+
+// Catalog search can nominate a few other releases, never authorize a
+// recording. Only a fresh ID read can spend a nomination. Kugou has no
+// album or singer IDs, so it needs the complete native-name search instead.
+export async function compareReleases({api,provider,target,reference,credit,rows,link,identities,qualify,signal}) {
+ const artist=credit.catalog.nativeName;
+ const query={...target,artist,creditedArtistNames:[artist],creditedArtistIDs:undefined,signal};
+ const acceptable=song=>song.source===provider&&comparedReleaseEvidence(song,target,credit);
+ const compare=({song,lyrics})=>{
+  const evidence=acceptable(song);
+  if(!evidence||lyrics?.timingSource?.corroboration)return null;
+  const candidate=qualify({...song,artistAliasEvidence:evidence},lyrics);
+  if(!candidate||candidate.lyrics.partial||!timingQuality(candidate).usable||!hasCompleteMeasuredVocalTiming(candidate)
+    ||!agreesWithTimedWords(reference.lyrics.lines,candidate.lyrics.lines,{lineReference:true}))return null;
+  return candidate;
+ };
+ if(provider==='kugou') {
+  const song=await api.searchSong(artist,target.title,query);
+  if(!song)return null;
+  // This adapter usually supplies a flat credit. Only the entire, identical
+  // printed name can stand for one performer.
+  const row={...song,creditedArtistNames:song.creditedArtistNames??[song.artist]};
+  return compare({song:row,lyrics:await api.getLyrics(song.id,{...query,song})});
+ }
+ const candidates=rows.filter(acceptable);
+ if(!candidates.length)return null;
+ const singer=s=>s.creditedArtistIDs[0],mid=s=>s.creditedArtistMIDs?.[0],first=candidates[0];
+ const referenceIDs=reference.song.source===provider?reference.song.creditedArtistIDs?.filter(id=>/^[1-9]\d*$/.test(id)):[];
+ const claims=identities.filter(v=>v.spotifyArtistID===target.creditedArtistIDs[0])
+  .flatMap(v=>(provider==='qq'?v.qqSingerMIDs:v.neteaseArtistIDs)??[]);
+ if(claims.some(id=>id!==(provider==='qq'?mid(first):singer(first)))
+  ||candidates.some(s=>singer(s)!==singer(first)||mid(s)!==mid(first))
+  ||referenceIDs?.length&&!referenceIDs.includes(singer(first))
+  ||link&&(link[provider+'ID']!==singer(first)||provider==='qq'&&link.qqMID!==mid(first)
+    ||candidates.some(s=>link.catalog.providers[provider].votes.some(v=>v.providerID===String(s.id)))))return null;
+ // Rank only after checking the entire family for performer conflicts.
+ // Prefer the requested album with a different caption, then a title
+ // single, over unrelated compilations. Rank alone never admits a sheet.
+ const album=normalizedAlbum(target.album);
+ const affinity=s=>{
+  const name=normalizedAlbum(s.album);
+  return name&&(name.startsWith(album)||album.startsWith(name))?2:name===normalizeRecordingText(s.title)?1:0;
+ };
+ const rank=(a,b)=>affinity(b)-affinity(a)||Math.abs(a.duration-target.duration)-Math.abs(b.duration-target.duration)
+   ||String(a.id).localeCompare(String(b.id),'en',{numeric:true});
+ // Ask the provider for its own release. The fresh row must match that
+ // nomination and independently pass every playback check in compare().
+ const matches=await Promise.all(candidates.sort(rank).slice(0,3).map(async row=>{
+  const fresh=await api.getRecording(String(row.id),{...query,album:row.album}),s=fresh?.song;
+  if(!s||String(s.id)!==String(row.id)||s.source!==provider||s.album!==row.album||s.title!==row.title
+   ||row.isrc&&s.isrc!==row.isrc||typeof row.explicit==='boolean'&&s.explicit!==row.explicit
+   ||s.artist!==row.artist||s.duration!==row.duration||singer(s)!==singer(row)||mid(s)!==mid(row))throw Error('changed release');
+  return compare(fresh);
+ }));
+ const valid=matches.filter(Boolean);
+ if(valid.some(v=>!agreesWithTimedWords(valid[0].lyrics.lines,v.lyrics.lines)))return null;
+ return valid[0]??null;
+}
