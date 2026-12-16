@@ -317,14 +317,35 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
     &&Math.abs(s.duration-r.duration)<=.05&&(target(s)||latinTitle(s)||translatedAlbum(s,r)
       ||compareAlbums&&same(s.artist,r.artist)&&same(s.title,r.title)&&!spotifyGateFailure(s,r))
     &&(creditMatches(s.artist,r)||identities.some(v=>creditMatches(s.artist,r,v)||nativeCredit(s,r,v)))):[];
-  if(!canVote&&!possible.length)return [];
   const ids=[...new Set([...(canVote?solo:[]),...possible].map(s=>s.catalog_id))];
-  const localized=await read('tw:'+ids.join(','),()=>catalog.localizedSongs(ids,'tw',{signal}));
-  if(possible.length){
-   const credit=localizedRecording(possible,localized,r,identities,compareAlbums);
-   if(credit)onLocalizedCredit(credit);
+  const localized=ids.length?await read('tw:'+ids.join(','),()=>catalog.localizedSongs(ids,'tw',{signal})):[];
+  const direct=localizedRecording(possible,localized,r,identities,compareAlbums);
+  if(direct)onLocalizedCredit(direct);
+
+  // US search can miss the release or return an ID unavailable in Taiwan.
+  // Search once in the native storefront. Only its two detail labels can
+  // attest the name, and only for this recording. Never seed artist votes.
+  async function regionalCredit() {
+   if(!onLocalizedCredit||direct||duet||alias||localized.some(target))return [];
+   const rows=await read('tw-title:'+r.title,()=>catalog.search(r.title+' '+r.artist,'tw',{signal}));
+   const hits=rows.filter(s=>same(s.title,r.title)&&release(s.album,r.album)&&Math.abs(s.duration-r.duration)<=.05);
+   if(hits.length!==1)return [];
+   const [hit]=hits;
+   if(!numeric(hit.catalog_id)||!text(hit.isrc)||!han(hit.artist)||spotifyGateFailure(recordingLabel(hit),r))return [];
+   const labels=await read('tw:'+hit.catalog_id,()=>catalog.localizedSongs([hit.catalog_id],'tw',{signal}));
+   const english=labels.find(s=>s.catalog_id===hit.catalog_id&&same(s.artist,r.artist));
+   const credit=english&&localizedRecording([english],labels,r,[],false);
+   if(!credit||!same(credit.nativeName,hit.artist))return [];
+   const {native,artistID}=credit.catalog;
+   const agrees=s=>s.isrc===native.isrc&&Math.abs(s.duration-native.duration)<=.05
+    &&(!s.artist_ids?.length||s.artist_ids.length===1&&s.artist_ids[0]===artistID)
+    &&!spotifyGateFailure(recordingLabel(s),native)&&!spotifyGateFailure(recordingLabel(s),r);
+   const sameRelease=s=>same(s.artist,r.artist)&&same(s.title,r.title)&&release(s.album,r.album)
+    &&Math.abs(s.duration-r.duration)<=.5;
+   if(agrees(hit)&&songs.filter(sameRelease).every(agrees))onLocalizedCredit(credit);
+   return [];
   }
-  if(!canVote)return [];
+  if(!canVote)return regionalCredit();
   const joined=solo.flatMap(s=>{
    const local=localized.filter(t=>t.catalog_id===s.catalog_id&&t.isrc===s.isrc&&Math.abs(t.duration-s.duration)<=.5
     &&t.artist_ids?.length===1&&numeric(t.artist_ids[0])&&t.artist_entities?.length===1
@@ -339,6 +360,7 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
     explicit:recordingLabel(s).explicit??recordingLabel(local[0]).explicit}];
   });
   const matches=joined.filter(target);
+  if(!matches.length)return regionalCredit();
   if(matches.length!==1||distinct(joined.map(s=>s.artistID))!==1)return [];
   const anchor=matches[0],others=joined.filter(s=>s.artistID===anchor.artistID&&same(s.native,anchor.native)&&!same(s.title,r.title));
   if(others.length<2||(!same(anchor.artist,r.artist)&&Math.abs(anchor.duration-r.duration)>.05))return [];

@@ -328,6 +328,16 @@ Repeated editions count once only when the ISRC and performer agree. The Latin
 name can reverse two whole tokens. A different spelling can also be verified
 when a public identity for the observed Spotify artist ID lists both Latin names.
 
+US search can miss an album or return an item that Taiwan does not carry.
+When neither a localized credit nor a voting anchor is available, try the
+title and observed artist once in Taiwan under the same deadline. Only a
+single result with the exact title, release and a clock within 50 ms can
+prompt a detail read. Require its native credit and ISRC, and any artist ID
+it reports, to agree with both labels on that Taiwan item. The English
+label must name the observed performer. Conflicting US observations of the
+same release block recovery. This search supplies no votes, alternative
+albums, duet credits or reusable aliases.
+
 For a recording whose title and album match playback in **both** languages,
 the public identity can instead confirm the native label and the Spotify name.
 If the Spotify spelling is absent, require the same public identity to list the

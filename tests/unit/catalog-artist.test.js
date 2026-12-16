@@ -830,7 +830,7 @@ test('Spotify refreshes theme response keys for ID-only and localized credits',a
   await run(createMockReq({body:{recording:input}}),createMockRes());
  }
  assert.deepEqual(keys.map(key=>key.includes(':qq-theme-1')),[true,true,false]);
- assert.deepEqual(keys.map(key=>key.includes(':catalog-artist-8')),[false,true,true]);
+ assert.deepEqual(keys.map(key=>key.includes(':catalog-artist-9')),[false,true,true]);
 });
 
 test('only the verified named soundtrack can connect a generic soundtrack caption to a bare QQ song',async()=>{
@@ -1231,4 +1231,53 @@ test('the last search retains QQ and NetEase conflicts discovered through MusicB
   assert.deepEqual(reads,[['400',true]]);
   assert.notEqual(res.statusCode,200);
  }
+});
+
+test('a Taiwan release missing from US search verifies one recording through both local labels',async()=>{
+ const native={...local[0],catalog_id:'999'},translated={...english,catalog_id:'999',title:'Starlight',album:'Night'};
+ const hit={...native,artist_ids:[],artist_entities:[]};
+ async function attempt({us=[],results=[hit],details=[native,translated],other=[],r=exactRequest,duet=null}={}){
+  let proof;const calls=[];
+  const resolve=createCatalogArtistResolver({catalog:{
+   search:async(query,region)=>{
+    if(region==='us')return us;
+    calls.push([query,region]);return results;
+   },
+   localizedSongs:async(ids,region)=>{
+    if(!ids.includes('999'))return other;
+    calls.push([ids,region]);return details;
+   }
+  }});
+  const links=await resolve(r,{apis:[{name:'QQMusicAPI'}],signal:AbortSignal.timeout(1000),duet,compareAlbums:true,
+   onLocalizedCredit:v=>{proof=v}});
+  assert.deepEqual(links,[]);
+  return {proof,calls};
+ }
+ const {proof,calls}=await attempt();
+ assert.deepEqual(calls,[['星空 Moon Ray','tw'],[['999'],'tw']]);
+ assert.equal(proof?.catalog.kind,'localized-recording');
+ assert.equal(proof.catalog.english.id,'999');
+ const saved=JSON.parse(JSON.stringify({...qq[0],artistAliasEvidence:build([proof],qq[0],exactRequest)}));
+ assert.ok(saved.artistAliasEvidence);
+ assert.ok(recordingScore(saved,exactRequest)>=0);
+ assert.equal(recordingScore({...saved,creditedArtistIDs:['99']},exactRequest),-1);
+ assert.equal(recordingScore(saved,{...exactRequest,album:'其他'}),-1);
+ assert.equal(build([proof],{...qq[0],duration:210},exactRequest),null);
+ assert.equal(build([proof,{spotifyArtistID:request.creditedArtistIDs[0],qqSingerMIDs:['003ABCdef45679']}],qq[0],exactRequest),null);
+ // An unavailable US identifier can differ. Never ignore a conflicting exact hit.
+ assert.ok((await attempt({us:[catalog[0]]})).proof);
+ assert.equal((await attempt({us:[{...catalog[0],content_rating:'explicit'}],r:{...exactRequest,explicit:false}})).proof,undefined);
+ for(const patch of [{isrc:'CN1232400111'},{artist_ids:['404']}])
+  assert.equal((await attempt({us:[{...catalog[0],...patch}]})).proof,undefined);
+ for(const patch of [{artist:'他人'},{artist_ids:['400']},{isrc:'GB1232400001'},{duration:206.53},
+  {album:'夜色 Live'},{title:'星空 (feat. 日光)'},{content_rating:'explicit'}])
+  assert.equal((await attempt({results:[{...hit,...patch}],r:{...exactRequest,explicit:false}})).proof,undefined);
+ for(const patch of [{artist:'Moon Roy'},{artist_ids:['401']},{isrc:'GB1232400001'},{artist_entities:[]},
+   {catalog_id:'888'},{duration:207},{title:'Starlight (Live)'},{title:'Starlight (feat. Guest)'}])
+  assert.equal((await attempt({details:[native,{...translated,...patch}]})).proof,undefined);
+ assert.equal((await attempt({details:[native]})).proof,undefined);
+ assert.equal((await attempt({details:[translated,{...native,album:'其他'}]})).proof,undefined);
+ assert.equal((await attempt({results:[hit,{...hit,catalog_id:'888'}]})).proof,undefined);
+ assert.deepEqual((await attempt({us:[catalog[0]],other:[local[0],english]})).calls,[]);
+ assert.deepEqual((await attempt({duet:{guest:'日光'}})).calls,[]);
 });
