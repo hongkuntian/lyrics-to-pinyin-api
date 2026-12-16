@@ -1,11 +1,11 @@
 import {agreesWithTimedWords,agreesAfterReferenceCheck} from './lyric-alignment.js';
 import {validArtistIdentity} from './artist-identities.js';
-import {parseRecordingTitle,namesLatinEdition} from './recording-title.js';
+import {parseRecordingTitle,namesLatinEdition,describedMedia,mediumKind} from './recording-title.js';
 import {createHash} from 'node:crypto';
 import {hasCompleteMeasuredVocalTiming} from './lyric-selection.js';
 import {withDeadline} from './fetch-json.js';
 import {BoundedCache} from './bounded-cache.js';
-import {normalizeRecordingText as norm,normalizedAlbum,bareSoundtrackMatch,qqThemeRelease,sameRecordingVersions,spotifyGateFailure} from './recording-match.js';
+import {normalizeRecordingText as norm,normalizedAlbum,bareSoundtrackMatch,qqThemeRelease,qqThemeCredit,matchesQQThemeSubtitle,sameRecordingVersions,spotifyGateFailure} from './recording-match.js';
 
 // An independent catalog can bridge spellings. It does not attest to Spotify
 // playback. Each provider must still name the singer on the requested track.
@@ -186,7 +186,7 @@ function isExactRecording(c,r) {
   });
 }
 // A different catalog album is a search lead only. Both labels must name
-// that same release and the provider must independently list it too. Never
+// that same release. The provider must confirm it or its soundtrack. Never
 // substitute this album for the playback album in the ordinary recording gates.
 function comparisonRelease(c,r) {
  const {english,native}=c;
@@ -221,12 +221,36 @@ function localizedRecording(songs,localized,r,identities,compareAlbums) {
  const catalog=matches[0];
  return {nativeName:catalog.nativeName,catalog,fingerprint:signature(catalog)};
 }
+// A single may put the work in its release title, or the soundtrack
+// may carry the work instead of repeating the theme caption on the song.
+// This is a comparison lead only, never direct recording admission.
+function soundtrackListing(song,r,c) {
+ const single=release(c.native.album,r.title)&&same(song.title,r.title);
+ const label=single?{title:r.album,album:r.album}:c.native;
+ if((!single&&!release(song.album,label.album))||!bareSoundtrackMatch(song,label))return false;
+ const parsed=parseRecordingTitle(label.title,{themeSuffix:true}),media=describedMedia(parsed);
+ if(parsed.descriptions.length!==1||media.works.size!==1||media.both.size||media.workless.size)return false;
+ const [[work,kinds]]=media.works;
+ if(kinds.size!==1||single&&!kinds.has(mediumKind(normalizedAlbum(song.album).slice(work.length))))return false;
+ if(!song.subtitle)return true;
+ // A fresh QQ subtitle cannot contradict the title. A promotional
+ // album caption can describe a different use of that same recording.
+ if(!text(song.subtitle))return false;
+ if(!single) {
+  const credit=qqThemeCredit(parsed);
+  return !!credit&&matchesQQThemeSubtitle(song.subtitle,credit);
+ }
+ const subtitle=parseRecordingTitle(song.title+' ('+song.subtitle+')',{themeSuffix:true});
+ const other=describedMedia(subtitle);
+ return !subtitle.malformedAnnotations&&subtitle.descriptions.length===1&&other.works.size===1
+  &&!other.both.size&&!other.workless.size&&other.works.get(work)?.has([...kinds][0]);
+}
 export function localizedRecordingMatches(v,song,r,{compareRelease=false,pendingSubtitle=false}={}) {
  const c=v?.catalog;
  if(c?.version!==1||v.fingerprint!==signature(c))return false;
  if(c.kind==='comparison-recording') {
   if(!compareRelease||!['qq','netease'].includes(song.source)||!comparisonRelease(c,r)
-    ||!same(song.title,r.title)||!release(song.album,c.native.album))return false;
+    ||!(same(song.title,r.title)&&release(song.album,c.native.album)||soundtrackListing(song,r,c)))return false;
  } else if(c.kind!=='localized-recording'||!isExactRecording(c,r))return false;
  return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
   &&(compareRelease||same(song.title,r.title)&&release(song.album,r.album)

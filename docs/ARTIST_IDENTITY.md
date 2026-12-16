@@ -428,15 +428,32 @@ identify a release to compare. Both must name the same album, the same
 title as playback, and one performer with the submitted English name and
 a native name. Require one catalog recording and album after deduplication.
 Use this lead only inside the comparison deadline. Ignore direct search
-hits and require QQ or NetEase to confirm the catalog album by ID, with
-the normal edition, word and start checks. The quoted title in a playback
+hits. Ordinarily QQ or NetEase must confirm the catalog album by ID,
+with the normal edition, word and start checks. The quoted title in a playback
 album such as 「月光」數位專輯 still goes through the edition checks.
+A soundtrack can move the work from the title to the catalog album.
+Require the same bare title, one named work and one medium in the title
+credit. The medium can precede or follow the work in the title. When
+QQ supplies a subtitle, require its usual work-first format and an exact
+match for the film or series, medium and role (insert, theme, opening
+or closing song). Leave other roles and orders on the reference sheet.
+
+When both catalog labels identify a single by the song name, the playback album can
+instead pair that name with one film or series. The provider soundtrack
+must name that work and medium. A subtitle may describe a different
+promotional use of the same work in that medium. In this case require
+identical normalized words and the stricter timing check. Save and
+recheck any QQ subtitle used for either match.
 This lead cannot verify a singer for other songs or authorize Kugou.
 
 QQ and NetEase can nominate other albums from the native search. Check
 the whole eligible set for conflicting singer IDs before ranking. Read
 up to three IDs per provider, preferring similar album names and then
-title singles. A QQ nomination must keep its song MID as well as the
+title singles. If all three have identical durations, try a different
+duration for the last read only at equal album rank. NetEase nominations
+keep the native credit even when the search resolved a profile alias.
+Exclude covers flagged during search or on the fresh comparison read.
+A QQ nomination must keep its song MID as well as the
 numeric ID. Refused IDs stay excluded. Use QQ's full edition descriptor
 checks on both albums. Compilation and special-edition captions can
 differ, and a live release can repeat the same singer and live marker

@@ -101,7 +101,7 @@ export function createSpotifyLyricsService(dependencies={}) {
       // Theme layout matching also applies to ID-only credits outside the
       // Latin-name catalog path. Leave unrelated answers and artist caches hot.
       const theme=target.creditedArtistIDs?.length===1&&parseRecordingTitle(target.title,{themeSuffix:true}).descriptions.length===1;
-      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-7':''}${theme?':qq-theme-1':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
+      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-8':''}${theme?':qq-theme-1':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       // diagnose-song reads this response's production cache entry by the same key.
       observeResponseKeyFn?.(key);
       const send=result=>{

@@ -228,6 +228,24 @@ function sameSoundtrackRelease(sourceAlbum,requestAlbum,title,{localized=false}=
   if(localized&&sourceAlbum===requestAlbum)return true;
   return (localized||caption.startsWith('影视'))&&/^(?:影视)?原声(?:音乐|大碟|专辑|带|集)?$/u.test(caption);
 }
+export function qqThemeCredit(parsed) {
+  if(!parsed||parsed.descriptions.length!==1)return null;
+  const works=descriptionWorks(parsed);
+  if(works.size!==1)return null;
+  const [work]=works,description=normalizeRecordingText(parsed.descriptions[0]);
+  const role=description.match(/(?:插曲|(?:片[头尾])?主题曲|片[头尾]曲)$/u)?.[0];
+  if(!role)return null;
+  const kind=['电视剧','剧集','电影'].find(m=>description===m+work+role||description===work+m+role);
+  if(!kind)return null;
+  const medium=kind==='剧集'?'电视剧':kind;
+  return {work,medium,role};
+}
+export function matchesQQThemeSubtitle(subtitle,{work,medium,role}) {
+  if(typeof subtitle!=='string'||subtitle.length>512)return false;
+  const label=simplifyRecordingScript(subtitle.normalize('NFKC')).trim();
+  const match=label.match(/^《([^《》]+)》\s*(电视剧|电影)(插曲|(?:片[头尾])?主题曲|片[头尾]曲)$/u);
+  return !!match&&normalizeRecordingText(match[1])===work&&match[2]===medium&&match[3]===role;
+}
 // QQ can move the entire theme credit to its subtitle. Only for a solo
 // artist resolved by ID or by the same recording in two catalog languages.
 // Require the same work, medium and role. Compare the two release layouts
@@ -238,15 +256,9 @@ export function qqThemeRelease(song,request,{pendingSubtitle=false}={}) {
     ||!Number.isInteger(song.duration)||song.duration!==Math.floor(request.duration)
     ||typeof song.album!=='string'||typeof request.album!=='string')return false;
   const parsed=bareSoundtrackTitle(song,request);
-  if(!parsed||parsed.descriptions.length!==1)return false;
-  const works=descriptionWorks(parsed);
-  if(works.size!==1)return false;
-  const [work]=works,description=normalizeRecordingText(parsed.descriptions[0]);
-  const role=description.match(/(?:插曲|(?:片[头尾])?主题曲|片[头尾]曲)$/u)?.[0];
-  if(!role)return false;
-  const kind=['电视剧','剧集','电影'].find(m=>description===m+work+role||description===work+m+role);
-  if(!kind)return false;
-  const medium=kind==='剧集'?'电视剧':kind;
+  const credit=qqThemeCredit(parsed);
+  if(!credit)return false;
+  const {work,medium}=credit;
   const album=normalizedAlbum(request.album),source=normalizedAlbum(song.album);
   const single=album===normalizeRecordingText(request.title)&&source===normalizeRecordingText(song.title);
   // The medium can precede the work on the streaming release.
@@ -255,10 +267,7 @@ export function qqThemeRelease(song,request,{pendingSubtitle=false}={}) {
     &&source===work+medium+caption;
   if(!single&&!soundtrack)return false;
   if(pendingSubtitle&&song.subtitle===undefined)return true;
-  if(typeof song.subtitle!=='string'||song.subtitle.length>512)return false;
-  const label=simplifyRecordingScript(song.subtitle.normalize('NFKC')).trim();
-  const match=label.match(/^《([^《》]+)》\s*(电视剧|电影)(插曲|(?:片[头尾])?主题曲|片[头尾]曲)$/u);
-  return !!match&&normalizeRecordingText(match[1])===work&&match[2]===medium&&match[3]===role;
+  return matchesQQThemeSubtitle(song.subtitle,credit);
 }
 // A plain provider title can omit a single soundtrack description. Require
 // the named work on the actual release, even when both album strings match.

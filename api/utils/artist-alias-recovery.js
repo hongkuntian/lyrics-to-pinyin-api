@@ -198,7 +198,12 @@ export function comparedReleaseEvidence(song,r,credit) {
   // The ordinary title parser still checks guests, works and soundtrack
   // medium. It may equate a descriptive soundtrack credit and a bare title.
   if(recordingScore({...song,artistAliasEvidence:undefined,creditedArtistNames:r.creditedArtistNames},r)<0)return null;
-  return {version:1,policy:COMPARED_RELEASE_POLICY,source:sourceSignature(song),request:requestSignature(r),
+  const source=sourceSignature(song),other=credit.catalog.kind==='comparison-recording';
+  const differentAlbum=other&&normalizedAlbum(song.album)!==normalizedAlbum(credit.catalog.native.album);
+  if(other&&song.source==='qq'&&(differentAlbum||normalizeRecordingText(song.title)!==normalizeRecordingText(r.title))
+    &&song.subtitle)source.subtitle=song.subtitle;
+  return {version:1,policy:COMPARED_RELEASE_POLICY,source,request:requestSignature(r),
+    ...(differentAlbum?{requireExactWords:true}:{}),
     ...(song.source==='qq'?{songMID:song.qqMID}:{}),
     catalog:credit.catalog,fingerprint:credit.fingerprint};
 }

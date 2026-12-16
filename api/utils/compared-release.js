@@ -15,7 +15,7 @@ export async function compareReleases({api,provider,target,reference,credit,rows
   if(!evidence||lyrics?.timingSource?.corroboration)return null;
   const candidate=qualify({...song,artistAliasEvidence:evidence},lyrics);
   if(!candidate||candidate.lyrics.partial||!timingQuality(candidate).usable||!hasCompleteMeasuredVocalTiming(candidate)
-    ||!agreesWithTimedWords(reference.lyrics.lines,candidate.lyrics.lines,{lineReference:true}))return null;
+    ||!agreesWithTimedWords(reference.lyrics.lines,candidate.lyrics.lines,{lineReference:!evidence.requireExactWords}))return null;
   return candidate;
  };
  if(provider==='kugou') {
@@ -62,10 +62,16 @@ export async function compareReleases({api,provider,target,reference,credit,rows
  };
  const rank=(a,b)=>affinity(b)-affinity(a)||Math.abs(a.duration-target.duration)-Math.abs(b.duration-target.duration)
    ||String(a.id).localeCompare(String(b.id),'en',{numeric:true});
- // Ask the provider for its own release. The fresh row must match that
- // nomination and independently pass every playback check in compare().
- const matches=await Promise.all(candidates.sort(rank).slice(0,3).map(async row=>{
-  const fresh=await api.getRecording(String(row.id),{...query,album:row.album}),s=fresh?.song;
+ // Compilations can repeat one master under many IDs. If all three
+ // reads would try the same clock, sample a second one at equal rank.
+ const shortlist=candidates.sort(rank).slice(0,3);
+ if(shortlist.length===3&&shortlist.every(s=>s.duration===shortlist[0].duration)) {
+  const alternative=candidates.find(s=>s.duration!==shortlist[0].duration&&affinity(s)===affinity(shortlist[2]));
+  if(alternative)shortlist[2]=alternative;
+ }
+ // A fresh read must match its nomination and pass every playback check.
+ const matches=await Promise.all(shortlist.map(async row=>{
+  const fresh=await api.getRecording(String(row.id),{...query,album:row.album,excludeCovers:true}),s=fresh?.song;
   if(!s||String(s.id)!==String(row.id)||s.source!==provider||s.qqMID!==row.qqMID||s.album!==row.album||s.title!==row.title
    ||row.isrc&&s.isrc!==row.isrc||typeof row.explicit==='boolean'&&s.explicit!==row.explicit
    ||s.artist!==row.artist||s.duration!==row.duration||singer(s)!==singer(row)||mid(s)!==mid(row))throw Error('changed release');

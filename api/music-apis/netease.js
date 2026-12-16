@@ -305,8 +305,11 @@ export class NeteaseAPI extends BaseMusicAPI {
       if(settled.data)heldSheet.release();
       return true;
     };
+    // Profile lookup can rewrite the search credit to the Spotify alias.
+    // Nominate a separate snapshot with the provider's actual performers,
+    // just as the fresh song detail will report them.
     const nominate=()=>context.onAlternateReleases?.([...records.values()]
-      .filter(({raw})=>raw.originCoverType!==2).map(({song})=>song));
+      .filter(({raw})=>raw.originCoverType!==2).map(({song,raw})=>({...song,creditedArtistNames:raw.artists?.map(p=>p.name)})));
     const finish=row=>this.measuredRelease(row,records,request,context,established,ready);
     try {
       for(const limit of [30,100]) {
@@ -642,6 +645,8 @@ export class NeteaseAPI extends BaseMusicAPI {
     if(data?.code!==200||!Array.isArray(data.songs)||data.songs.length!==1||String(data.songs[0]?.id)!==String(id))
       throw Object.assign(new Error('NetEase source ID changed'),{code:'recording_mismatch'});
     const raw=data.songs[0],performers=raw.ar;
+    // Search can omit a cover marker that is present on the fresh release.
+    if(context.excludeCovers&&raw.originCoverType===2)throw new RecordingMismatchError('version_conflict');
     if(!Array.isArray(performers)||!performers.length||performers.some(p=>!p||!/^\d{1,20}$/.test(String(p.id))||typeof p.name!=='string'||!p.name.trim())
       ||typeof raw.name!=='string'||!raw.name.trim()||!Number.isFinite(raw.dt)||raw.dt<=0)
       throw Object.assign(new Error('Invalid NetEase source metadata'),{code:'recording_mismatch'});
