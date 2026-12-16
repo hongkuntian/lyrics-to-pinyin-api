@@ -103,7 +103,8 @@ export function verifiedCatalogLink(v,r,provider) {
 // Storefronts may translate both fields. Keep title and album together and
 // count the underlying item once, including when excluding the played song.
 const baseTitle=title=>norm(parseRecordingTitle(title,{themeSuffix:true}).title);
-const latinTitle=s=>!han(s.title)&&/\p{Script=Latin}/u.test(s.title);
+const latinLabel=value=>text(value)&&!han(value)&&/\p{Script=Latin}/u.test(value);
+const latinTitle=s=>latinLabel(s.title);
 function storefrontLabels(s,local,translate) {
  const labels=[{title:s.title,album:s.album}];
  if(translate&&latinTitle(s)&&han(local.title)&&text(local.album)&&sameRecordingVersions(s,local)
@@ -153,13 +154,32 @@ function creditMatches(name,r,identity) {
    ||validArtistIdentity(identity)&&identity.spotifyArtistID===r.creditedArtistIDs[0]
      &&[name,r.artist].every(n=>identity.names.some(a=>same(n,a))));
 }
+// For one exact release, the Spotify ID can attest the native label
+// directly. If the observed Latin credit is absent too, require a complete
+// public mononym and the other token in a public two-part name.
+function nativeCredit(english,r,identity,native) {
+ if(!validArtistIdentity(identity)||identity.spotifyArtistID!==r.creditedArtistIDs[0]
+   ||!same(english.title,r.title)||!release(english.album,r.album)
+   ||!latinLabel(english.artist)||!identity.names.some(name=>han(name)&&(native===undefined||same(name,native))))return false;
+ const known=name=>identity.names.some(n=>same(n,name));
+ if(known(r.artist))return true;
+ const parts=r.artist.match(/^([a-z]{2,}) ([a-z]{2,})$/i);
+ return !!parts&&parts[1].toLowerCase()===english.artist.toLowerCase()
+  &&identity.names.some(name=>name.toLowerCase()===english.artist.toLowerCase())
+  &&identity.names.some(name=>/^[a-z]{2,} [a-z]{2,}$/i.test(name)&&same(name.split(' ')[0],parts[2]));
+}
+// An unchanged title can still have a translated album on the same
+// bilingual catalog item. Never mix the two storefronts' release fields.
+const translatedAlbum=(s,r)=>same(s.artist,r.artist)&&same(s.title,r.title)&&han(r.album)
+ &&latinLabel(s.album);
 function isExactRecording(c,r) {
  const {english,native,identity}=c;
  return canCheckCatalogArtist(r)&&c.spotifyID===r.creditedArtistIDs[0]&&c.spotifyName===r.artist
   &&numeric(c.artistID)&&numeric(english.id)&&english.id===native.id&&text(english.isrc)&&english.isrc===native.isrc
-  &&han(native.artist)&&c.nativeName===native.artist&&creditMatches(english.artist,r,identity)
+  &&han(native.artist)&&c.nativeName===native.artist
+  &&(creditMatches(english.artist,r,identity)||nativeCredit(english,r,identity,native.artist))
   &&same(native.title,r.title)&&release(native.album,r.album)
-  &&(same(english.title,r.title)&&release(english.album,r.album)||latinTitle(english)&&text(english.album))
+  &&(same(english.title,r.title)&&release(english.album,r.album)||latinTitle(english)&&text(english.album)||translatedAlbum(english,r))
   &&!spotifyGateFailure(english,native)&&[english,native].every(s=>{
    const parsed=parseRecordingTitle(s.title,{themeSuffix:true});
    return !parsed.malformedAnnotations&&!parsed.guests.length&&Math.abs(s.duration-r.duration)<=.05&&!spotifyGateFailure(s,r);
@@ -182,10 +202,11 @@ function localizedRecording(songs,localized,r,identities,compareAlbums) {
   const names=labels.filter(s=>han(s.artist)),latin=labels.filter(s=>same(s.artist,us.artist));
   if(names.length!==1||latin.length!==1||labels.length!==2||!labels.every(oneArtist))continue;
   const [native]=names,[english]=latin;
-  if(english.artist_ids[0]!==native.artist_ids[0]||!same(us.title,english.title)||!release(us.album,english.album)
+  if(us.artist_ids?.length&&(us.artist_ids.length!==1||us.artist_ids[0]!==native.artist_ids[0])
+    ||english.artist_ids[0]!==native.artist_ids[0]||!same(us.title,english.title)||!release(us.album,english.album)
     ||us.isrc!==english.isrc||Math.abs(us.duration-english.duration)>.05||spotifyGateFailure(recordingLabel(us),recordingLabel(english))
     ||spotifyGateFailure(recordingLabel(us),r))continue;
-  const identity=!creditMatches(us.artist,r)&&identities.find(v=>creditMatches(us.artist,r,v));
+  const identity=!creditMatches(us.artist,r)&&identities.find(v=>creditMatches(us.artist,r,v)||nativeCredit(english,r,v,native.artist));
   const c={version:1,kind:'localized-recording',spotifyID:r.creditedArtistIDs[0],spotifyName:r.artist,artistID:native.artist_ids[0],
    nativeName:native.artist,english:recordingLabel(english),native:recordingLabel(native),
    ...(identity?{identity}:{})};
@@ -247,9 +268,9 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
   const translate=!duet&&!alias;
   const canVote=solo.length>=3&&solo.some(s=>target(s)||translate&&latinTitle(s)&&Math.abs(s.duration-r.duration)<=.5&&!spotifyGateFailure(s,r));
   const possible=onLocalizedCredit&&!duet?songs.filter(s=>numeric(s.catalog_id)&&text(s.isrc)&&text(s.artist)&&text(s.title)
-    &&Math.abs(s.duration-r.duration)<=.05&&(target(s)||latinTitle(s)
+    &&Math.abs(s.duration-r.duration)<=.05&&(target(s)||latinTitle(s)||translatedAlbum(s,r)
       ||compareAlbums&&same(s.artist,r.artist)&&same(s.title,r.title)&&!spotifyGateFailure(s,r))
-    &&(creditMatches(s.artist,r)||identities.some(v=>creditMatches(s.artist,r,v)))):[];
+    &&(creditMatches(s.artist,r)||identities.some(v=>creditMatches(s.artist,r,v)||nativeCredit(s,r,v)))):[];
   if(!canVote&&!possible.length)return [];
   const ids=[...new Set([...(canVote?solo:[]),...possible].map(s=>s.catalog_id))];
   const localized=await read('tw:'+ids.join(','),()=>catalog.localizedSongs(ids,'tw',{signal}));

@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {agreesWithTimedWords,agreesAfterReferenceCheck} from '../../api/utils/lyric-alignment.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -783,6 +784,7 @@ test('Spotify refreshes theme response keys for ID-only and localized credits',a
   await run(createMockReq({body:{recording:input}}),createMockRes());
  }
  assert.deepEqual(keys.map(key=>key.includes(':qq-theme-1')),[true,true,false]);
+ assert.deepEqual(keys.map(key=>key.includes(':catalog-artist-7')),[false,true,true]);
 });
 
 test('only the verified named soundtrack can connect a generic soundtrack caption to a bare QQ song',async()=>{
@@ -942,4 +944,72 @@ test('omitted vocal sounds require all remaining words and clocks, and never exc
  ref.at(-1).text='oh';
  for(let i=0;i<4;i++)insert(ref,ref.length,'oh');
  assert.equal(match(),null);
+});
+
+test('an exact bilingual recording can verify the public native credit when one Latin spelling is missing',async()=>{
+ const f=identityFixture(),id=artistIDs[0];
+ f.entities.Q101.aliases.en.push({language:'en',value:'Tom'});
+ Object.assign(f.entities.Q102,{labels:f.entities.Q101.labels,aliases:f.entities.Q101.aliases});
+ const otherID=await createArtistIdentityResolver(f)([artistIDs[1]]);
+ assert.equal(otherID[0].spotifyArtistID,artistIDs[1]);
+ const identities=await createArtistIdentityResolver(f)([id]);
+ assert.deepEqual(otherID[0].names,identities[0].names);
+ // Keep both signatures valid when testing the native-name check on reopen.
+ delete f.entities.Q101.labels.zh;
+ const [withoutNative]=await createArtistIdentityResolver(f)([id]);
+ assert.deepEqual(withoutNative.names,identities[0].names.filter(n=>n!=='张雨生'));
+ const fingerprint=proof=>createHash('sha256').update(JSON.stringify(proof,(_,v)=>
+  v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)).digest('hex');
+ const native={...local[0],artist:'張雨生',artist_entities:[{id:'501',name:'張雨生'}]};
+ const check=(spotify,artist,changes={})=>{
+  const r={...exactRequest,artist:spotify,creditedArtistNames:[spotify],creditedArtistIDs:[id]};
+  const us=[{...catalog[0],artist}],tw=[{...english,artist,artist_entities:[{id:'501',name:artist}]},native];
+  return creditFor({r,us,tw,identities,...changes});
+ };
+ const source={...qq[0],artist:native.artist,creditedArtistNames:[native.artist]};
+ for(const [spotify,artist] of [['Tom Chang','Chang Yu Sheng'],['Tom Zhang','Tom']]){
+  const r={...exactRequest,artist:spotify,creditedArtistNames:[spotify],creditedArtistIDs:[id]};
+  const grant=await check(spotify,artist);
+  assert.equal(grant?.nativeName,native.artist);
+  assert.equal(build([grant,{spotifyArtistID:id,qqSingerMIDs:['003ABCdef45679']}],source,r),null);
+  const proof=build([grant],source,r);
+  assert.ok(proof);
+  const saved=JSON.parse(JSON.stringify({...source,artistAliasEvidence:proof}));
+  assert.ok(recordingScore(saved,r)>=0);
+  assert.equal(recordingScore(saved,{...r,creditedArtistIDs:[artistIDs[1]]}),-1);
+  const e=saved.artistAliasEvidence;
+  assert.equal(fingerprint(e.catalog),e.fingerprint);
+  e.catalog.identity=withoutNative;
+  e.fingerprint=fingerprint(e.catalog);
+  assert.equal(recordingScore(saved,r),-1);
+  const second=s=>({...s,catalog_id:'399',isrc:'CN1232400099'});
+  const row={...english,artist,artist_entities:[{id:'501',name:artist}]};
+  const both={us:[row,second(row)],tw:[row,native,second(row),second(native)]};
+  assert.ok(await check(spotify,artist,{us:both.us.slice(1),tw:both.tw.slice(2)}));
+  assert.equal(await check(spotify,artist,both),undefined);
+  for(const changes of [{identities:[]},{identities:otherID},
+    {r:{...r,duration:r.duration+.1}},{r:{...r,album:'另一个版本'},compareAlbums:true},
+    {tw:[{...english,artist,artist_entities:[{id:'501',name:artist}]},local[0]]},
+    {us:[{...catalog[0],artist,artist_ids:['999']}]}])
+   assert.equal(await check(spotify,artist,changes),undefined);
+ }
+ for(const [spotify,artist] of [['Another Singer','Tom'],['Another Tom','Tom'],['Thomas Lee','Tom'],['Tom Lee','Thom'],['Tom Jackson','Tom'],['Tom Zhang','To M']])
+  assert.equal(await check(spotify,artist),undefined);
+});
+
+test('a translated album alone on the same bilingual item can verify the artist',async()=>{
+ const r=exactRequest;
+ const labels=(album='Shades of Night - EP')=>({us:[{...catalog[0],album}],tw:[{...english,album},local[0]]});
+ const credit=await creditFor(labels());
+ assert.equal(credit?.nativeName,'月光');
+ const saved=JSON.parse(JSON.stringify({...qq[0],artistAliasEvidence:build([credit],qq[0],r)}));
+ assert.ok(saved.artistAliasEvidence);
+ assert.ok(recordingScore(saved,r)>=0);
+ assert.equal(recordingScore({...saved,album:'另一张专辑'},r),-1);
+ for(const album of ['另一张专辑','Shades of Night (Live)','Shades of Night (Remix)'])
+  assert.equal(await creditFor(labels(album)),undefined);
+ for(const change of [{album:'别的专辑'},{title:'另一首歌'},{artist_ids:['502']},{duration:206.8},{isrc:'CN1232400002'}])
+  assert.equal(await creditFor({...labels(),tw:[labels().tw[0],{...local[0],...change}]}),undefined);
+ assert.equal(await creditFor({...labels(),tw:[english,local[0]]}),undefined);
+ assert.equal(await creditFor({...labels(),r:{...r,album:'Another Album'},compareAlbums:true}),undefined);
 });

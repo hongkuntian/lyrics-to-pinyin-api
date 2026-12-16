@@ -80,8 +80,8 @@
    },
    "cassette": "tests/fixtures/provider-cassettes/spotify-5lz95PLZn2Bizj5EYEaSXH.json.gz",
    "replay": {
-    "recordedAt": "2026-12-15T15:51:26.789Z",
-    "backendCommit": "eef48570b2ff81fd12d48c933f9d54622691298d",
+    "recordedAt": "2026-12-16T15:40:39.797Z",
+    "backendCommit": "ebfdc2682c47e53f82815300141836df068ddb73",
     "latency": "instant",
     "faithful": true
    }

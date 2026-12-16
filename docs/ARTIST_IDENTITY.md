@@ -325,8 +325,22 @@ the printed name in each language, and both durations within 50 ms of playback.
 The English label must agree with the US search. The native title and album
 must match the request together. Reject edition, guest, ISRC and rating conflicts.
 Repeated editions count once only when the ISRC and performer agree. The Latin
-name can reverse two whole tokens. Another romanization needs both names in
-a public identity for the observed Spotify artist ID.
+name can reverse two whole tokens. A different spelling can also be verified
+when a public identity for the observed Spotify artist ID lists both Latin names.
+
+For a recording whose title and album match playback in **both** languages,
+the public identity can instead confirm the native label and the Spotify name.
+If the Spotify spelling is absent, require the same public identity to list the
+native name, a one-word English catalog name matching the first of exactly two
+Spotify words, and a two-word name starting with the second Spotify word. This
+evidence applies only to this recording. Never use a shared surname alone.
+A US search hit that supplies artist IDs must agree with the single artist
+relationship in both labels.
+
+When the credit and title match but the English album is translated, require
+the native label on the very same item to match both the playing title and
+album. The English album may be Latin while the playing album contains Han.
+The same edition, guest, duration, rating and identifier checks apply.
 
 Use that name only to search for this recording. Try QQ and NetEase first. Retain the
 Spotify credit and its ID for admission. Public provider IDs and corroborated
