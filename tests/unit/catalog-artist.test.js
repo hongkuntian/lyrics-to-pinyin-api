@@ -1,6 +1,7 @@
+import {agreesWithTimedWords} from '../../api/utils/lyric-alignment.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogDuet,featuredSearchHint,createCatalogArtistResolver,agreesWithTimedWords,catalogUpgrade} from '../../api/utils/catalog-artist.js';
+import {catalogDuet,featuredSearchHint,createCatalogArtistResolver,catalogUpgrade} from '../../api/utils/catalog-artist.js';
 import {buildArtistIdentityEvidence} from '../../api/utils/artist-alias-recovery.js';
 import {recordingScore} from '../../api/utils/recording-match.js';
 import {spotifySearchRequest} from '../../api/utils/song-library/spotify-recording.js';
@@ -473,14 +474,14 @@ test('the catalog retry retains a conflicting QQ singer MID learned through Musi
 import {makeDocument} from '../../api/utils/song-library/document.js';
 import {spotifyMatchEvidence,validSpotifyCandidate} from '../../api/utils/song-library/spotify-recording.js';
 
-async function releaseTrial({provider='netease',change={},shift=0,words=false,plain=false,conflict=false,
+async function releaseTrial({referenceLines,pronoun=false,provider='netease',change={},shift=0,words=false,plain=false,conflict=false,
   outage=false,ambiguous=false,noReference=false,drift=false,withLink=false,otherReleases=[],afterSearch=()=>{},midDrift=false,hang,slowFormat}={}) {
  const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
  const lines=Array.from({length:12},(_,i)=>{
-  const text='星空明月春夏秋冬日'+(i%10),start=15+i*13;
+  const text=(pronoun?'你':'星')+'空明月春夏秋冬日'+(i%10),start=15+i*13;
   return {text,timestamp:start};
  });
- const ref={source:'lrclib',lines};
+ const ref={source:'lrclib',lines:referenceLines?.(lines)??lines};
  const base=provider==='kugou'?{source:provider,artist:'月光',title:'星空',duration:206.467}:provider==='qq'?{...qq[0],qqMID:'00000000000400'}:net[0];
  const row={...base,id:'400',...(provider==='kugou'?{}:{album:'夜色 (精選)'}),...change};
  const observed=[],reads=[];
@@ -551,6 +552,15 @@ test('a compared native release can break a duplicate tie and reopen only on its
   assert.equal(validSpotifyCandidate(proof,input,body),false);
  }
 });
+test('a verified QQ reissue keeps its original measured sheet across small transcription edits',async()=>{
+ const referenceLines=lines=>lines.map((l,i)=>({...l,text:'妳'+l.text.slice(1)+(i===3?'啊啊':'')}));
+ const {body,proof,input}=await releaseTrial({provider:'qq',referenceLines,pronoun:true});
+ assert.equal(body.song_details.source_id,'400');
+ assert.ok(body.lines.every(l=>l.original.startsWith('你')&&!l.original.includes('啊')));
+ assert.ok(validSpotifyCandidate(proof,input,body));
+ assert.equal((await releaseTrial({provider:'qq',pronoun:true,referenceLines,shift:4})).body.song_details.source_id,'22');
+});
+
 test('comparisons leave the original line sheet intact on disagreement, ambiguous performers or unavailable reads',async()=>{
  for(const opts of [{shift:2},{words:true},{plain:true},{outage:true},{conflict:true},{ambiguous:true},{drift:true},
    {change:{artist:'他人'}},{change:{duration:205.7}},{change:{title:'星空 (Live)'}},{change:{album:'夜色 (Sped Up)'}},{change:{album:'夜色 (重錄版)'}},{change:{isrc:'GB1232400001'}},

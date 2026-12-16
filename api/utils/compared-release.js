@@ -1,5 +1,5 @@
 import {comparedReleaseEvidence} from './artist-alias-recovery.js';
-import {agreesWithTimedWords} from './catalog-artist.js';
+import {agreesWithTimedWords} from './lyric-alignment.js';
 import {hasCompleteMeasuredVocalTiming,timingQuality} from './lyric-selection.js';
 import {normalizedAlbum,normalizeRecordingText} from './recording-match.js';
 

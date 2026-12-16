@@ -1,3 +1,4 @@
+import {agreesWithTimedWords} from './lyric-alignment.js';
 import {validArtistIdentity} from './artist-identities.js';
 import {parseRecordingTitle,namesLatinEdition} from './recording-title.js';
 import {createHash} from 'node:crypto';
@@ -278,33 +279,6 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
     anchor:{catalog_id,artistID,artist,native,title,album,duration,isrc,explicit}};
   return Object.keys(observations).map(p=>verifiedCatalogLink({catalog:proof,fingerprint:signature(proof)},r,p)).filter(Boolean);
  };
-}
-
-// Line splits may differ. Compare starts by position in the complete words,
-// including repeats. A long drift on a single verse still vetoes the upgrade.
-export function agreesWithTimedWords(primary,alternate,{lineReference=false}={}) {
- const sheet=lines=>{
-  const starts=new Map();let words='';
-  for(const line of lines){
-   const text=norm(line.text);if(!text)continue;
-   if(Number.isFinite(line.timestamp))starts.set(words.length,line.timestamp);
-   words+=text;
-  }
-  return {words,starts};
- };
- const a=sheet(primary),b=sheet(alternate);
- if(!a.words)return false;
- if(a.words!==b.words){
-  if(!lineReference||a.words.length!==b.words.length)return false;
-  // An occasional transcription substitution doesn't move the subsequent
-  // character offsets. Insertions, omissions and reordered verses still fail.
-  const left=Array.from(a.words),right=Array.from(b.words);
-  if(left.length!==right.length||left.filter((ch,i)=>ch!==right[i]).length>left.length*.05)return false;
- }
- const shared=[...a.starts.keys()].filter(k=>b.starts.has(k));
- if(shared.length<8||shared[0]!==0||shared.at(-1)<a.words.length*.75)return false;
- const errors=shared.map(k=>Math.abs(a.starts.get(k)-b.starts.get(k))).sort((x,y)=>x-y);
- return errors[lineReference?Math.ceil(errors.length*.95)-1:errors.length-1]<=2&&errors[Math.ceil(errors.length*.9)-1]<=1;
 }
 
 // A small duration discrepancy may enter the comparison. It can never

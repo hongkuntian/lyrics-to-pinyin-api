@@ -338,12 +338,23 @@ longer veto this particular NetEase match. A same-album uncertainty still does.
 The private record binds both localized catalog labels and the provider
 recording to the original request. Reopening checks those bindings again.
 
-An exact match with complete measured timing may correct an imprecise
-line-only reference. Keep the common start and coverage checks below. Require
-equal normalized length with at least 95% of characters identical in position,
-90% of shared starts within one second and 95% within two. A reference with
-measured cues or a wider provider clock still requires the full comparison.
-No artist name or timing from a manual choice enters this path.
+For a verified recording with a tight clock and complete measured timing,
+compare the candidate against a line-only sheet in sung order. Fold the
+written pronouns 妳 and 你 for this comparison only. Preserve every character
+and timestamp in the provider's original sheet. For differences, align
+normalized Unicode characters by minimum edit distance. The band allows
+one edit per twenty characters of the shorter transcript, up to 32 edits.
+Skip approximate alignment above 8,192 characters to bound memory and time.
+Require some matching text in every line on both sides and at most two
+consecutive edited characters. Reject reordered copies of the same lines.
+A line break may move, and a missing syllable
+need not shift the following verse.
+
+Compare line starts at the corresponding positions in the matched text.
+At least eight starts must coincide, including the beginning and one in
+the final quarter. Require 90% within a second and 95% within two seconds.
+Measured references and wider provider clocks keep the strict comparison
+in step 4 below. Manual choices supply neither the text nor artist evidence.
 
 ### Comparing releases when line timing already exists
 
