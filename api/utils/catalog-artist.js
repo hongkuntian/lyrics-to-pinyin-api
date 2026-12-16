@@ -165,8 +165,18 @@ function isExactRecording(c,r) {
    return !parsed.malformedAnnotations&&!parsed.guests.length&&Math.abs(s.duration-r.duration)<=.05&&!spotifyGateFailure(s,r);
   });
 }
-function localizedRecording(songs,localized,r,identities) {
- const matches=[];
+// A different catalog album is a search lead only. Both labels must name
+// that same release and the provider must independently list it too. Never
+// substitute this album for the playback album in the ordinary recording gates.
+function comparisonRelease(c,r) {
+ const {english,native}=c;
+ return r.creditedArtistsComplete===false&&same(english.artist,r.artist)&&same(english.title,r.title)
+  &&release(english.album,native.album)&&!release(native.album,r.album)
+  &&[english,native].every(s=>!spotifyGateFailure(s,r))
+  &&isExactRecording(c,{...r,album:native.album});
+}
+function localizedRecording(songs,localized,r,identities,compareAlbums) {
+ const exact=[],other=[];
  for(const us of songs) {
   const labels=localized.filter(s=>s.catalog_id===us.catalog_id);
   const names=labels.filter(s=>han(s.artist)),latin=labels.filter(s=>same(s.artist,us.artist));
@@ -179,25 +189,34 @@ function localizedRecording(songs,localized,r,identities) {
   const c={version:1,kind:'localized-recording',spotifyID:r.creditedArtistIDs[0],spotifyName:r.artist,artistID:native.artist_ids[0],
    nativeName:native.artist,english:recordingLabel(english),native:recordingLabel(native),
    ...(identity?{identity}:{})};
-  if(isExactRecording(c,r))matches.push(c);
+  if(isExactRecording(c,r))exact.push(c);
+  else if(compareAlbums&&comparisonRelease(c,r))other.push({...c,kind:'comparison-recording'});
  }
  // Reissues can have several song IDs. Never split a tie between singers
  // or recordings by search order.
+ const matches=exact.length?exact:other;
  if(!matches.length||distinct(matches.map(c=>JSON.stringify([c.artistID,norm(c.nativeName),c.native.isrc])))!==1)return null;
+ if(!exact.length&&distinct(other.map(c=>normalizedAlbum(c.native.album)))!==1)return null;
  const catalog=matches[0];
  return {nativeName:catalog.nativeName,catalog,fingerprint:signature(catalog)};
 }
 export function localizedRecordingMatches(v,song,r,{compareRelease=false}={}) {
  const c=v?.catalog;
- if(c?.kind!=='localized-recording'||c.version!==1||v.fingerprint!==signature(c)||!isExactRecording(c,r))return false;
+ if(c?.version!==1||v.fingerprint!==signature(c))return false;
+ if(c.kind==='comparison-recording') {
+  if(!compareRelease||!['qq','netease'].includes(song.source)||!comparisonRelease(c,r)
+    ||!same(song.title,r.title)||!release(song.album,c.native.album))return false;
+ } else if(c.kind!=='localized-recording'||!isExactRecording(c,r))return false;
  return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
-  &&(compareRelease||same(song.title,r.title)&&release(song.album,r.album))&&tightClock(song,r)&&!spotifyGateFailure(song,r)
+  &&(compareRelease||same(song.title,r.title)&&release(song.album,r.album)
+    ||song.source==='qq'&&bareSoundtrackMatch(song,r,{localized:true}))
+  &&tightClock(song,r)&&!spotifyGateFailure(song,r)
   &&[c.native,c.english].every(s=>!spotifyGateFailure(song,s));
 }
 
 export function createCatalogArtistResolver({catalog,now=Date.now}) {
  const cache=new BoundedCache({limit:128,ttlMs:86400000,now});
- return async(r,{apis,signal,refresh=false,compareClock=false,duet=null,onLocalizedCredit,identities=[]})=>{
+ return async(r,{apis,signal,refresh=false,compareClock=false,compareAlbums=false,duet=null,onLocalizedCredit,identities=[]})=>{
   if(!catalog?.localizedSongs||!canCheckCatalogArtist(r))return [];
   const providers=apis.filter(a=>a.name==='QQMusicAPI'||a.name==='NeteaseAPI');
   if(!providers.length)return [];
@@ -228,13 +247,14 @@ export function createCatalogArtistResolver({catalog,now=Date.now}) {
   const translate=!duet&&!alias;
   const canVote=solo.length>=3&&solo.some(s=>target(s)||translate&&latinTitle(s)&&Math.abs(s.duration-r.duration)<=.5&&!spotifyGateFailure(s,r));
   const possible=onLocalizedCredit&&!duet?songs.filter(s=>numeric(s.catalog_id)&&text(s.isrc)&&text(s.artist)&&text(s.title)
-    &&Math.abs(s.duration-r.duration)<=.05&&(target(s)||latinTitle(s))
+    &&Math.abs(s.duration-r.duration)<=.05&&(target(s)||latinTitle(s)
+      ||compareAlbums&&same(s.artist,r.artist)&&same(s.title,r.title)&&!spotifyGateFailure(s,r))
     &&(creditMatches(s.artist,r)||identities.some(v=>creditMatches(s.artist,r,v)))):[];
   if(!canVote&&!possible.length)return [];
   const ids=[...new Set([...(canVote?solo:[]),...possible].map(s=>s.catalog_id))];
   const localized=await read('tw:'+ids.join(','),()=>catalog.localizedSongs(ids,'tw',{signal}));
   if(possible.length){
-   const credit=localizedRecording(possible,localized,r,identities);
+   const credit=localizedRecording(possible,localized,r,identities,compareAlbums);
    if(credit)onLocalizedCredit(credit);
   }
   if(!canVote)return [];

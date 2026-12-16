@@ -1,12 +1,12 @@
 import {comparedReleaseEvidence} from './artist-alias-recovery.js';
 import {agreesWithTimedWords} from './lyric-alignment.js';
 import {hasCompleteMeasuredVocalTiming,timingQuality} from './lyric-selection.js';
-import {normalizedAlbum,normalizeRecordingText} from './recording-match.js';
+import {normalizedAlbum,normalizeRecordingText,RecordingMismatchError} from './recording-match.js';
 
 // Catalog search can nominate a few other releases, never authorize a
 // recording. Only a fresh ID read can spend a nomination. Kugou has no
 // album or singer IDs, so it needs the complete native-name search instead.
-export async function compareReleases({api,provider,target,reference,credit,rows,link,identities,qualify,signal}) {
+export async function compareReleases({api,provider,target,reference,credit,rows,link,identities,qualify,signal,compareUntil}) {
  const artist=credit.catalog.nativeName;
  const query={...target,artist,creditedArtistNames:[artist],creditedArtistIDs:undefined,signal};
  const acceptable=song=>song.source===provider&&comparedReleaseEvidence(song,target,credit);
@@ -25,6 +25,21 @@ export async function compareReleases({api,provider,target,reference,credit,rows
   // printed name can stand for one performer.
   const row={...song,creditedArtistNames:song.creditedArtistNames??[song.artist]};
   return compare({song:row,lyrics:await api.getLyrics(song.id,{...query,song})});
+ }
+ // When the two catalog labels agree on another album, spend the same
+ // comparison budget on discovery and fresh reads. Ignore direct hits.
+ if(!rows&&credit.catalog.kind==='comparison-recording') {
+  try {
+   // NetEase rewrites its returned credit to the search artist on a
+   // profile alias hit. Keep the native name on these nominations.
+   const search=provider==='netease'?query:target;
+   await api.searchSong(search.artist,target.title,{...search,artistSearchNames:[artist],signal,
+    providerDeadlineAtMS:compareUntil,onAlternateReleases:found=>{rows=found;}});
+  } catch(error) {
+   // Providers can nominate other albums before refusing the original.
+   if(!(error instanceof RecordingMismatchError))throw error;
+  }
+  if(signal.aborted||!rows)return null;
  }
  const candidates=rows.filter(acceptable);
  if(!candidates.length)return null;

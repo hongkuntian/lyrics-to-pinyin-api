@@ -97,7 +97,7 @@ export function createSpotifyLyricsService(dependencies={}) {
       const sourceVersion=options.lyric_sources_version??1;
       const link=spotifyArtistLink(target);
       const catalogEligible=!link&&canCheckCatalogArtist(target)&&!['qq','netease'].some(p=>reviewedSpotifySourceID(target,p));
-      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-4':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
+      const key=`spotify:lyrics:v3:${requestHash}:${LYRIC_SELECTION_REVISION}:${NETEASE_ACQUISITION_CACHE_CAPABILITY}:${VOCAL_SELECTION_CAPABILITY}:${NETEASE_TITLE_CAPABILITY}:${BILINGUAL_ARTIST_POLICY}:${PROVIDER_LANGUAGE_EVIDENCE_VERSION}:${PROVIDER_DIALECT_VERSION}:${ARTIST_IDENTITY_CAPABILITY}:${ARTIST_DISCOVERY_CAPABILITY}:${SPOTIFY_REVIEWED_SOURCE_CAPABILITY}:sources-${sourceVersion}${link?':artist-link-1':catalogEligible?':catalog-artist-5':''}`,workKey=key+(options.refresh?':refresh':'')+':owner:'+(req.lyricDelivery?.acquisitionID??'legacy');
       // diagnose-song reads this response's production cache entry by the same key.
       observeResponseKeyFn?.(key);
       const send=result=>{
@@ -387,25 +387,31 @@ export function createSpotifyLyricsService(dependencies={}) {
           // Keep even a transliteration as a veto on changing a measured duet.
           const reference=duet?selected:
             selected&&timingQuality(selected).usable&&!selected.lyrics.partial&&!isLatinScriptFallback(selected)?selected:null;
+          const compareAlbums=target.creditedArtistsComplete===false&&!duet&&!!reference
+            &&!reference.lyrics.lines.some(l=>l.vocalTiming)&&needsTimingDiscovery(reference);
           let credit;
           const links=await measure('catalog_artist',()=>withDeadline(async signal=>resolveCatalogArtist(target,
-            {apis:remaining,signal,refresh:options.refresh===true,duet,compareClock:!!reference,
+            {apis:remaining,signal,refresh:options.refresh===true,duet,compareClock:!!reference,compareAlbums,
              identities:discoveryWork?await identities.read({signal}):[],onLocalizedCredit:v=>{credit=v;}}),budget,req.lyricDelivery?.signal)).catch(()=>[]);
+          // A lead on a different release must never reach normal provider
+          // admission, profile resolution, previews or the localized retry.
+          const comparisonOnly=credit?.catalog.kind==='comparison-recording';
+          const directCredit=comparisonOnly?undefined:credit;
           const linkFor=api=>{
             const provider=independentProvider(api.name);
             if(!['qq','netease'].includes(provider))return null;
-            return links.find(v=>v[provider+'ID'])??credit;
+            return links.find(v=>v[provider+'ID'])??directCredit;
           };
           const linked=remaining.filter(linkFor);
-          if(linked.length&&Date.now()<deadline) {
+          if((linked.length||comparisonOnly)&&Date.now()<deadline) {
             const releases=new Map();
             const retry=async(api,signal)=>{
-              const extra=await lookup(api,signal,{catalogLink:linkFor(api),credit,
+              const extra=await lookup(api,signal,{catalogLink:linkFor(api),credit:directCredit,
                 onAlternateReleases:credit?rows=>releases.set(api,rows):undefined,discovery:localizations[0]?.discovery});
               // Compare before the hedge can publish even a preview.
-              return catalogUpgrade(reference,extra,target,credit)?extra:null;
+              return catalogUpgrade(reference,extra,target,directCredit)?extra:null;
             };
-            const recovered=await hedgedLookup(linked,retry,hedgeOptions());
+            const recovered=linked.length?await hedgedLookup(linked,retry,hedgeOptions()):null;
             // Prefer a fully identified duet for an otherwise equivalent sheet.
             selected=recovered?.song.artistAliasEvidence?.catalog?.duet?chooseLyricCandidate(recovered,selected):chooseLyricCandidate(selected,recovered);
             // Keep the original answer until a whole measured sheet agrees
@@ -415,14 +421,14 @@ export function createSpotifyLyricsService(dependencies={}) {
             // Leave room before the delivery timeout to send the fallback.
             // Inconclusive retention can still need a cache read and write.
             const compareUntil=Math.min(deadline-2*cacheTimeoutMs-150,Date.now()+2500);
-            if(credit&&target.creditedArtistsComplete===false&&!duet&&reference===selected&&reference
-              &&!reference.lyrics.lines.some(l=>l.vocalTiming)&&needsTimingDiscovery(reference)&&Date.now()<compareUntil) {
+            if(credit&&compareAlbums&&reference===selected&&Date.now()<compareUntil) {
               await responseFor(reference);
-              const providers=remaining.filter(api=>releases.has(api)||api.name==='KugouAPI');
+              const providers=remaining.filter(api=>releases.has(api)||(comparisonOnly
+                ?!linkFor(api)&&['qq','netease'].includes(independentProvider(api.name)):api.name==='KugouAPI'));
               const compare=(api,parent)=>Date.now()>=compareUntil?null:withDeadline(async signal=>{
                 const provider=independentProvider(api.name);
                 const known=[...await identities.read({signal}),...(localizations[0]?.discovery?.identities??[])];
-                const result=await compareReleases({api,provider,target,reference,credit,rows:releases.get(api),signal,identities:known,
+                const result=await compareReleases({api,provider,target,reference,credit,rows:releases.get(api),signal,compareUntil,identities:known,
                   link:links.find(v=>v[provider+'ID']),qualify:(song,raw)=>qualifySheet(api,api.name,song,raw)});
                 // Formatting can strip oversized timing. Don't replace a
                 // usable reference unless the delivered sheet still qualifies.

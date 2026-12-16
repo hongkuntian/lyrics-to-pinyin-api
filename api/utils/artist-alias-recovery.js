@@ -166,8 +166,11 @@ export function buildArtistAliasEvidence(song,performers,request,profiles) {
 // A different release can only be used after comparing its actual sheet.
 // Compare the original albums with the same descriptor grammar as a
 // QQ ID read. Only compilation and special-edition captions are optional.
-function compatibleReleaseAlbums(song,r) {
-  const left=editionDetails(song.album,{album:true}),right=editionDetails(r.album,{album:true});
+function compatibleReleaseAlbums(song,r,comparisonOnly) {
+  // A quoted title followed by a format label is the album's name.
+  // Parse that title for editions too. Leave every other caption intact.
+  const title=comparisonOnly&&r.album.match(/^「([^「」]+)」\s*(?:數位|数位|数字|數字)?(?:專輯|专辑)$/u)?.[1];
+  const left=editionDetails(song.album,{album:true}),right=editionDetails(title||r.album,{album:true});
   if(!left||!right)return false;
   const versions=parsed=>parsed.descriptors.filter(d=>!['精选','新歌+精选','特别版'].includes(d));
   if(sameDescriptors(versions(left),versions(right))||sameIdentityAlbum(song,r))return true;
@@ -182,7 +185,7 @@ export const COMPARED_RELEASE_POLICY='spotify-compared-release-1';
 export function comparedReleaseEvidence(song,r,credit) {
   if(r.creditedArtistsComplete!==false||!positiveID(song.id)||!['qq','netease','kugou'].includes(song.source)
     ||!localizedRecordingMatches(credit,song,r,{compareRelease:true}))return null;
-  if(parseRecordingTitle(song.title).guests.length||!compatibleReleaseAlbums(song,r)
+  if(parseRecordingTitle(song.title).guests.length||!compatibleReleaseAlbums(song,r,credit.catalog.kind==='comparison-recording')
     ||song.source==='kugou'&&normalizeRecordingText(song.title)!==normalizeRecordingText(r.title))return null;
   if(song.source==='qq'&&!/^[A-Za-z0-9]{14}$/.test(song.qqMID??''))return null;
   if(song.source!=='kugou') {
@@ -225,7 +228,7 @@ const incompleteCredit=(song,request)=>request?.creditedArtistsComplete===false&
 // names no work, require the QQ subtitle and album to name the same work and
 // medium. This path still needs an independent Spotify-ID to QQ-MID link.
 export function qqIdentityRelease(song,request) {
-  if(sameIdentityAlbum(song,request))return true;
+  if(sameIdentityAlbum(song,request)||localizedRecordingMatches(request.localizedCredit,song,request))return true;
   if(request.creditedArtistIDs?.length===1&&song.creditedArtistNames?.length===1
     &&song.duration===Math.floor(request.duration)&&normalizeRecordingText(song.title)===normalizeRecordingText(request.title)
     &&bilingualRelease(song.album,request.album))return true;
@@ -337,7 +340,9 @@ function sourceLink(v,song,request) {
     ...(song.source==='qq'?{qqMID:song.creditedArtistMIDs[0]}:{}),catalog:v.catalog,fingerprint:v.fingerprint};
 }
 function linkedEvidence(song,request,link) {
-  if(!link||!identityEligible(song,request))return null;
+  if(!link)return null;
+  const localized=link.catalog?.kind==='localized-recording';
+  if(!identityEligible(song,localized?{...request,localizedCredit:link}:request))return null;
   if(link.catalog?.providers?.[song.source].votes.some(v=>v.providerID===String(song.id)))return null;
   const duet=link.catalog?.duet;
   if(duet&&!same(catalogDuet(song,request),duet))return null;
@@ -347,7 +352,7 @@ function linkedEvidence(song,request,link) {
     &&bareSoundtrackMatch(song,request);
   if(song.artist!==names.join(' & ')||!same(song.creditedArtistNames,names)
     ||!same(song.creditedArtistIDs,[link[song.source+'ID'],...(duet?[duet.guestID]:[])]))return null;
-  if(!soundtrack&&(!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
+  if(!localized&&!soundtrack&&(!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
     ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title)))return null;
   if(song.source==='qq'&&!same(song.creditedArtistMIDs,[link.qqMID,...(duet?[duet.guestMID]:[])]))return null;
   // Only the catalog continuation compares the complete words and their

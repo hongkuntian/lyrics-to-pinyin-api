@@ -217,23 +217,28 @@ const soundtrackMediumConflict=(a,b)=>!a?.[withoutMediumRefusal]&&!b?.[withoutMe
 // One named film or series can have a generic 影视 soundtrack label on
 // Spotify and a medium-specific one on QQ. Require the title to supply that
 // medium independently and both albums to contain only the work and label.
-function sameSoundtrackRelease(sourceAlbum,requestAlbum,title) {
-  if(typeof title!=='string'||!requestAlbum.includes('影视原声'))return false;
+function sameSoundtrackRelease(sourceAlbum,requestAlbum,title,{localized=false}={}) {
+  if(typeof title!=='string'||!requestAlbum.includes('原声'))return false;
   const media=describedMedia(parseRecordingTitle(title,{themeSuffix:true}));
   if(media.works.size!==1||media.both.size||media.workless.size)return false;
   const [[work,kinds]]=media.works;
   if(kinds.size!==1||!requestAlbum.startsWith(work)||!sourceAlbum.startsWith(work))return false;
-  const label=sourceAlbum.slice(work.length);
-  return /^影视原声(?:音乐|大碟|专辑|带|集)?$/u.test(requestAlbum.slice(work.length))
-    &&/^(?:电影|电视剧)原声(?:音乐|大碟|专辑|带|集)?$/u.test(label)&&kinds.has(mediumKind(label));
+  const label=sourceAlbum.slice(work.length),caption=requestAlbum.slice(work.length);
+  if(!/^(?:电影|电视剧)原声(?:音乐|大碟|专辑|带|集)?$/u.test(label)||!kinds.has(mediumKind(label)))return false;
+  if(localized&&sourceAlbum===requestAlbum)return true;
+  return (localized||caption.startsWith('影视'))&&/^(?:影视)?原声(?:音乐|大碟|专辑|带|集)?$/u.test(caption);
 }
 // A plain provider title can omit a single soundtrack description. Require
 // the named work on the actual release, even when both album strings match.
-export function bareSoundtrackMatch(song,request) {
+export function bareSoundtrackMatch(song,request,{localized=false}={}) {
   const p=parseRecordingTitle(request.title,{themeSuffix:true});
   if(p.malformedAnnotations||p.rules.length!==1||!['theme_description_suffix','soundtrack_description'].includes(p.rules[0])
     ||!normalizeRecordingText(p.title)||normalizeRecordingText(p.title)!==normalizeRecordingText(song.title)
-    ||!sameIdentityAlbum(song,request)||soundtrackMediumConflict(song,request))return false;
+    ||soundtrackMediumConflict(song,request))return false;
+  // The localized QQ match has no independent singer votes. Even identical
+  // albums must name the medium in the Spotify title.
+  if(localized)return sameSoundtrackRelease(normalizedAlbum(song.album),normalizedAlbum(request.album),request.title,{localized});
+  if(!sameIdentityAlbum(song,request))return false;
   const works=descriptionWorks(p),album=normalizedAlbum(song.album);
   if(works.size!==1)return false;
   const [work]=works;

@@ -324,10 +324,10 @@ test('a named TV song can use the bare QQ listing on the same soundtrack and clo
 
 const exactRequest={...request,album:catalog[0].album};
 const english={...catalog[0],artist_ids:['501'],artist_entities:[{id:'501',name:request.artist}]};
-async function creditFor({us=[catalog[0]],tw=[english,local[0]],r=exactRequest,identities=[]}={}) {
+async function creditFor({us=[catalog[0]],tw=[english,local[0]],r=exactRequest,identities=[],compareAlbums=false}={}) {
  let credit;
  const resolve=createCatalogArtistResolver({catalog:{search:async()=>us,localizedSongs:async()=>tw}});
- await resolve(r,{apis:[{name:'QQMusicAPI'}],signal:AbortSignal.timeout(1000),identities,onLocalizedCredit:v=>{credit=v;}});
+ await resolve(r,{apis:[{name:'QQMusicAPI'}],signal:AbortSignal.timeout(1000),identities,compareAlbums,onLocalizedCredit:v=>{credit=v;}});
  return credit;
 }
 test('two labels for one solo recording supply a native query without an artist-wide link',async()=>{
@@ -474,9 +474,9 @@ test('the catalog retry retains a conflicting QQ singer MID learned through Musi
 import {makeDocument} from '../../api/utils/song-library/document.js';
 import {spotifyMatchEvidence,validSpotifyCandidate} from '../../api/utils/song-library/spotify-recording.js';
 
-async function releaseTrial({referenceLines,pronoun=false,provider='netease',change={},shift=0,words=false,plain=false,conflict=false,
+async function releaseTrial({referenceLines,catalogAlbum,playbackAlbum='夜色',ordinaryHit=false,pronoun=false,provider='netease',change={},shift=0,words=false,plain=false,conflict=false,
   outage=false,ambiguous=false,noReference=false,drift=false,withLink=false,otherReleases=[],afterSearch=()=>{},midDrift=false,hang,slowFormat}={}) {
- const input={...recording,metadata:{...recording.metadata,album:'夜色'}};
+ const input={...recording,metadata:{...recording.metadata,album:playbackAlbum}};
  const lines=Array.from({length:12},(_,i)=>{
   const text=(pronoun?'你':'星')+'空明月春夏秋冬日'+(i%10),start=15+i*13;
   return {text,timestamp:start};
@@ -498,6 +498,7 @@ async function releaseTrial({referenceLines,pronoun=false,provider='netease',cha
    if(ctx.onAlternateReleases){
     ctx.onAlternateReleases([...otherReleases.map(album=>({...row,album,id:'8'+otherReleases.indexOf(album)})),row,{...row,id:'401',...(ambiguous?{creditedArtistIDs:['999']}:{})}]);
     afterSearch();
+    if(ordinaryHit)return {...row,creditedArtistNames:exactRequest.creditedArtistNames};
    }
    return null;
   },
@@ -509,13 +510,17 @@ async function releaseTrial({referenceLines,pronoun=false,provider='netease',cha
    return {song:{...row,id,album,...(midDrift?{qqMID:'00000000000999'}:{}),...(drift?{creditedArtistIDs:['500']}: {})},
     lyrics:plain||id!=='400'?{source:provider,lines}:timed(id)};
   },getLyrics:async id=>timed(id)};
- const lrc={name:'LRCAPI',searchSong:async(artist,title)=>noReference?null:{...exactRequest,id:'22',source:'lrclib',artist,title},
+ const lrc={name:'LRCAPI',searchSong:async(artist,title)=>noReference?null:{...exactRequest,id:'22',source:'lrclib',artist,title,album:playbackAlbum},
   getLyrics:async()=>ref};
  const apis=[api,lrc];
  if(provider==='kugou')apis.push({name:'QQMusicAPI',supportsVocalTiming:true,searchSong:async()=>null});
  const svc=createSpotifyLyricsService({redis:null,getAvailableAPIsFn:()=>apis,hedgeDelayMs:0,providerTimeoutMs:hang||slowFormat?75:6000,logger:{info(){},error(){}},
   resolveArtistIdentitiesFn:async()=>conflict?[{spotifyArtistID:request.creditedArtistIDs[0],neteaseArtistIDs:['900']}]:[],
   resolveArtistDiscoveryFn:async()=>null,resolveCatalogArtistFn:async(r,opts)=>{
+   if(catalogAlbum) {
+    const edition=x=>({...x,album:catalogAlbum});
+    return createCatalogArtistResolver({catalog:{search:async()=>[edition(english)],localizedSongs:async()=>[edition(local[0]),edition(english)]}})(r,opts);
+   }
    opts.onLocalizedCredit(await creditFor());
    return withLink?fixture().lookup(exactRequest):[];
   },detectLanguageFn:async()=>'zh',getProcessorFn:()=>({romanize:async text=>{
@@ -634,4 +639,61 @@ test('delivery retains the formatted line sheet when alternate reads or formatti
   assert.equal(slow.called,true);
   assert.equal(result?.body.song_details.source_id,'22');
  }finally{slow.resolve();}
+});
+
+test('a bilingual listing on another album can only nominate its own release for a line comparison',async()=>{
+ const catalogAlbum='另一張唱片',opts={catalogAlbum,change:{album:catalogAlbum}};
+ for(const provider of ['qq','netease']){
+  const {body,again,proof,input}=await releaseTrial({...opts,provider});
+  assert.equal(body.song_details.source_id,'400');
+  assert.equal(again.song_details.source_id,'400');
+  assert.ok(validSpotifyCandidate(proof,input,body));
+  assert.equal(build([proof.artistAliasEvidence],proof,exactRequest),null);
+  assert.equal(recordingScore({...proof,album:'陌生唱片'},exactRequest),-1);
+  const changed=structuredClone(proof);
+  changed.artistAliasEvidence.catalog.native.album='其他';
+  assert.equal(recordingScore(changed,exactRequest),-1);
+ }
+ for(const change of [{ordinaryHit:true,change:{album:'陌生唱片'}},{change:{album:'陌生唱片'}},{shift:4},{words:true},{ambiguous:true},
+  {provider:'kugou'},{conflict:true},{plain:true},{catalogAlbum:'另一張唱片 (Remix)',change:{album:'另一張唱片 (Remix)'}}]){
+  const {body}=await releaseTrial({...opts,...change});
+  assert.equal(body.song_details.source_id,'22',JSON.stringify(change));
+ }
+ assert.deepEqual((await releaseTrial({...opts,noReference:true})).reads,[]);
+ for(const [playbackAlbum,id] of [['「月光」數位專輯','400'],['「月光 (Remix)」數位專輯','22'],
+  ['「月光」現場專輯','22'],['「月光」數位專輯 (Live)','22'],['「月光 Live」數位專輯','22']]){
+  assert.equal((await releaseTrial({...opts,playbackAlbum})).body.song_details.source_id,id,playbackAlbum);
+ }
+});
+
+test('only the verified named soundtrack can connect a generic soundtrack caption to a bare QQ song',async()=>{
+ const r={...exactRequest,title:'星空 (《山河》電視劇插曲)',album:'《山河》原聲大碟'};
+ const label=s=>({...s,title:r.title,album:r.album+' - EP'});
+ const credit=await creditFor({us:[label(english)],tw:[label(english),label(local[0])],r});
+ assert.ok(credit);
+ const row={...qq[0],album:'山河 电视剧原声带'};
+ const proof=build([credit],row,{...r,localizedCredit:credit});
+ assert.ok(proof);
+ assert.ok(recordingScore({...row,artistAliasEvidence:JSON.parse(JSON.stringify(proof))},r)>=0);
+ for(const change of [{album:'山河 原声大碟'},{album:'另一部 电视剧原声带'},{album:'山河 电影原声带'},{title:'星空 (Live)'},
+   {duration:207},{title:'星空 (feat. 另一位)'},{album:'山河 电视剧原声带 (特别版)'},{artist:'另一人',creditedArtistNames:['另一人']}]){
+  assert.equal(build([credit],{...row,...change},{...r,localizedCredit:credit}),null);
+  assert.equal(recordingScore({...row,...change,artistAliasEvidence:proof},r),-1);
+ }
+ assert.equal(build([],row,r),null);
+});
+
+test('another release requires one unambiguous item across storefronts and never overrides the played album',async()=>{
+ const edition=(item,change={})=>({...item,album:'第二張',catalog_id:'400',...change});
+ const us=[edition(english)],tw=[edition(english),edition(local[0])],opts={us,tw,compareAlbums:true};
+ assert.equal((await creditFor(opts))?.catalog.kind,'comparison-recording');
+ assert.equal(await creditFor({us,tw}),undefined);
+ for(const change of [{album:'第三張'},{isrc:'CN1232400888'},{duration:207},{artist_ids:['502']},{title:'星空 (Live)'}]){
+  assert.equal(await creditFor({...opts,tw:[tw[0],{...tw[1],...change}]}),undefined);
+ }
+ const other={catalog_id:'401',isrc:'CN1232400999'};
+ assert.equal(await creditFor({...opts,us:[...us,edition(english,other)],tw:[...tw,edition(english,other),edition(local[0],other)]}),undefined);
+ const primary=await creditFor({...opts,us:[...us,english],tw:[...tw,english,local[0]]});
+ assert.equal(primary.catalog.kind,'localized-recording');
+ assert.equal(primary.catalog.native.id,english.catalog_id);
 });

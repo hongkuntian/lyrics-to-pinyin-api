@@ -338,6 +338,12 @@ longer veto this particular NetEase match. A same-album uncertainty still does.
 The private record binds both localized catalog labels and the provider
 recording to the original request. Reopening checks those bindings again.
 
+QQ can omit a single soundtrack description when both storefront labels
+identify the playing release, the Spotify title names one work and medium,
+and the QQ album names that work and medium. In this case the playback
+album can name the work followed simply by 原声大碟 or another recognized
+soundtrack caption. An album naming a different work or medium fails.
+
 For a verified recording with a tight clock and complete measured timing,
 compare the candidate against a line-only sheet in sung order. Fold the
 written pronouns 妳 and 你 for this comparison only. Preserve every character
@@ -363,6 +369,16 @@ also identify the native credit on a compilation, single or reissue.
 Try this only after ordinary and exact catalog searches leave the same
 usable, complete native sheet with line starts and no word timing.
 A missing sheet, a guest or a measured reference cannot use this route.
+
+When there is no exact catalog match, two language labels can instead
+identify a release to compare. Both must name the same album, the same
+title as playback, and one performer with the submitted English name and
+a native name. Require one catalog recording and album after deduplication.
+Use this lead only inside the comparison deadline. Ignore direct search
+hits and require QQ or NetEase to confirm the catalog album by ID, with
+the normal edition, word and start checks. The quoted title in a playback
+album such as 「月光」數位專輯 still goes through the edition checks.
+This lead cannot verify a singer for other songs or authorize Kugou.
 
 QQ and NetEase can nominate other albums from the native search. Check
 the whole eligible set for conflicting singer IDs before ranking. Read
