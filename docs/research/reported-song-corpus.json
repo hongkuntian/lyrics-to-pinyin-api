@@ -2541,7 +2541,8 @@
     ]
    },
    "failingCassette": "tests/fixtures/provider-cassettes/failing/spotify-7qvKev82EYzkOsqJgvM4ea-app-remote.json.gz",
-   "failingCommit": "61cd243603247a105f13fb2c3accba950e5e9cff"
+   "failingCommit": "61cd243603247a105f13fb2c3accba950e5e9cff",
+   "fixCommit": "0998210f5fe98c656496742e80cc2554181aed01"
   }
  ],
  "unrecorded": {
