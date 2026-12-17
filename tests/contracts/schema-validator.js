@@ -55,5 +55,13 @@ export function validateSchema(schema, value, path = "$") {
     }
   }
 
+  // Exactly one branch must hold. A branch without its own type takes the
+  // enclosing one, so `{required: [...]}` branches are checked on the object.
+  if (schema.oneOf) {
+    const matched = schema.oneOf.filter((branch) =>
+      validateSchema(branch.type || !schema.type ? branch : {...branch, type: schema.type}, value, path).length === 0).length;
+    if (matched !== 1) errors.push(`${path}: satisfies ${matched} oneOf branches`);
+  }
+
   return errors;
 }

@@ -40,6 +40,24 @@ test('compact first-open listings match the contracts beside the full ones they 
  assert.notDeepEqual(validateSchema(response,{version:1,state:'ready',grant:{editionID:b.editionID,generation:'1',documentID:b.documentID,sourceHash:b.sourceHash,use:'read',onlineRequired:true,expiresAt:'x'},
   artifactIndex:{...artifactIndex,translations:[{id:'a'.repeat(64),kind:'batch',selector:{}}]}}),[]);
 });
+test('a ready grant or lookup reply carries exactly one listing answer',async()=>{
+ const {buildArtifactIndex}=await import('../../api/utils/prepared-editions/artifact-index.js');
+ const {descriptors}=await import('../../api/utils/prepared-editions/core.js');
+ const b=bundle(),row={bundle:b,generation:'1',state:'published'},artifactIndex=buildArtifactIndex(b,descriptors(b));
+ const store={edition:async()=>row,lookup:async()=>row},grant={action:'prepared_grant',editionID:b.editionID,generation:'1',use:'read'};
+ const full={version:1,...await preparedRequest(grant,{store})},lean={version:1,...await preparedRequest({...grant,reuseArtifacts:true},{store})};
+ const lookup={version:1,...await preparedRequest({action:'prepared_lookup',variant:b.variants[0],use:'read'},{store})};
+ for(const valid of [full,lean,{...lean,artifactsUnchanged:undefined,artifactIndex},lookup,{...lookup,artifacts:undefined,artifactIndex}]){
+  const reply=Object.fromEntries(Object.entries(valid).filter(([,v])=>v!==undefined));
+  assert.deepEqual(validateSchema(response,reply),[],JSON.stringify(Object.keys(reply)));
+ }
+ const {artifacts,...noListing}=full,{artifacts:_,...lookupWithout}=lookup;
+ for(const invalid of [noListing,{...full,artifactsUnchanged:true},{...full,artifactIndex},{...lean,artifactIndex},lookupWithout,{...lookup,artifactIndex}])
+  assert.notDeepEqual(validateSchema(response,invalid),[],JSON.stringify(Object.keys(invalid)));
+ // A lookup names its recording one way only.
+ for(const invalid of [{action:'prepared_lookup',use:'read'},{action:'prepared_lookup',use:'read',variant:b.variants[0],spotify:{}}])
+  assert.notDeepEqual(validateSchema(request,invalid),[]);
+});
 test('list omits an older summary whose every exact mapping has been superseded',async()=>{
  const b=bundle(),old={bundle:{...b,editionID:'a'.repeat(64)},generation:'1',state:'published'},current={bundle:b,generation:'2',state:'published'};
  const result=await preparedRequest({action:'prepared_starters',languages:['cmn']},{store:{all:async()=>[current,old]}});

@@ -207,3 +207,35 @@ test('same-generation renewal is lean without weakening the legacy or withdrawal
  await preparedStore.withdraw(b.editionID,p.generation);
  assert.equal((await call({...body,reuseArtifacts:true})).body.code,'prepared_unavailable');
 });
+
+test('every renewal refusal is the same with and without the lean opt-in',async t=>{
+ const {artifact}=await import('../../api/utils/prepared-editions/core.js');
+ const refusals={
+  'stale generation':async({b,p})=>pinned(b,{generation:String(Number(p.generation)+1)}),
+  'wrong variant':async({b,p})=>pinned(b,p,{variant:{...b.variants[0],storefront:'de'}}),
+  'play without a variant':async({b,p})=>pinned(b,p,{use:'play'}),
+  'withdrawn':async({b,p,preparedStore})=>{await preparedStore.withdraw(b.editionID,p.generation);return pinned(b,p,{variant:b.variants[0]});},
+  'territorial rights':async({b,p,db})=>{
+   await db.query(`UPDATE prepared_editions SET bundle=jsonb_set(jsonb_set(bundle,'{rights,worldwide}','false'),'{rights,territories}','["CA"]') WHERE edition_id=$1`,[b.editionID]);
+   return pinned(b,p,{variant:b.variants[0]});
+  },
+  'expired rights':async({b,p,db})=>{
+   await db.query(`UPDATE prepared_editions SET bundle=jsonb_set(bundle,'{rights,expiresAt}','"2001-01-01T00:00:00.000Z"') WHERE edition_id=$1`,[b.editionID]);
+   return pinned(b,p,{variant:b.variants[0]});
+  },
+  'superseded edition':async({b,p,preparedStore})=>{
+   const changed=bundle();changed.artifacts[0].content.readingRevision='c'.repeat(64);
+   changed.artifacts[0]=artifact('document',changed.artifacts[0].content);
+   changed.coverage.requiredArtifactIDs=changed.artifacts.map(a=>a.id);changed.editionID=editionIdentity(changed);
+   await preparedStore.publish(changed,{expectedHead:p.generation});
+   return pinned(b,p,{variant:b.variants[0]});
+  },
+ };
+ for(const [name,refuse] of Object.entries(refusals)){
+  const {db,preparedStore,call}=await setup(t),b=bundle(),p=await preparedStore.publish(b);
+  const body={action:'prepared_grant',...await refuse({b,p,db,preparedStore})};
+  const full=await call(body),lean=await call({...body,reuseArtifacts:true});
+  assert.notEqual(full.code,200,name);
+  assert.deepEqual([lean.code,lean.body?.code,lean.body?.artifactsUnchanged],[full.code,full.body?.code,undefined],name);
+ }
+});
