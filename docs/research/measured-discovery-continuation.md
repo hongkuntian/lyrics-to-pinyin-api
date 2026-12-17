@@ -121,3 +121,58 @@ The exact reported Spotify recording and public Apple counterpart `540287928`
 are retained in both regression and availability-qualified corpora. Their
 availability evidence routes no provider ID into ordinary acquisition. The
 separate shorter 248910 ms Spotify release is not substituted.
+
+## Same-reading title spellings
+
+Chinese titles have variant spellings that script conversion does not join:
+飄洋過海 and 漂洋过海, 妳 and 你, 想像 and 想象, 惟一 and 唯一, 部份 and 部分.
+`title-spelling.js` treats two titles as one spelling when they have the same
+normalized length, at most one Han character in four differs (at least one),
+and each differing pair shares a toned pinyin reading. It never admits a
+recording by itself. The Spotify name gate and the Taiwan localized credit
+accept it only on the played release (the same normalized album) and the tight
+clock (QQ: equal whole seconds; others: within 0.5 s). Every performer, version
+and work check still runs.
+
+A frozen unseen check on 2026-12-17 used 200 general Han-title Spotify songs and
+28 titles containing a variant character. Requests were modeled as App Remote
+from public Spotify pages, with the Apple catalog configured. Old and new code
+replayed identical recorded provider replies. Pairs whose old code made
+unrecorded requests were captured live again on both versions. Complete measured
+words went from 134/200 to 134/200 and from 9/28 to 11/28. There were no losses
+and no other source changes. 一生只有妳 (陳思安) became NetEase 219708 一生只有你,
+and 妳知道我在等妳嗎 (張洪量) became QQ 4935629 你知道我在等你吗.
+
+## Where unseen misses stop
+
+In that sample, 83 of 228 songs lacked complete measured words. Each miss was
+replayed with tracing. Unused QQ and NetEase listings on the played release were
+previewed. Misses with no such listing were searched again by title, by title
+and artist, and by title and the native name that Wikidata links to the Spotify
+artist ID.
+
+| Where it stops | Songs |
+| --- | ---: |
+| No sheet with word timing found for the release: line-only, text-only or nothing | 56 |
+| A QQ or NetEase listing on the release and clock has word timing, but the artist or title evidence did not pass | 10 |
+| Kugou has a KRC sheet under the artist's native name, the same title and a clock within 0.5 s | 9 |
+| Most but not all words are timed (5 are served with partial timing; 殘廢 keeps lines) | 6 |
+| A complete sheet arrived only after the live deadline | 2 |
+
+The ten blocked listings are Latin or alias credits that have no
+provider-ID-linked identity: A-Mei Chang/张惠妹, Wu Bai/伍佰, Victor Wong/品冠,
+Fan Yi Chen/范逸臣, BCW/B.C.W.懒领阶级, Ronald Cheng/郑中基 and 小旺福/旺福.
+Descriptive title suffixes blocked the others: 偶像劇「聽見幸福」片頭曲,
+三立偶像劇[料理高校生]片尾曲 and 2008新版. Wikidata often has both spellings.
+For A-Mei Chang it lists "A-Mei Chang" and 張惠妹 but no NetEase artist ID, so
+the identity rule abstains unless two NetEase profile names match.
+
+Production searches Kugou with the Spotify credit. Under a Latin credit
+("Zhang Qing Fang - 大雨的夜裡") Kugou returns nothing. The nine native-name
+sheets are 陈升 然而, 张清芳 大雨的夜里, 谢金燕 练舞功, Cookies 贪你可爱,
+王识贤 爱你爱到老, 蔡依林 听说爱情回来过, 陈晓东 借借你肩膊, 江玲 我的小妹 and
+陈百强 试问谁没错. Kugou lists neither album nor performer IDs. Admitting these
+would rest on the title, an ID-linked performer name and the clock alone, a
+weaker release check than QQ or NetEase get.
+
+Evidence (outside the repository): `~/.codex/lyrica-workflow/evidence/qqrose-1217-1215`.
