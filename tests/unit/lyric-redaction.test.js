@@ -34,6 +34,20 @@ test('NetEase sheets keep timing, rows, repetition, credits and sung metadata; t
  assert.equal(yrc.split('\n')[1].replace(/\[[^\]]*\]|\([^)]*\)/g,''),rows[1].slice(10,14));
 });
 
+test('a traditional sheet and a simplified sheet of one recording still agree once simplified',async()=>{
+ // Spotify 7qvKev82EYzkOsqJgvM4ea: LRCLIB is traditional and QQ simplified. Permuting 為 and 为
+ // separately made the replay reject QQ's words, which production accepts.
+ const {normalizeRecordingText}=await import('../../api/utils/recording-match.js');
+ const trad='[00:17.00]為你我用了半年的積蓄\n[00:23.00]飄洋過海的來看你',simp='[00:17.00]为你我用了半年的积蓄\n[00:23.00]漂洋过海的来看你';
+ const sheet=(id,text)=>json('https://lrclib.net/api/get?id='+id,{id,trackName:'Night',artistName:'Band',syncedLyrics:text});
+ const [a,b]=redactInteractions([sheet(1,trad),sheet(2,simp)],{request,key:KEY}).map(e=>bodyOf(e).syncedLyrics);
+ const words=text=>text.split('\n').map(row=>normalizeRecordingText(row.slice(10)));
+ assert.notEqual(a,trad);assert.notEqual(b,simp);
+ assert.deepEqual(words(trad).map((row,i)=>[...row].filter((c,j)=>c!==words(simp)[i][j]).length),[0,1],'one spelling difference');
+ assert.deepEqual(words(a).map((row,i)=>[...row].filter((c,j)=>c!==words(b)[i][j]).length),[0,1],'the same comparison after redaction');
+ assert.equal(markup(a),markup(trad));
+ assert.ok([...a].some(c=>/\p{Script=Han}/u.test(c)&&normalizeRecordingText(c)!==c),'a traditional sheet stays traditional');
+});
 test('LRCLIB synced and plain lyrics permute Latin words consistently and keep word lengths',()=>{
  const synced='[00:01.00] Hello darling, hold me\n[00:02.00] Hello darling';
  const [out]=redactInteractions([json('https://lrclib.net/api/get?id=1',{id:1,trackName:'Night',artistName:'Band',syncedLyrics:synced,plainLyrics:'Hello darling, hold me\nHello darling'})],{request,key:KEY});

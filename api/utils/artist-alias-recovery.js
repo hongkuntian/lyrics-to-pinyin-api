@@ -6,6 +6,7 @@ import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
 import {parseRecordingTitle} from './recording-title.js';
 import {simplifyRecordingScript} from './recording-script.js';
 import {validArtistIdentity} from './artist-identities.js';
+import {alternateTitleSpelling} from './title-spelling.js';
 import {SPOTIFY_REVIEWED_SOURCE_CAPABILITY,recoveredReviewedSpotifyNames} from './spotify-reviewed-source.js';
 import {ARTIST_DISCOVERY_CAPABILITY,recoveredDiscoveryNames,validDiscoveryIdentity} from './artist-discovery.js';
 
@@ -375,7 +376,8 @@ function linkedEvidence(song,request,link) {
   if(song.artist!==names.join(' & ')||!same(song.creditedArtistNames,names)
     ||!same(song.creditedArtistIDs,[link[song.source+'ID'],...(duet?[duet.guestID]:[])]))return null;
   if(!localized&&!soundtrack&&(!normalizedAlbum(song.album)||normalizedAlbum(song.album)!==normalizedAlbum(request.album)&&!bilingualRelease(song.album,request.album)
-    ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title)))return null;
+    ||!normalizeRecordingText(song.title)||normalizeRecordingText(song.title)!==normalizeRecordingText(request.title)
+      &&!(tightClock(song,request)&&alternateTitleSpelling(song.title,request.title))))return null;
   if(song.source==='qq'&&!same(song.creditedArtistMIDs,[link.qqMID,...(duet?[duet.guestMID]:[])]))return null;
   // Only the catalog continuation compares the complete words and their
   // starts against a previously admitted sheet before allowing a wider gap.

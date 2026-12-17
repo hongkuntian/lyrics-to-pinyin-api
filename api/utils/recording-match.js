@@ -7,6 +7,7 @@ import {simplifyRecordingScript} from './recording-script.js';
 import {recoveredArtistNames,reviewedSpotifyEvidence} from './artist-alias-recovery.js';
 import {reviewedSpotifySource} from './spotify-reviewed-source.js';
 import {lyricScriptFit} from './lyric-script.js';
+import {alternateTitleSpelling} from './title-spelling.js';
 import {parseRecordingTitle,stripTitleDescription,stripThemeDescriptionSuffix,sensitiveCredit,normalizeRecordingText,descriptionWorks,conflictingWorks,describedMedia,mediumKind} from './recording-title.js';
 export {stripTitleDescription,stripDouyinDashDescription,stripThemeDescriptionSuffix,japaneseThemeSearchTitle,normalizeRecordingText,displayAddsOnlyEdition} from './recording-title.js';
 const require=createRequire(import.meta.url);
@@ -87,6 +88,13 @@ export function searchTitle(value) {
 }
 // The same title once descriptions are set aside.
 const sharedTitle=(left,right)=>normalizeRecordingText(left.title)===normalizeRecordingText(right.title);
+// A same-reading spelling of the title (title-spelling.js) counts only on the
+// played release at the played clock: QQ's whole seconds, or within 0.5 s.
+const spelledOnRelease=(song,request,left,right)=>typeof song.album==='string'&&typeof request.album==='string'
+  &&normalizedAlbum(song.album)!==''&&normalizedAlbum(song.album)===normalizedAlbum(request.album)
+  &&Number.isFinite(song.duration)&&Number.isFinite(request.duration)
+  &&(song.source==='qq'?song.duration===Math.floor(request.duration):Math.abs(song.duration-request.duration)<=.5)
+  &&alternateTitleSpelling(left.title,right.title);
 export function sameSpotifyTitle(songTitle,requestTitle) {
   const left=parseRecordingTitle(songTitle,{themeSuffix:true}),right=parseRecordingTitle(requestTitle,{themeSuffix:true});
   return sharedTitle(left,right)&&!conflictingWorks(left,right);
@@ -654,7 +662,7 @@ function spotifyNameFailure(song,request) {
   // performers, title, duration and versions: its title is reviewed, not
   // compared. Every other source compares titles.
   const reviewed=!!recovered&&reviewedSpotifyEvidence(song);
-  if(!reviewed&&(!sharedTitle(left,right)&&!neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText)||conflictingWorks(left,right)
+  if(!reviewed&&(!sharedTitle(left,right)&&!neteaseDescriptiveTitleMatches(song,request,normalizeRecordingText)&&!spelledOnRelease(song,request,left,right)||conflictingWorks(left,right)
     ||soundtrackMediumConflict(song,request)))return 'title_conflict';
   const known=[...requested,...(source??[])];
   // Protect complete known names before interpreting feature separators. New

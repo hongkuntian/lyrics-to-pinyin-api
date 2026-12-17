@@ -2530,19 +2530,18 @@
     "outcome": "word-timed",
     "source": "qq:108785412"
    },
-   "open": "live result on 2026-12-17: expected word-timed, got line-timed; expected source qq:108785412, got lrclib:10767528",
-   "cassette": "tests/fixtures/provider-cassettes/failing/spotify-7qvKev82EYzkOsqJgvM4ea-app-remote.json.gz",
-   "failingCassette": "tests/fixtures/provider-cassettes/failing/spotify-7qvKev82EYzkOsqJgvM4ea-app-remote.json.gz",
-   "failingCommit": "61cd243603247a105f13fb2c3accba950e5e9cff",
+   "cassette": "tests/fixtures/provider-cassettes/spotify-7qvKev82EYzkOsqJgvM4ea-app-remote.json.gz",
    "replay": {
-    "recordedAt": "2026-12-17T19:20:48.685Z",
-    "backendCommit": "61cd243603247a105f13fb2c3accba950e5e9cff",
+    "recordedAt": "2026-12-17T19:37:26.178Z",
+    "backendCommit": "bd20b44beaae34cb85d9beab1ea1270fc9607f4f",
     "latency": "instant",
     "faithful": true,
     "providerFailures": [
-     "musicbrainz.org 503×1"
+     "musicbrainz.org 503×2"
     ]
-   }
+   },
+   "failingCassette": "tests/fixtures/provider-cassettes/failing/spotify-7qvKev82EYzkOsqJgvM4ea-app-remote.json.gz",
+   "failingCommit": "61cd243603247a105f13fb2c3accba950e5e9cff"
   }
  ],
  "unrecorded": {

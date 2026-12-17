@@ -350,6 +350,28 @@ test('two labels for one solo recording supply a native query without an artist-
   assert.equal(build([credit],{...qq[0],...change},exactRequest),null);
  assert.equal(build([credit,{spotifyArtistID:request.creditedArtistIDs[0],qqSingerMIDs:['003ABCdef45679']}],qq[0],exactRequest),null);
 });
+test('a same-reading title spelling stands for the played title only on the played release and clock',async()=>{
+ // Spotify 7qvKev82EYzkOsqJgvM4ea prints 飄洋過海來看你; QQ 108785412 prints 漂洋过海来看你.
+ const played='飄洋過海',r={...exactRequest,title:played},label=s=>({...s,title:played});
+ const row={...qq[0],title:'漂洋过海'};
+ const changes=[{album:'夜色2'},{duration:205},{title:'漂羊过海'},{title:'漂洋过湖'},{title:'飄洋過湖'},{title:'漂洋过海 (Live)'}];
+ const credit=await creditFor({us:[label(catalog[0])],tw:[label(english),label(local[0])],r});
+ assert.equal(credit?.nativeName,'月光');
+ const apple=catalog.with(0,label(catalog[0])),native=local.with(0,label(local[0]));
+ const links=await fixture({apple,native}).lookup(r);
+ assert.equal(links.length,1);
+ for(const evidence of [[credit],links]){
+  const proof=build(evidence,row,r);
+  assert.ok(proof);
+  assert.ok(recordingScore(JSON.parse(JSON.stringify({...row,artistAliasEvidence:proof})),r)>=0);
+  for(const change of changes){
+   assert.equal(build(evidence,{...row,...change},r),null,JSON.stringify(change));
+   assert.equal(recordingScore({...row,...change,artistAliasEvidence:proof},r),-1,JSON.stringify(change));
+  }
+ }
+ // Without a performer proof the spelling admits nothing.
+ assert.equal(recordingScore(row,r),-1);
+});
 test('ambiguous localized artists, editions, guests and incompatible releases cannot bridge a credit',async()=>{
  const alternative={...local[0],catalog_id:'319',artist:'另人',artist_ids:['999'],artist_entities:[{id:'999',name:'另人'}]};
  const duplicate={...catalog[0],catalog_id:'319'};

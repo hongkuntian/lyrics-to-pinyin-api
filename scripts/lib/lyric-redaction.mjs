@@ -3,7 +3,10 @@
 // boundaries, scripts and repetition; the words themselves are permuted with a
 // key that exists only while recording and is then discarded:
 //   - Han characters swap within the recording's own characters of the same
-//     simplified/traditional class; kana and Hangul swap within their kind;
+//     simplified/traditional class; a traditional character swaps as its
+//     simplified form and keeps its own script, so 為 in one sheet and 为 in
+//     another stay one character to the backend's comparisons; kana and
+//     Hangul swap within their kind;
 //   - other words (Latin, Cyrillic, Greek) swap with same-length words of the
 //     recording's vocabulary in the same alphabet;
 //   - metadata names that also appear in lyric rows (title, artists, album),
@@ -20,8 +23,13 @@ import {classifyLyricNotice} from '../../api/utils/lyric-notices.js';
 import {creditLabelKey,isProductionRole} from '../../api/utils/lyric-credit-policy.js';
 import {deflateSync} from 'node:zlib';
 import {decodeBody} from './provider-traffic.mjs';
+import {simplifyRecordingScript} from '../../api/utils/recording-script.js';
 
 // 2: fields the backend never reads are dropped and unreviewed text refuses a recording.
+// Version 3 still covers the 2026-12-17 change that permutes a traditional and a
+// simplified character as one key: no field is dropped or refused, and replay never
+// redacts again. Cassettes recorded before it keep separate traditional and
+// simplified keys, so an older mixed-script recording can still replay unfaithfully.
 export const REDACTION_VERSION=3;
 const KRC_CODEC=Buffer.from([64,71,97,119,94,50,116,71,81,54,49,45,206,210,110,105]);
 const CANTONESE_MARKERS=new Set('嘅咗咁啲嘢佢哋唔冇嚟喺');
@@ -92,6 +100,15 @@ function hanClass(char) {
  if(chinese.tify(char)!==char)return 'simp';
  return 'both';
 }
+// The backend compares sheets after simplifying them (normalizeRecordingText):
+// a traditional sheet and a simplified sheet of one recording agree there.
+// Permute the simplified form, then give a traditional character back a
+// traditional form of its swap, so both properties survive redaction.
+const simplifiedHan=char=>{const s=simplifyRecordingScript(char);return s.length===char.length&&/^\p{Script=Han}$/u.test(s)?s:char;};
+function traditionalHan(simplified) {
+ const t=chinese.tify(simplified);
+ return t!==simplified&&t.length===simplified.length&&simplifiedHan(t)===simplified?t:simplified;
+}
 
 // --- sheet formats: split each row into markup (kept) and performed text ---
 // Only recognised markup is kept: LRC timestamps, line timing [start,duration]
@@ -145,7 +162,7 @@ class Permuter {
    if(token.protected)continue;
    const bucket=bucketOf(token);if(!bucket)continue;
    if(!this.vocabulary.has(bucket))this.vocabulary.set(bucket,new Set());
-   this.vocabulary.get(bucket).add(token.key);
+   this.vocabulary.get(bucket).add(token.kind==='han'?simplifiedHan(token.key):token.key);
   }
  }
  seal() {
@@ -177,7 +194,9 @@ class Permuter {
   for(const token of tokens(text,mask)) {
    const bucket=!token.protected&&bucketOf(token);
    if(!bucket){out+=token.text;continue;}
-   let mapped=this.maps.get(bucket)?.get(token.key)??token.key;
+   const key=token.kind==='han'?simplifiedHan(token.key):token.key;
+   let mapped=this.maps.get(bucket)?.get(key)??key;
+   if(token.kind==='han'&&key!==token.text)mapped=traditionalHan(mapped);
    if(token.word)mapped=restoreCase(token.text,mapped);
    // Rows are re-split by UTF-16 offsets: a case mapping that changes length
    // (ß, İ) falls back to a keyed pseudo-word of the original length.
@@ -188,7 +207,7 @@ class Permuter {
  }
 }
 function bucketOf(token) {
- if(token.kind==='han')return `han:${hanClass(token.text)}`;
+ if(token.kind==='han')return `han:${hanClass(simplifiedHan(token.text))}`;
  if(['hira','kata','hangul'].includes(token.kind)||token.kind?.startsWith('char:'))return token.kind;
  if(token.word)return token.kind==='letter'?`word:${[...token.key].length}`:`word:${token.kind}:${[...token.key].length}`;
  return null;

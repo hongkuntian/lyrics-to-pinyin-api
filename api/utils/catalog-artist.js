@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {hasCompleteMeasuredVocalTiming} from './lyric-selection.js';
 import {withDeadline} from './fetch-json.js';
 import {BoundedCache} from './bounded-cache.js';
+import {alternateTitleSpelling} from './title-spelling.js';
 import {normalizeRecordingText as norm,normalizedAlbum,bareSoundtrackMatch,qqThemeRelease,qqSoundtrackOfSingle,qqThemeCredit,matchesQQThemeSubtitle,sameRecordingVersions,spotifyGateFailure,sameReleaseLabel} from './recording-match.js';
 
 // An independent catalog can bridge spellings. It does not attest to Spotify
@@ -22,6 +23,9 @@ const release=(a,b)=>text(a)&&text(b)&&normalizedAlbum(a)&&normalizedAlbum(a)===
 // or repeat a live marker differently (sameReleaseLabel). As in QQ identity
 // admission, NetEase keeps the exact album.
 const providerRelease=(song,r)=>song.source==='qq'?sameReleaseLabel(song,r):release(song.album,r.album);
+// The played title or a same-reading spelling of it (title-spelling.js). Only
+// for a row a caller also holds to the played release and a tight clock.
+const spelled=(a,b)=>same(a,b)||text(a)&&text(b)&&alternateTitleSpelling(a,b);
 const edition=/\b(?:uncut|cut|extended|unedited|alternative|alternate|unplugged|edition|edition[0-9]+|version|studio|original|live|concert|bonus|deluxe|expanded|special|singles?|ep|demo|acoustic|remix|mix|remaster(?:ed)?|karaoke|instrumental|cover|edit|soundtrack|ost|explicit|clean|mono|stereo|tour|vol|part|disc|album|collection|anniversary)\b/i;
 export function bilingualRelease(album,requested) {
  if(!text(album)||!han(requested))return false;
@@ -279,7 +283,7 @@ export function localizedRecordingMatches(v,song,r,{compareRelease=false,pending
     ||!(same(song.title,r.title)&&release(song.album,c.native.album)||soundtrackListing(song,r,c)))return false;
  } else if(c.kind!=='localized-recording'||!isExactRecording(c,r))return false;
  return same(song.artist,c.nativeName)&&song.creditedArtistNames?.length===1&&song.artist===song.creditedArtistNames[0]
-  &&(c.afterMiss?missingRelease(song,r):compareRelease||same(song.title,r.title)&&providerRelease(song,r)
+  &&(c.afterMiss?missingRelease(song,r):compareRelease||spelled(song.title,r.title)&&providerRelease(song,r)
     ||song.source==='qq'&&(bareSoundtrackMatch(song,r,{localized:true})||qqThemeRelease(song,r,{pendingSubtitle})
       ||qqSoundtrackOfSingle(song,r,{pendingSubtitle})))
   &&tightClock(song,r)&&!spotifyGateFailure(song,r)
