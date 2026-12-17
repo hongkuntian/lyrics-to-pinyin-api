@@ -33,6 +33,8 @@ migrationNames.push('044-context-annotations.sql');
 migrationNames.push('045-generated-readings.sql');
 // Lyric source feedback: shown and kept-replacement totals per automatic document, no account data.
 migrationNames.push('046-lyric-source-feedback.sql');
+// Compact first-open artifact listings for prepared editions; read-only at runtime.
+migrationNames.push('047-prepared-artifact-indexes.sql');
 export async function migrateLibrary(database,{expectedPending}={}) {
   return database.transaction(async db=> {
     await db.query("SET LOCAL lock_timeout='5s'");

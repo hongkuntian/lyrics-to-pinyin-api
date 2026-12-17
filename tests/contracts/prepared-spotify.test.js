@@ -41,6 +41,23 @@ test('only reviewed Spotify IDs and clocks map to their exact published sample',
  }
 });
 
+test('a Spotify sample opens with the compact listing bound to the same request and artifact IDs',async()=>{
+ const {buildArtifactIndex,actionKey}=await import('../../api/utils/prepared-editions/artifact-index.js');
+ const {descriptors}=await import('../../api/utils/prepared-editions/core.js');
+ const {row,b}=fixture(),artifactIndex=buildArtifactIndex(b,descriptors(b)),compact={...row,artifactIndex};
+ const store={lookup:async(_,o)=>o?.index?compact:row,editionListing:async()=>compact,edition:async()=>row};
+ for(const input of [{action:'prepared_lookup',...base},{action:'prepared_grant',...base,editionID:b.editionID,generation:'1'}]){
+  const full=await preparedRequest(input,{store}),lean=await preparedRequest({...input,artifactIndex:'action-sha256-1'},{store});
+  assert.deepEqual(validateSchema(reply,{version:1,...lean}),[]);
+  assert.equal(lean.grant.spotifyRequestHash,spotifyRequestHash(spotify));
+  assert.deepEqual({...lean.grant,expiresAt:null},{...full.grant,expiresAt:null});
+  const raw=Buffer.from(lean.artifactIndex.entries,'base64'),ids=new Map();
+  for(let i=0;i<lean.artifactIndex.count;i++)ids.set(raw.toString('hex',i*64,i*64+32),raw.toString('hex',i*64+32,i*64+64));
+  for(const a of full.artifacts)assert.equal(ids.get(actionKey(a)),a.id);
+ }
+ await assert.rejects(preparedRequest({action:'prepared_lookup',...base,artifactIndex:'action-sha256-1',spotify:{...spotify,metadata:{...spotify.metadata,duration_ms:260000}}},{store}));
+});
+
 test('grants and free help stay bound through refresh, alias mismatch and withdrawal',async()=>{
  const {row,b,store}=fixture();
  const send=async input=>{

@@ -247,6 +247,67 @@
         },
         "artifactsUnchanged": {
           "const": true
+        },
+        "artifactIndex": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "const": "action-sha256-1"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20000
+            },
+            "entries": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+            },
+            "translations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "kind": {
+                    "const": "translation"
+                  },
+                  "selector": {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "revisionID": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "revisionID"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "selector"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "format",
+            "count",
+            "entries",
+            "translations"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -264,6 +325,11 @@
         {
           "required": [
             "artifactsUnchanged"
+          ]
+        },
+        {
+          "required": [
+            "artifactIndex"
           ]
         }
       ]
@@ -516,16 +582,88 @@
             ],
             "additionalProperties": false
           }
+        },
+        "artifactIndex": {
+          "type": "object",
+          "properties": {
+            "format": {
+              "const": "action-sha256-1"
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20000
+            },
+            "entries": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+            },
+            "translations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "kind": {
+                    "const": "translation"
+                  },
+                  "selector": {
+                    "type": "object",
+                    "properties": {
+                      "target": {
+                        "type": "string"
+                      },
+                      "revisionID": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "target",
+                      "revisionID"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "selector"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "format",
+            "count",
+            "entries",
+            "translations"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "version",
         "state",
         "edition",
-        "grant",
-        "artifacts"
+        "grant"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "artifacts"
+          ]
+        },
+        {
+          "required": [
+            "artifactIndex"
+          ]
+        }
+      ]
     },
     {
       "type": "object",

@@ -75,3 +75,25 @@ test('Sandbox lean renewal retries an older publisher but never retries a denial
  await assert.rejects(denied(lean),{code:'publication_changed'});
  assert.equal(attempts,1);
 });
+
+test('Sandbox compact first open retries an older publisher in full but never retries a denial',async()=>{
+ for(const legacy of [{action:'prepared_lookup',variant:{provider:'apple',catalogID:'1',storefront:'ca'},use:'read'},
+  {action:'prepared_reading',songID:'licensed-test'},{action:'prepared_grant',editionID:'a'.repeat(64),generation:'1',use:'read'}]){
+  const lean={...legacy,artifactIndex:'action-sha256-1'},requests=[];
+  const reader=sharedPreparedReader(qa,async(_,options)=>{
+   const input=JSON.parse(options.body);requests.push(input);
+   return input.artifactIndex?Response.json({version:1,code:'invalid_request'},{status:400}):Response.json({version:1,state:'ready',artifacts:[]});
+  });
+  assert.deepEqual(await reader(lean),{state:'ready',artifacts:[]});
+  assert.deepEqual(requests,[lean,legacy]);
+  let attempts=0;
+  const denied=sharedPreparedReader(qa,async()=>{attempts++;return Response.json({version:1,code:'prepared_unavailable'},{status:404});});
+  await assert.rejects(denied(lean),{code:'prepared_unavailable'});
+  assert.equal(attempts,1);
+ }
+ // A malformed request without the opt-in is not retried.
+ let attempts=0;
+ const reader=sharedPreparedReader(qa,async()=>{attempts++;return Response.json({version:1,code:'invalid_request'},{status:400});});
+ await assert.rejects(reader({action:'prepared_lookup',use:'read'}),{code:'prepared_content_unavailable'});
+ assert.equal(attempts,1);
+});

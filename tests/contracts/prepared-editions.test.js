@@ -19,6 +19,27 @@ test('additive prepared wire matches explicit request/response contracts and ord
  }
  assert.deepEqual(validateSchema(response,{version:1,...await preparedRequest({action:'prepared_lookup',variant:b.variants[0],use:'read'},{store:{lookup:async()=>null}})}),[]);
 });
+test('compact first-open listings match the contracts beside the full ones they replace',async()=>{
+ const {buildArtifactIndex}=await import('../../api/utils/prepared-editions/artifact-index.js');
+ const {descriptors}=await import('../../api/utils/prepared-editions/core.js');
+ const b=bundle(),row={bundle:b,generation:'1',state:'published'},artifactIndex=buildArtifactIndex(b,descriptors(b));
+ assert.ok(artifactIndex);
+ const compactRow={...row,artifactIndex,bundle:{...b,artifacts:undefined}};
+ const opt={artifactIndex:'action-sha256-1'};
+ for(const [input,store] of [
+  [{action:'prepared_lookup',variant:b.variants[0],use:'read',...opt},{lookup:async(_,o)=>o?.index?compactRow:row}],
+  [{action:'prepared_grant',editionID:b.editionID,generation:'1',use:'read',...opt},{editionListing:async()=>compactRow,lookup:async()=>row}],
+  // A stored listing is optional: the same opt-in can be answered in full.
+  [{action:'prepared_grant',editionID:b.editionID,generation:'1',use:'read',...opt},{editionListing:async()=>row,lookup:async()=>row}]]){
+  assert.deepEqual(validateSchema(request,input),[]);
+  const result=await preparedRequest(input,{store});
+  assert.deepEqual(validateSchema(response,{version:1,...result}),[]);
+  assert.equal(Object.hasOwn(result,'artifacts')+Object.hasOwn(result,'artifactIndex'),1);
+ }
+ // The schema refuses a listing shape the native decoder would not accept.
+ assert.notDeepEqual(validateSchema(response,{version:1,state:'ready',grant:{editionID:b.editionID,generation:'1',documentID:b.documentID,sourceHash:b.sourceHash,use:'read',onlineRequired:true,expiresAt:'x'},
+  artifactIndex:{...artifactIndex,translations:[{id:'a'.repeat(64),kind:'batch',selector:{}}]}}),[]);
+});
 test('list omits an older summary whose every exact mapping has been superseded',async()=>{
  const b=bundle(),old={bundle:{...b,editionID:'a'.repeat(64)},generation:'1',state:'published'},current={bundle:b,generation:'2',state:'published'};
  const result=await preparedRequest({action:'prepared_starters',languages:['cmn']},{store:{all:async()=>[current,old]}});

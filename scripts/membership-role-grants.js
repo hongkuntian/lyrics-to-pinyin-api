@@ -53,6 +53,11 @@ export async function replayMembershipRoleGrants(db) {
     .filter(match=>match[1].includes('pg_roles')&&match[1].includes('GRANT '));
   if(preparedMatches.length!==1)throw new Error('membership_privilege_block_mismatch');
   blocks.push(preparedMatches[0][1]+';');
+  const indexSQL=await readFile(new URL('../db/047-prepared-artifact-indexes.sql',import.meta.url),'utf8');
+  const indexMatches=[...indexSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)]
+    .filter(match=>match[1].includes('pg_roles')&&match[1].includes('GRANT '));
+  if(indexMatches.length!==1)throw new Error('membership_privilege_block_mismatch');
+  blocks.push(indexMatches[0][1]+';');
   const annotationSQL=await readFile(new URL('../db/044-context-annotations.sql',import.meta.url),'utf8');
   const annotationBlocks=[...annotationSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)];
   if(annotationBlocks.length!==1)throw new Error('membership_privilege_block_mismatch');

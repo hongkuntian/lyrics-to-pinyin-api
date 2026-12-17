@@ -77,6 +77,9 @@
         },
         "spotify": {
           "$ref": "spotify-recording.schema.json"
+        },
+        "artifactIndex": {
+          "const": "action-sha256-1"
         }
       },
       "required": [
@@ -107,6 +110,9 @@
           "type": "string",
           "pattern": "^licensed-[a-z0-9]+(-[a-z0-9]+)*$",
           "maxLength": 64
+        },
+        "artifactIndex": {
+          "const": "action-sha256-1"
         }
       },
       "required": [
@@ -163,6 +169,9 @@
         },
         "reuseArtifacts": {
           "const": true
+        },
+        "artifactIndex": {
+          "const": "action-sha256-1"
         }
       },
       "required": [
@@ -188,7 +197,17 @@
             ]
           }
         ]
-      }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "artifactIndex",
+              "reuseArtifacts"
+            ]
+          }
+        }
+      ]
     },
     {
       "type": "object",

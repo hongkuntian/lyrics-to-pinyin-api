@@ -55,6 +55,8 @@ try{
   const b=validateBundle(await read(v.input)),store=new PreparedEditionStore(await openDB());
   await output(await store.publish(b,{expectedGeneration:v['expected-generation']??null,expectedHead:v['expected-head']??null}));
  }else if(command==='withdraw')await output(await new PreparedEditionStore(await openDB()).withdraw(v['edition-id'],v.generation));
+ // Store the compact first-open listing for published editions that lack one (after migration 047).
+ else if(command==='index')await output(await new PreparedEditionStore(await openDB()).indexEditions());
  else if(command==='migration-plan'){
   const active=await openDB(),receipts=(await active.query('SELECT name,sha256 FROM library_schema_migrations')).rows,map=new Map(receipts.map(r=>[r.name,r.sha256])),pending=[];
   for(const name of migrationNames){const hash=createHash('sha256').update(await readFile(new URL('../db/'+name,import.meta.url))).digest('hex');if(map.has(name)&&map.get(name)!==hash)throw new Error('migration_changed');if(!map.has(name))pending.push({name,sha256:hash});}

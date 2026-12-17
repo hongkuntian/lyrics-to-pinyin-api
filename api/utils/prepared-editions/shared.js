@@ -34,8 +34,10 @@ export function sharedPreparedReader(env=process.env,fetchFn=fetch){
   if(!response.ok){
    // A Sandbox deployment can be ahead of its publisher. Retry only an
    // unrecognized opt-in, never an authorization or publication denial.
-   if(input.action==='prepared_grant'&&input.reuseArtifacts===true&&response.status===400&&result.code==='invalid_request'){
-    const {reuseArtifacts,...legacy}=input;
+   const optIn=input.action==='prepared_grant'&&input.reuseArtifacts===true?'reuseArtifacts'
+    :['prepared_grant','prepared_lookup','prepared_reading'].includes(input.action)&&Object.hasOwn(input,'artifactIndex')?'artifactIndex':null;
+   if(optIn&&response.status===400&&result.code==='invalid_request'){
+    const {[optIn]:_,...legacy}=input;
     return read(legacy);
    }
    if(Object.hasOwn(statusFor,result.code)&&statusFor[result.code]===response.status)throw new LibraryError(result.code,response.status);
@@ -56,7 +58,8 @@ export async function readPreparedContent(input,{store,read,territory=null}){
   all:()=>store.all(),
   lookup:(...args)=>store.lookup(...args),
   lookupReading:async (...args)=>{const row=await store.lookupReading(...args);localEdition ||= Boolean(row);return row;},
-  edition:async (...args)=>{const row=await store.edition(...args);localEdition ||= Boolean(row);return row;}
+  edition:async (...args)=>{const row=await store.edition(...args);localEdition ||= Boolean(row);return row;},
+  editionListing:async (...args)=>{const row=await store.editionListing(...args);localEdition ||= Boolean(row);return row;}
  };
  let result;
  try{result=await preparedRequest(input,{store:localStore,territory});}

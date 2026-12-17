@@ -127,22 +127,22 @@ async function database(t,{withRoles=true}={}){
 }
 const can=async(db,role,privilege)=>(await db.query('SELECT has_table_privilege($1,$2,$3) AS ok',[role,table,privilege])).rows[0].ok;
 
-test('046 is the latest receipt, additive, and the production build requires it',async()=>{
-  assert.equal(migrationNames.at(-1),migration);
+test('046 is registered once before 047, additive, and the production build requires the latest receipt',async()=>{
+  assert.deepEqual(migrationNames.slice(migrationNames.indexOf(migration)),[migration,'047-prepared-artifact-indexes.sql']);
   assert.equal(migrationNames.filter(name=>name.startsWith('046-')).length,1);
   const text=await sql(migration);
   assert.match(text,/^BEGIN;\n/);assert.match(text,/\nCOMMIT;\n$/);
   const statements=text.split('\n').filter(line=>!line.trim().startsWith('--')).join('\n');
   assert.doesNotMatch(statements,/\b(CASCADE|DROP|DELETE|TRUNCATE|ALTER|UPDATE(?! ON))\b/);
   const production={VERCEL:'1',VERCEL_ENV:'production'};
-  await assert.rejects(verifyBuildSchema({env:production,open:()=>({query:async(_,args)=>({rows:args[0]===migration?[]:[{name:args[0]}]}),close:async()=>{}}),log:()=>{}}),
+  await assert.rejects(verifyBuildSchema({env:production,open:()=>({query:async(_,args)=>({rows:args[0]===migrationNames.at(-1)?[]:[{name:args[0]}]}),close:async()=>{}}),log:()=>{}}),
     /library_schema_migration_required/);
 });
 
 test('the runtime login can read, insert and update the totals and nothing broader; the account login gets nothing',async t=>{
   const db=await database(t);
   const applied=await migrateLibrary(adapter(db));
-  assert.equal(applied.at(-1),migration);
+  assert.deepEqual(applied.slice(applied.indexOf(migration)),[migration,'047-prepared-artifact-indexes.sql']);
   for(const [privilege,allowed] of [['SELECT',true],['INSERT',true],['UPDATE',true],['DELETE',false],['TRUNCATE',false],['REFERENCES',false],['TRIGGER',false]])
     assert.equal(await can(db,'lyrica_runtime_v1',privilege),allowed,privilege);
   for(const privilege of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE'])assert.equal(await can(db,'lyrica_account_v1',privilege),false,privilege);

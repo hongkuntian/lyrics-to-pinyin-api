@@ -36,7 +36,7 @@ A licensed reading is a separate edition with a stable `licensed-…` slug and a
 
 ## Migration and release
 
-Migration 041 adds private publication tables and offline budget reservations and extends the existing spend-total view without altering old API contracts. Runtime gets SELECT on publication tables, no publication or generation-budget writes. Owner-only config is the existing `~/.config/lyrica/credentials/backend-admin/migration.json`. Run `… migration-plan --database-config-file <owner-config> --output <plan.json>`, review the complete pending name/digest list, then `… migrate --database-config-file <owner-config> --migration-plan <plan.json>`. This uses the existing bounded checksummed migration lock. Keep `LYRICA_LIBRARY_MIGRATE_ON_BUILD=0`; production build verifies 041 before promotion. Roll back code if needed; do not drop tables, generations, tombstones or spend holds.
+Migration 041 adds private publication tables and offline budget reservations and extends the existing spend-total view without altering old API contracts. Runtime gets SELECT on publication tables, no publication or generation-budget writes. Owner-only config is the existing `~/.config/lyrica/credentials/backend-admin/migration.json`. Run `… migration-plan --database-config-file <owner-config> --output <plan.json>`, review the complete pending name/digest list, then `… migrate --database-config-file <owner-config> --migration-plan <plan.json>`. This uses the existing bounded checksummed migration lock. Keep `LYRICA_LIBRARY_MIGRATE_ON_BUILD=0`; production build verifies 041 before promotion. Migration 047 adds `prepared_edition_indexes` with runtime SELECT only; the build requires it, so apply it and run `index` before pushing code that reads it. Roll back code if needed; do not drop tables, generations, tombstones or spend holds.
 
 ## Billing QA reuse
 
@@ -46,5 +46,52 @@ A client retaining the validated artifact index for the exact edition and public
 generation may send `reuseArtifacts: true` on `prepared_grant`. The response then
 contains the newly validated grant and `artifactsUnchanged: true`, not the index.
 Rights, variant matching and withdrawal are checked online before renewal. Initial
-requests and old clients still get the full index. The opt-in does not change
+requests and old clients still get an index: the full one, or the compact one below
+when they ask for it. The opt-in does not change
 stored selectors, artifact IDs or publication data.
+
+## Compact first-open listing
+
+A first-open `prepared_lookup`, `prepared_reading` or `prepared_grant` may send
+`artifactIndex: "action-sha256-1"`. The ready reply then carries
+`artifactIndex: {format, count, entries, translations}` in place of `artifacts`.
+
+- `entries` is base64 of `count` 64-byte records in publication order. Each record
+  is the action key, then the 32-byte artifact ID. The action key is the SHA-256 of
+  canonical JSON `{kind, selector}`: the same request identity the manifest coverage
+  check uses. The app computes the key for the action it wants and looks up the ID.
+- `translations` keeps the five translation descriptors whole, because Study lists
+  them by target.
+
+The listing is stored once per edition in `prepared_edition_indexes` (migration 047),
+written in the publish transaction. The read is one round trip that transfers the
+stored row instead of the descriptor projection, so the Neon read shrinks as well as
+the reply. For the 46-edition pool the median first open reads about 96 KB instead
+of 1.7 MB, and the reply shrinks from about 1.6 MB to 95 KB raw and from 191 KB
+to 72 KB with gzip. Under brotli the reply stays about 71 KB either way: the
+random IDs are already the bulk of what brotli sends. Before serving a row the
+server checks it against the edition: the edition ID over the listed IDs, each
+translation under its own key, and the document and manifest present. A missing row, a row that fails the check, or a database without
+the table gets the full `artifacts` listing in the same reply. An edition the app
+would refuse in full (repeated actions, unknown selector fields, a missing target or
+original word language) never gets a row, nor does one with a selector the app
+would re-encode differently (a null or an unknown nested field).
+
+- Without the opt-in every reply is unchanged.
+- `artifactIndex` cannot be combined with `reuseArtifacts`; renewals stay lean.
+- A server that predates the opt-in answers `invalid_request`. The app and the
+  Sandbox shared reader then ask once more in full. No other refusal is retried:
+  withdrawal, generation, variant and rights denials are final.
+- Every grant check runs before a listing is returned.
+
+Rollout: apply 047 with the migration plan above, then run
+`node scripts/prepared-editions.mjs index --database-config-file <owner-config>` to
+write rows for editions published before it. It reads each edition's descriptors
+once and prints which editions were indexed and which keep the full listing. Rolling
+back code leaves the table unused.
+
+To measure, run `node scripts/measure-prepared-listings.mjs --inputs <bundle-paths.json>
+--output <report.json>`. It publishes the private bundles into an in-memory Postgres,
+reports the bytes each listing reads from the database and sends (raw, gzip and
+brotli), and checks that both listings resolve every action to the same ID. Its
+`--corpus` output contains protected selectors: keep it with the private bundles.
