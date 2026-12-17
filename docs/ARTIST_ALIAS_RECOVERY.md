@@ -88,3 +88,11 @@ or transliteration acceptance needs another measured policy change.
 unknown and duplicate IDs refuse instead of silently reducing the denominator.
 The reported duet and the Eason Chan/Faye Wong duet are retained alongside
 existing solo and English controls in that corpus.
+
+The benchmark reads MusicKit signing only from the process environment.
+`diagnose-song` loads it from `~/.config/lyrica/credentials/apple-music/server.env`,
+but the benchmark does not. Without `APPLE_MUSIC_TEAM_ID`, `APPLE_MUSIC_KEY_ID` and
+`APPLE_MUSIC_PRIVATE_KEY`, a `--record` run skips the Apple catalog path that
+production takes, and every cassette says `appleMusicAPI: false`. Export them,
+or wrap the run in a loader, before recording a cohort. Check one cassette's
+`appleMusicAPI` before comparing.
