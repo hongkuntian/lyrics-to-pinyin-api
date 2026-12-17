@@ -4,10 +4,11 @@ const readingKey=songID=>'reading:'+songID;
 export class PreparedEditionStore{
  constructor(db){this.db=db;}
  // Summary lists never load protected corpus bodies or historical withdrawn bundles.
- async edition(id,{artifactID=null}={}){
+ async edition(id,{artifactID=null,descriptors=true}={}){
   const projection=artifactID?`jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a) FROM jsonb_array_elements(e.bundle->'artifacts') a WHERE a->>'id'=$2),'[]'::jsonb))`:
-   `jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb))`;
-  return (await this.db.query(`SELECT (e.bundle - 'artifacts' - 'coverage') || ${projection} AS bundle,e.generation::text,e.state FROM prepared_editions e WHERE edition_id=$1`,artifactID?[id,artifactID]:[id])).rows[0]??null;
+   descriptors?`jsonb_build_object('artifacts',coalesce((SELECT jsonb_agg(a - 'content') FROM jsonb_array_elements(e.bundle->'artifacts') a),'[]'::jsonb))`:null;
+  const artifacts=projection?` || ${projection}`:'';
+  return (await this.db.query(`SELECT (e.bundle - 'artifacts' - 'coverage')${artifacts} AS bundle,e.generation::text,e.state FROM prepared_editions e WHERE edition_id=$1`,artifactID?[id,artifactID]:[id])).rows[0]??null;
  }
  async lookup(variant,{descriptors=true}={}){return this.lookupKey(variantKey(variant),descriptors);}
  async lookupReading(songID,{descriptors=true}={}){return this.lookupKey(readingKey(songID),descriptors);}

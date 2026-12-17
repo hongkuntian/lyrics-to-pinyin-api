@@ -41,3 +41,10 @@ Migration 041 adds private publication tables and offline budget reservations an
 ## Billing QA reuse
 
 Both deployments run the same backend. Configure `LYRICA_SHARED_PREPARED_TOKEN` on the production publisher and on the Sandbox QA reader using the same randomly generated 32-byte hex secret. Set `LYRICA_SHARED_PREPARED_URL` on QA to the publisher HTTPS URL ending in `/api/shared-prepared-content`. Keep QA’s database credentials scoped to QA. The publisher answers only the prepared read actions and applies the normal current-publication, exact-variant and worldwide rights rules. Its response is private and never cacheable. The authenticated QA song library queries its local prepared store first and uses the publisher for missing editions. A local withdrawal stays authoritative. Unpublished cache entries and user-generated material are excluded from the interface. QA generation remains local.
+
+A client retaining the validated artifact index for the exact edition and publication
+generation may send `reuseArtifacts: true` on `prepared_grant`. The response then
+contains the newly validated grant and `artifactsUnchanged: true`, not the index.
+Rights, variant matching and withdrawal are checked online before renewal. Initial
+requests and old clients still get the full index. The opt-in does not change
+stored selectors, artifact IDs or publication data.

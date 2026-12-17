@@ -160,6 +160,9 @@
         },
         "spotify": {
           "$ref": "spotify-recording.schema.json"
+        },
+        "reuseArtifacts": {
+          "const": true
         }
       },
       "required": [

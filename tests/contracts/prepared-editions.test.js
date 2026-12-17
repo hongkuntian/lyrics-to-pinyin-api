@@ -9,6 +9,7 @@ test('additive prepared wire matches explicit request/response contracts and ord
  const b=bundle(),row={bundle:b,generation:'1',state:'published'},store={all:async()=>[row],edition:async()=>row,lookup:async()=>row};
  for(const input of [{action:'prepared_starters',languages:['cmn']},{action:'prepared_lookup',variant:b.variants[0],use:'read'},
   {action:'prepared_grant',editionID:b.editionID,generation:'1',use:'read'},
+  {action:'prepared_grant',editionID:b.editionID,generation:'1',use:'read',reuseArtifacts:true},
   {action:'prepared_artifact',editionID:b.editionID,generation:'1',use:'play',variant:b.variants[0],artifactID:b.artifacts[0].id}]){
   assert.deepEqual(validateSchema(request,input),[]);assert.deepEqual(validateSchema(response,{version:1,...await preparedRequest(input,{store})}),[]);
  }

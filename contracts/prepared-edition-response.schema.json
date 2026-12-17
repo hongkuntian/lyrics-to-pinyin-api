@@ -244,15 +244,29 @@
             ],
             "additionalProperties": false
           }
+        },
+        "artifactsUnchanged": {
+          "const": true
         }
       },
       "required": [
         "version",
         "state",
-        "grant",
-        "artifacts"
+        "grant"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "artifacts"
+          ]
+        },
+        {
+          "required": [
+            "artifactsUnchanged"
+          ]
+        }
+      ]
     },
     {
       "type": "object",

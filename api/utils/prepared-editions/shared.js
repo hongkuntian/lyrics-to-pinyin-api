@@ -14,7 +14,7 @@ export function sharedPreparedReader(env=process.env,fetchFn=fetch){
  const token=env.LYRICA_SHARED_PREPARED_TOKEN;
  if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash||
     url.pathname!=='/api/shared-prepared-content'||!sharedPreparedToken(token))throw unavailable();
- return async input=>{
+ return async function read(input){
   let response, result;
   try{
    response=await fetchFn(url.href,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
@@ -32,6 +32,12 @@ export function sharedPreparedReader(env=process.env,fetchFn=fetch){
   }catch{throw unavailable();}
   if(!result||Array.isArray(result)||result.version!==1)throw unavailable();
   if(!response.ok){
+   // A Sandbox deployment can be ahead of its publisher. Retry only an
+   // unrecognized opt-in, never an authorization or publication denial.
+   if(input.action==='prepared_grant'&&input.reuseArtifacts===true&&response.status===400&&result.code==='invalid_request'){
+    const {reuseArtifacts,...legacy}=input;
+    return read(legacy);
+   }
    if(Object.hasOwn(statusFor,result.code)&&statusFor[result.code]===response.status)throw new LibraryError(result.code,response.status);
    throw unavailable();
   }

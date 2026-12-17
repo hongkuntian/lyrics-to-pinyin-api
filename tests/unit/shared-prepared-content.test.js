@@ -55,3 +55,23 @@ test('large word indexes cross the sandbox bridge only for grant and lookup',asy
  const oversized=sharedPreparedReader(qa,async()=>Response.json({version:1,state:'ready',artifacts:['x'.repeat(4_000_000)]}));
  await assert.rejects(oversized({action:'prepared_grant'}),{code:'prepared_content_unavailable'});
 });
+
+test('Sandbox lean renewal retries an older publisher but never retries a denial',async()=>{
+ const legacy={action:'prepared_grant',editionID:'a'.repeat(64),generation:'1',use:'read'};
+ const lean={...legacy,reuseArtifacts:true};
+ const requests=[];
+ const reader=sharedPreparedReader(qa,async(_,options)=>{
+  const input=JSON.parse(options.body);requests.push(input);
+  return input.reuseArtifacts?Response.json({version:1,code:'invalid_request'},{status:400}):
+   Response.json({version:1,state:'ready',artifacts:[]});
+ });
+ assert.deepEqual(await reader(lean),{state:'ready',artifacts:[]});
+ assert.deepEqual(requests,[lean,legacy]);
+ let attempts=0;
+ const denied=sharedPreparedReader(qa,async()=>{
+  attempts++;
+  return Response.json({version:1,code:'publication_changed'},{status:409});
+ });
+ await assert.rejects(denied(lean),{code:'publication_changed'});
+ assert.equal(attempts,1);
+});

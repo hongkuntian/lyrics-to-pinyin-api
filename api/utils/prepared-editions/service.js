@@ -1,6 +1,6 @@
 import {spotifySample,bindSampleGrant,spotifyDocument} from './spotify.js';
 import {POOL,hashID,licensedSongID,variantKey,fail,publicationGrant,descriptors,summary} from './core.js';
-export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use','spotify'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant','spotify','songID'],prepared_artifact:['editionID','generation','use','variant','spotify','songID','artifactID']};
+export const preparedActions={prepared_starters:['languages','variant','catalogStorefront'],prepared_lookup:['variant','use','spotify'],prepared_reading:['songID'],prepared_grant:['editionID','generation','use','variant','spotify','songID','reuseArtifacts'],prepared_artifact:['editionID','generation','use','variant','spotify','songID','artifactID']};
 export async function preparedRequest(input,{store,territory=null,now=Date.now()}={}){
  const action=input.action;
  if(!Object.hasOwn(preparedActions,action)||Object.keys(input).some(k=>k!=='action'&&!preparedActions[action].includes(k)))fail();
@@ -36,6 +36,10 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
  }
  if(!hashID(input.editionID)||typeof input.generation!=='string'||!/^[1-9]\d{0,18}$/.test(input.generation)||input.use==='play'&&!variant)fail();
  if(action==='prepared_artifact'&&!hashID(input.artifactID))fail();
+ // The pinned generation is immutable. Request this only when the client
+ // already checked and still holds that generation's full artifact index.
+ if(Object.hasOwn(input,'reuseArtifacts')&&input.reuseArtifacts!==true)fail();
+ const reuseArtifacts=action==='prepared_grant'&&input.reuseArtifacts===true;
  if(input.songID!==undefined){
   if(!licensedSongID(input.songID))fail();
   if(input.use!=='read'||variant!==undefined)fail('variant_unavailable',403);
@@ -44,14 +48,14 @@ export async function preparedRequest(input,{store,territory=null,now=Date.now()
   publicationGrant(current,'read',territory,now);
   if(current.bundle.editionID!==input.editionID||String(current.generation)!==input.generation)fail('publication_changed',409);
  }
- const row=await store.edition(input.editionID,{artifactID:action==='prepared_artifact'?input.artifactID:null});
+ const row=await store.edition(input.editionID,{artifactID:action==='prepared_artifact'?input.artifactID:null,descriptors:!reuseArtifacts});
  if(!row)fail('prepared_unavailable',404);
  if(row.bundle.recordingHash?input.songID!==row.bundle.songID:input.songID!==undefined)fail('variant_unavailable',403);
  // Withdrawal takes precedence over a stale generation: callers must close the page.
  const grant=bindSampleGrant(publicationGrant(row,input.use,territory,now,variant),row,sample);
  if(String(row.generation)!==input.generation)fail('publication_changed',409);
  if(variant){const latest=await store.lookup(variant,{descriptors:false});if(!latest||latest.bundle.editionID!==row.bundle.editionID)fail('publication_changed',409);}
- if(action==='prepared_grant')return {state:'ready',grant,artifacts:descriptors(row.bundle)};
+ if(action==='prepared_grant')return reuseArtifacts?{state:'ready',grant,artifactsUnchanged:true}:{state:'ready',grant,artifacts:descriptors(row.bundle)};
  const value=row.bundle.artifacts.find(a=>a.id===input.artifactID);
  if(!value)fail('artifact_unavailable',404);
  const artifact=sample&&value.kind==='document'

@@ -179,3 +179,31 @@ test('a shared licensed grant honors a local slug withdrawal even for a differen
  await assert.rejects(readPreparedContent(lookup,{store:preparedStore,read}),{code:'prepared_unavailable'});
  assert.equal(calls,2);
 });
+
+test('same-generation renewal is lean without weakening the legacy or withdrawal checks',async t=>{
+ const {preparedStore,call}=await setup(t),b=bundle(),p=await preparedStore.publish(b);
+ const body={action:'prepared_grant',...pinned(b,p,{variant:b.variants[0]})};
+ const legacy=await call(body);assert.equal(legacy.code,200);
+ assert.equal(legacy.body.artifacts.length,b.artifacts.length);
+ const edition=preparedStore.edition.bind(preparedStore);
+ let loadedDescriptors;
+ preparedStore.edition=async(id,options)=>{
+  const row=await edition(id,options);
+  loadedDescriptors=Object.hasOwn(row?.bundle??{},'artifacts');
+  return row;
+ };
+ const lean=await call({...body,reuseArtifacts:true});
+ assert.equal(lean.code,200);
+ assert.equal(loadedDescriptors,false);
+ assert.equal(lean.body.artifactsUnchanged,true);
+ assert.equal('artifacts' in lean.body,false);
+ for(const k of ['editionID','generation','documentID','sourceHash','use','onlineRequired'])
+  assert.equal(lean.body.grant[k],legacy.body.grant[k]);
+ assert.equal((await call({...body,reuseArtifacts:true,generation:'999'})).body.code,'publication_changed');
+ assert.equal((await call({...body,reuseArtifacts:'true'})).code,400);
+ assert.equal((await call({...body,reuseArtifacts:true},false)).code,401);
+ const artifact=await call({...body,action:'prepared_artifact',artifactID:b.artifacts[0].id});
+ assert.equal(artifact.code,200);assert.deepEqual(artifact.body.artifact,b.artifacts[0]);
+ await preparedStore.withdraw(b.editionID,p.generation);
+ assert.equal((await call({...body,reuseArtifacts:true})).body.code,'prepared_unavailable');
+});
