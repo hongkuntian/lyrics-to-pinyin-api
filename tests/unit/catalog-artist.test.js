@@ -746,6 +746,37 @@ test('localized QQ release binds the exact work and role across title, single an
  }
 });
 
+test('a localized QQ release can number its episode, place its medium or file its single differently',async()=>{
+ for(const {title,album,row,changes,subtitle} of [
+  // A live episode: Han or Arabic episode numbers and a repeated live marker.
+  {title:'星空 - Live',album:'星夜音乐会.老友记 (第十期 live)',row:{title:'星空 (Live)',album:'星夜音乐会·老友记 第10期'},
+   changes:[{album:'星夜音乐会·老友记 第11期'},{album:'星夜音乐会·老友记 第1期'},{album:'星夜音乐会 第10期'},{title:'星空'},{album:'星夜音乐会·老友记 第10集'}]},
+  // The medium before the quoted work on Spotify, after the work on QQ.
+  {title:'星空',album:'电视剧《山河》原声带',row:{title:'星空',album:'山河 电视剧原声带',subtitle:'《山河》电视剧插曲'},
+   changes:[{album:'山河 电影原声带'},{album:'山河2 电视剧原声带'},{album:'山河 电视剧原声大碟'},{title:'星空 (Live)'}]},
+  // A self-titled single on Spotify, filed on the soundtrack with the description as QQ's subtitle.
+  {title:'星空 (《山河》影视剧角色主题曲)',album:'星空 (《山河》影视剧角色主题曲)',subtitle:'《山河》影视剧角色主题曲',
+   row:{title:'星空',album:'山河 影视原声带',subtitle:'《山河》影视剧角色主题曲'},
+   changes:[{subtitle:undefined},{subtitle:'《山河》影视剧插曲'},{subtitle:'《山河2》影视剧角色主题曲'},{album:'山河2 影视原声带'},{album:'山河'},{title:'星空 (Live)'}]}
+ ]) {
+  const r={...exactRequest,title,album};
+  const label=s=>({...s,title,album:album===title?album+' - Single':album});
+  const credit=await creditFor({us:[label(english)],tw:[label(english),label(local[0])],r});
+  assert.ok(credit,title);
+  const source={...qq[0],...row},admit=s=>build([credit],s,{...r,localizedCredit:credit});
+  const proof=admit(source);
+  assert.ok(proof,title);
+  assert.equal(proof.source.subtitle,subtitle);
+  const cached=JSON.parse(JSON.stringify({...source,artistAliasEvidence:proof}));
+  assert.ok(recordingScore(cached,r)>=0,title);
+  assert.equal(build([],source,r),null);
+  for(const change of [...changes,{duration:207},{artist:'同名',creditedArtistNames:['同名']}]) {
+   assert.equal(admit({...source,...change}),null,title+' '+JSON.stringify(change));
+   assert.equal(recordingScore({...cached,...change},r),-1,title+' '+JSON.stringify(change));
+  }
+ }
+});
+
 test('a second soundtrack description cannot be hidden by repeating the same work',async()=>{
  const title='星空 (劇集《山河》片尾曲)(《山河》電影插曲)';
  const r={...exactRequest,title,album:title},label=s=>({...s,title,album:title});
@@ -1143,10 +1174,10 @@ test('a soundtrack outside the catalog album cannot use the usual line clock out
 });
 
 async function missingTrial({netease=false,discovery,detail={},second,publicIDs=[],ordinary=false,includeCredit=true,
- title='星空 (劇集《山河》片尾曲)',subtitle='《山河》电视剧片尾曲',page={},hang=false}={}) {
- const input={...recording,metadata:{...recording.metadata,title,album:'夜色'}};
+ title='星空 (劇集《山河》片尾曲)',subtitle='《山河》电视剧片尾曲',page={},hang=false,album='夜色'}={}) {
+ const input={...recording,metadata:{...recording.metadata,title,album}};
  const r=spotifySearchRequest(input),queries=[],reads=[];
- const credit=await creditFor({us:[{...catalog[0],title}],tw:[{...english,title},{...local[0],title}],r});
+ const credit=await creditFor({us:[{...catalog[0],title,album}],tw:[{...english,title,album},{...local[0],title,album}],r});
  assert.ok(credit);
  const row=netease?{...qq[0],source:'netease',creditedArtistMIDs:undefined,duration:206.467}:{...qq[0],qqMID:'003QDEZ019gV1b'};
  const search=async query=>{
@@ -1171,6 +1202,21 @@ async function missingTrial({netease=false,discovery,detail={},second,publicIDs=
  const open=async(input)=>{const res=createMockRes();await run(createMockReq({body:{recording:input,options:{lyric_sources_version:3}}}),res);return res;};
  return {res:await open(input),queries,reads,r,input,open};
 }
+test('a final search reads a QQ episode or soundtrack medium printed differently; NetEase keeps the exact album',async()=>{
+ for(const [title,album,providerTitle,providerAlbum,otherAlbum] of [
+  ['星空 - Live','星夜音乐会.老友记 (第十期 live)','星空 (Live)','星夜音乐会·老友记 第10期','星夜音乐会·老友记 第11期'],
+  ['星空','电视剧《山河》原声带','星空','山河 电视剧原声带','山河 电影原声带']]) {
+  const listing=release=>({title:providerTitle,album:release}),trial=(release,opts={})=>
+   missingTrial({title,album,subtitle:undefined,page:listing(release),detail:listing(release),...opts});
+  const qq=await trial(providerAlbum);
+  assert.equal(qq.res.statusCode,200,title);assert.deepEqual(qq.reads,[['400',true]]);
+  const song=JSON.parse(JSON.stringify(spotifyMatchEvidence(qq.res.body)));
+  assert.equal(song.album,providerAlbum);assert.ok(recordingScore(song,qq.r)>=0);
+  assert.equal(recordingScore({...song,album:otherAlbum},qq.r),-1);
+  assert.notEqual((await trial(otherAlbum)).res.statusCode,200,otherAlbum);
+  assert.notEqual((await trial(providerAlbum,{netease:true})).res.statusCode,200,'NetEase '+title);
+ }
+});
 test('a final search verifies the fresh provider listing and persists the soundtrack evidence',async()=>{
  for(const opts of [{},{netease:true},{detail:{title:'星空 (劇集《山河》片尾曲)'}}]){
   const {res,queries,reads,r}=await missingTrial(opts);

@@ -163,24 +163,77 @@ function isLive(value) {
   return /\blive\b|演唱会|现场/i.test(chinese.sify(value));
 }
 // One trailing release-level live marker: `Album (Live)`, `Album - Live`, or
-// the marker closing a bracketed Han caption, as in `Show (第12期Live)`.
-// The caption marker needs the caption's own opening bracket.
+// the marker closing a bracketed Han caption, as in `Show (第12期Live)` or
+// `Show (第十期 live)`. The caption marker needs the caption's own opening
+// bracket.
 const captionLiveMarker=[['\\(','\\)'],['\\[','\\]'],['（','）'],['【','】']]
-  .map(([open,close])=>`(?<=${open}[^${open}${close}]*\\p{Script=Han})(?:live|现场|現場)\\s*版?(?=\\s*${close}\\s*$)`).join('|');
+  .map(([open,close])=>`(?<=${open}[^${open}${close}]*\\p{Script=Han}\\s*)(?:live|现场|現場)\\s*版?(?=\\s*${close}\\s*$)`).join('|');
 const releaseLiveMarker=new RegExp(`(?:\\s*[-–—]\\s*(?:live|现场|現場)\\s*版?|\\s*(?:\\(\\s*(?:live|现场|現場)\\s*版?\\s*\\)|\\[\\s*(?:live|现场|現場)\\s*版?\\s*\\]|（\\s*(?:live|现场|現場)\\s*版?\\s*）|【\\s*(?:live|现场|現場)\\s*版?\\s*】))\\s*$|${captionLiveMarker}`,'iu');
-// ID-anchored QQ admission requires the same album. Besides the two
-// soundtrack cases below, catalogs can disagree about repeating the live
-// marker on the release when both titles already identify a live version.
+// One release name printed two ways: the same normalized album, or one that
+// differs only by how an episode is numbered (`第十期`, `第10期`) or where a
+// soundtrack names its medium (`电视剧《甲》原声带`, `甲 电视剧原声带`). With
+// `live`, when both titles already identify a live version, catalogs can
+// also disagree about repeating the live marker on the release.
+export function sameReleaseName(left,right,{live=false}={}) {
+  if(typeof left!=='string'||typeof right!=='string')return false;
+  const a=normalizedAlbum(left),b=normalizedAlbum(right);
+  if(!a||!b)return false;
+  if(a===b||arabicEpisodes(a)===arabicEpisodes(b)||reorderedSoundtrackAlbum(left,right))return true;
+  if(!live)return false;
+  const strip=value=>arabicEpisodes(normalizedAlbum(unwrappedAlbum(value).normalize('NFKC').replace(releaseLiveMarker,'')));
+  const l=strip(left),r=strip(right);
+  return !!l&&l===r;
+}
+// A provider row's release against the request's (sameReleaseName).
+export const sameReleaseLabel=(song,request)=>sameReleaseName(song?.album,request?.album,
+  {live:isLive(song?.title??'')&&isLive(request?.title??'')});
+// ID-anchored QQ admission requires the same album (sameReleaseLabel), or
+// one of the two soundtrack layouts below.
 export function sameIdentityAlbum(song,request) {
   if(typeof song?.album!=='string'||typeof request?.album!=='string')return false;
+  if(sameReleaseLabel(song,request))return true;
   const a=normalizedAlbum(song.album),b=normalizedAlbum(request.album);
-  if(!a||!b)return false;
-  if(a===b)return true;
-  if(soundtrackAlbumOfSingle(a,b,request.title)||sameSoundtrackRelease(a,b,request.title))return true;
-  if(!isLive(song.title??'')||!isLive(request.title??''))return false;
-  const strip=value=>normalizedAlbum(unwrappedAlbum(value).normalize('NFKC').replace(releaseLiveMarker,''));
-  const left=strip(song.album),right=strip(request.album);
-  return !!left&&left===right;
+  return !!a&&!!b&&(soundtrackAlbumOfSingle(a,b,request.title)||sameSoundtrackRelease(a,b,request.title));
+}
+// An episode number written in Han numerals or digits, `第十期` and `第10期`,
+// is one episode. Only a complete `第…期` (集, 季, 场, 回, 话) marker in the
+// normalized album is rewritten; every other character must still match.
+const hanDigit={零:0,〇:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+// Digits are read one by one only with a written zero (`一〇`); `三四`
+// can mean two episodes, and a zero cannot lead a unit (`零十`).
+function hanNumber(text) {
+  if(/^\d{1,4}$/u.test(text))return Number(text);
+  if(!/[十百]/u.test(text)) {
+    if(text.length===1)return hanDigit[text];
+    return /[零〇]/u.test(text)&&text.length<=3&&!/^[零〇]/u.test(text)?Number([...text].map(c=>hanDigit[c]).join('')):null;
+  }
+  let total=0,current=null;
+  for(const c of text) {
+    if(c in hanDigit){if(current!==null&&current!==0)return null;current=hanDigit[c];continue;}
+    const unit=c==='十'?10:100;
+    if(current===0||unit===10&&total%100>=10||unit===100&&total>=100)return null;
+    total+=(current??1)*unit;current=null;
+  }
+  return total+(current??0);
+}
+const episodeMarker=/第(\d{1,4}|[零〇一二两三四五六七八九十百]{1,6})(期|集|季|场|回|话)/gu;
+const arabicEpisodes=value=>value.replace(episodeMarker,(marker,number,unit)=>{
+  const n=hanNumber(number);return Number.isInteger(n)?`第${n}${unit}`:marker;
+});
+// A soundtrack album can name its medium before the quoted work,
+// `电视剧《甲》原声带`, or after it, `甲 电视剧原声带`. That is one release
+// when the other album is exactly the work followed by the same label, and
+// the label is a soundtrack label. Another work, medium or label stays
+// another release.
+const prefixedSoundtrack=/^(电影|动画电影|网络电影|电视电影|电视剧|电视连续剧|连续剧|网剧|网络剧|剧集|影集|影视剧|影视|动画)\s*《([^《》]+)》\s*([^《》]*)$/u;
+function reorderedSoundtrackAlbum(left,right) {
+  for(const [quoted,plain] of [[left,right],[right,left]]) {
+    const match=simplifyRecordingScript(unwrappedAlbum(quoted).normalize('NFKC')).trim().match(prefixedSoundtrack);
+    if(!match)continue;
+    const work=normalizeRecordingText(match[2]),label=normalizeRecordingText(match[1]+match[3]);
+    if(work&&(mediumSoundtrackLabel.test(label)||soundtrackAlbumLabel.test(label))&&normalizedAlbum(plain)===work+label)return true;
+  }
+  return false;
 }
 // Spotify often carries a theme song as a single named after the track, while
 // native catalogs file it on the work's soundtrack album. The single must be
@@ -268,6 +321,23 @@ export function qqThemeRelease(song,request,{pendingSubtitle=false}={}) {
   if(!single&&!soundtrack)return false;
   if(pendingSubtitle&&song.subtitle===undefined)return true;
   return matchesQQThemeSubtitle(song.subtitle,credit);
+}
+// Spotify can release a theme song as a self-titled single whose title
+// describes it, `同我 (《尚公主》影视剧言尚人物主题曲)`, while QQ files it on that
+// work's soundtrack album, `尚公主 影视原声带`, and moves the whole
+// description to its subtitle. Require the one work's soundtrack album
+// (soundtrackAlbumOfSingle), the same base title and a QQ subtitle that
+// repeats the description exactly. A pending subtitle only permits the
+// detail read that supplies it.
+export function qqSoundtrackOfSingle(song,request,{pendingSubtitle=false}={}) {
+  if(song?.source!=='qq'||request?.recordingProvider!=='spotify'||typeof song.album!=='string'||typeof request.album!=='string')return false;
+  const parsed=bareSoundtrackTitle(song,request);
+  if(!parsed||parsed.descriptions.length!==1
+    ||!soundtrackAlbumOfSingle(normalizedAlbum(song.album),normalizedAlbum(request.album),request.title))return false;
+  if(pendingSubtitle&&song.subtitle===undefined)return true;
+  const description=normalizeRecordingText(parsed.descriptions[0]);
+  return typeof song.subtitle==='string'&&song.subtitle.length<=512&&!!description
+    &&normalizeRecordingText(song.subtitle)===description;
 }
 // A plain provider title can omit a single soundtrack description. Require
 // the named work on the actual release, even when both album strings match.

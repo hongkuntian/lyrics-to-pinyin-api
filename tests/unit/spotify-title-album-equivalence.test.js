@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseRecordingTitle,stripThemeDescriptionSuffix,describedMedia,mediumKind} from '../../api/utils/recording-title.js';
-import {sameIdentityAlbum,sameSpotifyTitle,recordingScore} from '../../api/utils/recording-match.js';
+import {sameIdentityAlbum,sameReleaseName,sameReleaseLabel,qqSoundtrackOfSingle,bareSoundtrackMatch,sameSpotifyTitle,recordingScore} from '../../api/utils/recording-match.js';
 
 // Song and album labels below are the user's reported Spotify catalog values
 // and their QQ counterparts; the rules are general.
@@ -72,6 +72,55 @@ test('a live version keeps its album across a release-level live marker only',()
   // The caption marker follows Han text only; brackets must pair.
   [{title:'Song (Live)',album:'Show Deluxe'},'Show (Deluxe Live)'],[{title:'Song (Live)',album:'Album (1)'},'Album (1Live)'],[{title:'Song (Live)',album:'Album'},'Album (Live'],[{title:'Song (Live)',album:'Album'},'Album - Live)']])
   assert.equal(sameIdentityAlbum(song,{title:request.title,album}),false,JSON.stringify(song));
+});
+test('an episode numbered in Han numerals or digits is one release, and nothing else changes',()=>{
+ // Spotify `时光音乐会.老友记 (第十期 live)`, QQ `时光音乐会·老友记 第10期`.
+ const live={title:'街角的祝福 - Live',album:'时光音乐会.老友记 (第十期 live)'};
+ assert.ok(sameIdentityAlbum({title:'街角的祝福 (Live)',album:'时光音乐会·老友记 第10期'},live));
+ assert.ok(sameIdentityAlbum({title:'他不懂 (Live)',album:'时光音乐会 第6期'},{title:'他不懂 - Live',album:'时光音乐会 (第六期Live)'}));
+ for(const [han,digits] of [['第一期','第1期'],['第十期','第10期'],['第十一期','第11期'],['第二十期','第20期'],['第二十五集','第25集'],
+  ['第一百期','第100期'],['第一百零五期','第105期'],['第两百期','第200期'],['第一〇期','第10期'],['第一〇一期','第101期'],['第06期','第6期'],['第三季','第3季'],['第七場','第7场']])
+  assert.ok(sameReleaseName('歌会 '+han,'歌会 '+digits),han);
+ // Another episode, another unit, a malformed numeral, a numeral outside a
+ // complete marker, or any other difference stays another release.
+ for(const [a,b] of [['第十期','第11期'],['第六期','第16期'],['第十期','第1期'],['第六期','第6集'],['第十十期','第20期'],['第二三十期','第30期'],
+  ['十期','10期'],['第十','第10'],['第六期上','第6期下'],['第六期','第6期 Deluxe'],['第一季 第三期','第1季 第4期'],
+  // Two digits without a written zero can name two episodes; a zero cannot lead a unit.
+  ['第三四期','第34期'],['第零十期','第10期'],['第零十期','第0期']])
+  assert.equal(sameReleaseName('歌会 '+a,'歌会 '+b),false,a+' '+b);
+ // The live marker after a space is release-level only when both titles say live.
+ assert.equal(sameIdentityAlbum({title:'街角的祝福',album:'时光音乐会·老友记 第10期'},{title:'街角的祝福',album:live.album}),false);
+ assert.equal(sameReleaseLabel({title:'Song (Live)',album:'Show Deluxe'},{title:'Song - Live',album:'Show (Deluxe live)'}),false);
+});
+test('a soundtrack may name its medium before or after the quoted work',()=>{
+ assert.ok(sameIdentityAlbum({title:'相拥',album:'狐妖小红娘月红篇 电视剧原声带'},{title:'相拥',album:'电视剧《狐妖小红娘月红篇》原声带'}));
+ // The shared soundtrack check reads it for any provider's row.
+ const described={title:'星空 (《山河》电视剧插曲)',album:'电视剧《山河》原声带'};
+ assert.ok(bareSoundtrackMatch({source:'netease',title:'星空',album:'山河 电视剧原声带'},described));
+ assert.equal(bareSoundtrackMatch({source:'netease',title:'星空',album:'山河 电影原声带'},described),false);
+ for(const [a,b] of [['電視劇《山河》原聲帶','山河 电视剧原声带'],['电影《山河》原声大碟','《山河》电影原声大碟'],['影视剧《山河》原声带','山河影视剧原声带'],
+  ['网剧《山河》OST','山河 网剧 OST'],['剧集《山河》原声音乐专辑','山河 剧集原声音乐专辑']]) {
+  assert.ok(sameReleaseName(a,b),a);assert.ok(sameReleaseName(b,a),b);
+ }
+ // Another work, medium or label, a prefix that is not a medium, no quoted
+ // work, or a label that is no soundtrack stays another release.
+ for(const [a,b] of [['电视剧《山河》原声带','山河2 电视剧原声带'],['电视剧《山河》原声带','山 电视剧原声带'],['电影《山河》原声带','山河 电视剧原声带'],
+  ['电视剧《山河》原声带','山河 电视剧原声大碟'],['电视剧《山河》原声带','山河 原声带'],['周深《山河》原声带','山河 周深原声带'],
+  ['电视剧山河原声带','山河 电视剧原声带'],['电视剧《山河》主题曲','山河 电视剧主题曲'],['电视剧《山河》原声带 (Live)','山河 电视剧原声带'],
+  ['电视剧《山河》《乙》原声带','山河乙 电视剧原声带']])
+  assert.equal(sameReleaseName(a,b),false,a+' '+b);
+});
+test('QQ can file a self-titled theme single on its soundtrack only with the same description as subtitle',()=>{
+ const request={recordingProvider:'spotify',title:'同我 (《尚公主》影视剧言尚人物主题曲)',album:'同我 (《尚公主》影视剧言尚人物主题曲)'};
+ const row={source:'qq',title:'同我',album:'尚公主 影视原声带',subtitle:'《尚公主》影視劇言尚人物主題曲'};
+ assert.ok(qqSoundtrackOfSingle(row,request));
+ assert.ok(qqSoundtrackOfSingle({...row,subtitle:undefined},request,{pendingSubtitle:true}),'a pending subtitle permits the detail read');
+ for(const change of [{subtitle:undefined},{subtitle:''},{subtitle:'《尚公主》影视剧插曲'},{subtitle:'《尚公主》影视剧言尚人物主题曲 (Live)'},
+  {subtitle:'《驸马》影视剧言尚人物主题曲'},{album:'驸马 影视原声带'},{album:'尚公主'},{album:'尚公主 影视原声带 (Live)'},{title:'同我 (Live)'},
+  {title:'同你'},{source:'netease'}])
+  assert.equal(qqSoundtrackOfSingle({...row,...change},request),false,JSON.stringify(change));
+ for(const change of [{album:'同我'},{title:'同我',album:'同我 - Single'},{title:'同我 (《尚公主》影视剧言尚人物主题曲)(《驸马》电视剧插曲)'},{recordingProvider:'apple'}])
+  assert.equal(qqSoundtrackOfSingle(row,{...request,...change}),false,JSON.stringify(change));
 });
 test('a self-titled theme single shares its work\'s soundtrack album',()=>{
  const request={title:'全世界的雨 (《八仙！》电影主题曲)',album:'全世界的雨 (《八仙！》电影主题曲)'};

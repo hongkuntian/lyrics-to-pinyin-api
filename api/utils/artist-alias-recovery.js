@@ -1,7 +1,7 @@
 import {editionDetails,sameDescriptors} from './recording-edition.js';
 import {localizedRecordingMatches,verifiedCatalogLink,bilingualRelease,tightClock,catalogDuet} from './catalog-artist.js';
 import {createRequire} from 'node:module';
-import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,qqThemeRelease,sameRecordingVersions,recordingScore} from './recording-match.js';
+import {normalizeRecordingText,normalizedAlbum,sameIdentityAlbum,bareSoundtrackMatch,qqThemeRelease,qqSoundtrackOfSingle,sameRecordingVersions,recordingScore} from './recording-match.js';
 import {BILINGUAL_ARTIST_POLICY} from './bilingual-artist-policy.js';
 import {parseRecordingTitle} from './recording-title.js';
 import {simplifyRecordingScript} from './recording-script.js';
@@ -335,10 +335,13 @@ function identityAssignments(performers,request,identities,provider) {
   };
   visit(0,new Set(),[]);return found;
 }
-// Bind the fresh subtitle only when release admission depended on it.
+// Bind the fresh subtitle when release admission depended on it, and always
+// for a self-titled single that QQ files on its work's soundtrack: the
+// localized credit admits that row only through the subtitle. Proofs stored
+// before this rule omit it and are rebuilt on the next lookup.
 function identitySource(song,request) {
   const source=sourceSignature(song);
-  if(song.source==='qq'&&!sameIdentityAlbum(song,request))source.subtitle=song.subtitle;
+  if(song.source==='qq'&&(!sameIdentityAlbum(song,request)||qqSoundtrackOfSingle(song,request)))source.subtitle=song.subtitle;
   return source;
 }
 // An artist link supplies only a missing provider ID. It is never an

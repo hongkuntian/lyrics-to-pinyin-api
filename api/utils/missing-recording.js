@@ -1,6 +1,6 @@
 import {buildArtistIdentityEvidence} from './artist-alias-recovery.js';
 import {missingRecordingCredit,missingRelease,tightClock} from './catalog-artist.js';
-import {normalizeRecordingText as norm,normalizedAlbum,recordingScore,spotifyGateFailure} from './recording-match.js';
+import {normalizeRecordingText as norm,normalizedAlbum,recordingScore,sameReleaseLabel,spotifyGateFailure} from './recording-match.js';
 import {parseRecordingTitle} from './recording-title.js';
 import {needsCompletenessDiscovery} from './lyric-completeness.js';
 
@@ -17,7 +17,9 @@ export async function recoverMissingRecording({api,provider,target,credit,link,n
  const rows=provider==='qq'?await api.searchLyrics(query,{signal}):await api.searchArtistReleases(query,{signal});
  signal.throwIfAborted();
  const title=v=>typeof v==='string'&&[target.title,parsed.title].some(t=>norm(v)===norm(t));
- const matches=s=>title(s.title)&&normalizedAlbum(s.album)===normalizedAlbum(target.album)
+ // QQ labels may number an episode or place a soundtrack's medium
+ // differently (sameReleaseLabel); NetEase keeps the exact album.
+ const matches=s=>title(s.title)&&(provider==='qq'?sameReleaseLabel(s,target):normalizedAlbum(s.album)===normalizedAlbum(target.album))
   &&tightClock({...s,source:provider},target)&&!spotifyGateFailure(s,target);
  // Do not choose between namesakes, editions or duplicate provider IDs
  // by page order. One detail read per provider, with the original clock.

@@ -170,14 +170,26 @@ live in `docs/research/artist-discovery-corpus.json`); `2rTpQlobAboACLfHJQgPtr`
 
 Release labels differ between catalogs for the same recording. QQ identity
 evidence (`sameIdentityAlbum`) and QQ's own edition check for Spotify requests
-share three equivalences besides the same normalized album
-(Apple requests and NetEase identity evidence keep the same normalized album):
+share these equivalences besides the same normalized album. Apple requests
+and NetEase identity eligibility keep the same normalized album; the soundtrack
+(`bareSoundtrackMatch`) and compared-release checks that call
+`sameIdentityAlbum` apply it to any provider. The first three
+(`sameReleaseLabel`) also hold for a QQ row in the localized catalog credit and
+the post-miss native search; NetEase rows there keep the exact album:
 
+- The albums differ only in how an episode is numbered, in Han numerals or
+  digits: `时光音乐会 第六期` and `时光音乐会 第6期`. Only a complete
+  `第…期` (集, 季, 场, 回, 话) marker is read; the rest must match exactly.
+- The albums differ only in where a soundtrack names its medium around one
+  quoted work: `电视剧《狐妖小红娘月红篇》原声带` and `狐妖小红娘月红篇
+  电视剧原声带`. The other album must be exactly that work followed by the same
+  soundtrack label. Another work, medium or label is another album.
 - Both titles are live versions and the albums differ only by one trailing
   release-level live marker (`Album (Live)`, `Album - Live`, or the marker
-  closing a bracketed caption right after Han text, inside that caption's own
-  bracket pair): `天赐的声音第三季 (第12期Live)` and `天赐的声音第三季 第12期`.
-  Another episode or season is another album.
+  closing a bracketed caption after Han text and optional space, inside that
+  caption's own bracket pair): `天赐的声音第三季 (第12期Live)` and
+  `天赐的声音第三季 第12期`; `时光音乐会.老友记 (第十期 live)` and
+  `时光音乐会·老友记 第10期`. Another episode or season is another album.
 - The Spotify album is a single named after the track, whose title describes
   it (in a bracket or a dash theme description) as a song of exactly one work,
   `全世界的雨 (《八仙！》电影主题曲)`; the
@@ -198,6 +210,13 @@ share three equivalences besides the same normalized album
   For example, 光的方向 - 电视剧《长歌行》片头主题曲 identifies the series,
   so 《长歌行》影视原声大碟 matches 长歌行 电视剧原声带. Another series, a
   film adaptation or a release with an extra edition label stays separate.
+
+A self-titled Spotify single whose title describes it as a song of one work
+can also match a QQ row on that work's soundtrack album through the localized
+catalog credit (`qqSoundtrackOfSingle`), when QQ's subtitle repeats the
+single's description exactly: `同我 (《尚公主》影视剧言尚人物主题曲)` and QQ
+`同我` on `尚公主 影视原声带` with subtitle `《尚公主》影视剧言尚人物主题曲`. Its
+identity evidence binds that subtitle for validation on reopen.
 
 For an App Remote single with a bare title, QQ artist identity recovery also
 checks the fresh song subtitle. Both catalogs must show exactly that title,
