@@ -182,15 +182,15 @@ test('the Sandbox bridge forwards the opt-in and retries an older publisher with
  assert.equal(sent.length,1);
 });
 
-test('047 is the latest receipt, additive, read-only at runtime, and the production build requires it',async t=>{
- assert.equal(migrationNames.at(-1),migration);
+test('047 is registered once before 048, additive, read-only at runtime, and the production build requires the latest receipt',async t=>{
+ assert.deepEqual(migrationNames.slice(migrationNames.indexOf(migration)),[migration,'048-runtime-alert-grants.sql']);
  assert.equal(migrationNames.filter(name=>name.startsWith('047-')).length,1);
  const text=await sql(migration);
  assert.match(text,/^BEGIN;\n/);assert.match(text,/\nCOMMIT;\n$/);
  // Privilege lists aside, the file only creates.
  const statements=text.split('\n').filter(line=>!/^\s*(--|GRANT |REVOKE )/.test(line)).join('\n');
  assert.doesNotMatch(statements,/\b(CASCADE|DROP|DELETE|TRUNCATE|ALTER|UPDATE|INSERT)\b/);
- await assert.rejects(verifyBuildSchema({env:{VERCEL:'1',VERCEL_ENV:'production'},open:()=>({query:async(_,args)=>({rows:args[0]===migration?[]:[{name:args[0]}]}),close:async()=>{}}),log:()=>{}}),
+ await assert.rejects(verifyBuildSchema({env:{VERCEL:'1',VERCEL_ENV:'production'},open:()=>({query:async(_,args)=>({rows:args[0]===migrationNames.at(-1)?[]:[{name:args[0]}]}),close:async()=>{}}),log:()=>{}}),
   /library_schema_migration_required/);
  const {PGlite}=await import('@electric-sql/pglite');
  const adapter=db=>({transaction:fn=>db.transaction(tx=>fn({query:async(q,args)=>args?tx.query(q,args):(await tx.exec(q)).at(-1)}))});
@@ -198,7 +198,7 @@ test('047 is the latest receipt, additive, read-only at runtime, and the product
  for(const late of [false,true]){
   const db=new PGlite();t.after(()=>db.close());
   if(!late)await db.exec('CREATE ROLE lyrica_runtime_v1 NOLOGIN');
-  assert.equal((await migrateLibrary(adapter(db))).at(-1),migration);
+  assert.equal((await migrateLibrary(adapter(db))).at(-2),migration);
   if(late){
    await db.exec('CREATE ROLE lyrica_runtime_v1 NOLOGIN');
    const {replayMembershipRoleGrants}=await import('../../scripts/membership-role-grants.js');

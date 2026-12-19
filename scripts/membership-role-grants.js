@@ -58,6 +58,12 @@ export async function replayMembershipRoleGrants(db) {
     .filter(match=>match[1].includes('pg_roles')&&match[1].includes('GRANT '));
   if(indexMatches.length!==1)throw new Error('membership_privilege_block_mismatch');
   blocks.push(indexMatches[0][1]+';');
+  // The daily alert check: its live-conditions view and three tables.
+  const alertSQL=await readFile(new URL('../db/048-runtime-alert-grants.sql',import.meta.url),'utf8');
+  const alertMatches=[...alertSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)]
+    .filter(match=>match[1].includes('pg_roles')&&match[1].includes('GRANT '));
+  if(alertMatches.length!==1)throw new Error('membership_privilege_block_mismatch');
+  blocks.push(alertMatches[0][1]+';');
   const annotationSQL=await readFile(new URL('../db/044-context-annotations.sql',import.meta.url),'utf8');
   const annotationBlocks=[...annotationSQL.matchAll(/DO \$\$ (BEGIN[\s\S]*?END) \$\$;/g)];
   if(annotationBlocks.length!==1)throw new Error('membership_privilege_block_mismatch');

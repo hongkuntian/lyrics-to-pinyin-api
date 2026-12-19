@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
-import {migrateLibrary} from '../../scripts/library-migrations.js';
+import {migrateLibrary,migrationNames} from '../../scripts/library-migrations.js';
+import {replayMembershipRoleGrants} from '../../scripts/membership-role-grants.js';
 import {runOperationalAlerts} from '../../api/utils/song-library/operational-alerts.js';
 import {createReviewReportsHandler} from '../../api/review-reports.js';
 import {SongLibraryStore} from '../../api/utils/song-library/store.js';
@@ -112,4 +114,50 @@ test('reader sees bounded metadata but cannot read email addresses, payloads, ke
   await assert.rejects(f.rows('library_alert_deliveries'),/permission denied/);
   assert.equal((await f.pg.query("SELECT has_table_privilege(current_user,'lyrica_dashboard.alert_incidents','DELETE') AS allowed")).rows[0].allowed,false);
   await assert.rejects(f.pg.query('DELETE FROM library_alert_incidents'),/permission denied/);
+});
+// Production runs the check as the restricted runtime login. From 30 Sep 2026 it
+// held the three alert tables but not the live-conditions view, so every daily
+// check rolled back on its first read and nothing was recorded or sent (048).
+const alertGrants='048-runtime-alert-grants.sql';
+async function runtimeFixture(t,{late=false,withoutGrants=false}={}) {
+  const pg=new PGlite();t.after(()=>pg.close());
+  const wrap=tx=>({query:(sql,args)=>args?tx.query(sql,args):tx.exec(sql).then(r=>r.at(-1))});
+  const owner={query:(...a)=>pg.query(...a),transaction:fn=>pg.transaction(tx=>fn(wrap(tx)))};
+  if(!late)await pg.exec('CREATE ROLE lyrica_runtime_v1 NOLOGIN');
+  const saved=[...migrationNames];
+  if(withoutGrants)migrationNames.splice(migrationNames.indexOf(alertGrants),1);
+  try{await migrateLibrary(owner);}finally{migrationNames.splice(0,migrationNames.length,...saved);}
+  if(late){await pg.exec('CREATE ROLE lyrica_runtime_v1 NOLOGIN');await replayMembershipRoleGrants({query:q=>pg.exec(q)});}
+  // The hand grants production's login has held on the tables since 30 Sep.
+  if(withoutGrants)await pg.exec('GRANT SELECT,INSERT,UPDATE ON library_alert_monitor,library_alert_incidents,library_alert_deliveries TO lyrica_runtime_v1');
+  await pg.query("UPDATE library_settings SET enabled=true,daily_micros=0");
+  await pg.query("UPDATE library_alert_monitor SET initialized_at=now()-interval '80 days'");
+  const restricted=fn=>pg.transaction(async tx=>{await tx.exec('SET LOCAL ROLE lyrica_runtime_v1');return fn(wrap(tx));});
+  const sent=[];
+  const run=()=>runOperationalAlerts({db:{query:(sql,args)=>restricted(tx=>tx.query(sql,args)),transaction:restricted},env,
+    send:async p=>{sent.push(p);return {state:'accepted',id:randomUUID()};}});
+  return {pg,sent,run,monitor:async()=>(await pg.query('SELECT last_checked_at FROM library_alert_monitor')).rows[0]};
+}
+test('048 is the latest receipt and lets the runtime login run the daily check, migrated or provisioned late',async t=>{
+  assert.equal(migrationNames.at(-1),alertGrants);
+  for(const late of [false,true]) {
+    const f=await runtimeFixture(t,{late});
+    assert.deepEqual(await f.run(),{state:'accepted'});
+    assert.equal(f.sent.length,1);assert.match(f.sent[0].payload.text,/budget/);
+    assert.ok((await f.monitor()).last_checked_at);
+    const can=async(table,p)=>(await f.pg.query('SELECT has_table_privilege($1,$2,$3) AS ok',['lyrica_runtime_v1',table,p])).rows[0].ok;
+    for(const table of ['library_alert_conditions','library_alert_monitor','library_alert_incidents','library_alert_deliveries'])
+      for(const p of ['DELETE','TRUNCATE'])assert.equal(await can(table,p),false,`${table} ${p}`);
+    assert.equal(await can('library_alert_monitor','INSERT'),false);
+    // Production's 30 Sep hand grant included INSERT on the monitor; 048 removes it.
+    await f.pg.exec('GRANT INSERT ON library_alert_monitor TO lyrica_runtime_v1');
+    await f.pg.exec(await readFile(new URL(`../../db/${alertGrants}`,import.meta.url),'utf8'));
+    assert.equal(await can('library_alert_monitor','INSERT'),false);
+    assert.equal(await can('library_alert_monitor','UPDATE'),true);
+  }
+});
+test('without 048 the runtime login cannot read the live conditions, so the check records and sends nothing',async t=>{
+  const f=await runtimeFixture(t,{withoutGrants:true});
+  await assert.rejects(f.run(),/permission denied for view library_alert_conditions/);
+  assert.equal(f.sent.length,0);assert.equal((await f.monitor()).last_checked_at,null);
 });

@@ -128,7 +128,7 @@ async function database(t,{withRoles=true}={}){
 const can=async(db,role,privilege)=>(await db.query('SELECT has_table_privilege($1,$2,$3) AS ok',[role,table,privilege])).rows[0].ok;
 
 test('046 is registered once before 047, additive, and the production build requires the latest receipt',async()=>{
-  assert.deepEqual(migrationNames.slice(migrationNames.indexOf(migration)),[migration,'047-prepared-artifact-indexes.sql']);
+  assert.deepEqual(migrationNames.slice(migrationNames.indexOf(migration)),[migration,'047-prepared-artifact-indexes.sql','048-runtime-alert-grants.sql']);
   assert.equal(migrationNames.filter(name=>name.startsWith('046-')).length,1);
   const text=await sql(migration);
   assert.match(text,/^BEGIN;\n/);assert.match(text,/\nCOMMIT;\n$/);
@@ -142,7 +142,7 @@ test('046 is registered once before 047, additive, and the production build requ
 test('the runtime login can read, insert and update the totals and nothing broader; the account login gets nothing',async t=>{
   const db=await database(t);
   const applied=await migrateLibrary(adapter(db));
-  assert.deepEqual(applied.slice(applied.indexOf(migration)),[migration,'047-prepared-artifact-indexes.sql']);
+  assert.deepEqual(applied.slice(applied.indexOf(migration)),[migration,'047-prepared-artifact-indexes.sql','048-runtime-alert-grants.sql']);
   for(const [privilege,allowed] of [['SELECT',true],['INSERT',true],['UPDATE',true],['DELETE',false],['TRUNCATE',false],['REFERENCES',false],['TRIGGER',false]])
     assert.equal(await can(db,'lyrica_runtime_v1',privilege),allowed,privilege);
   for(const privilege of ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE'])assert.equal(await can(db,'lyrica_account_v1',privilege),false,privilege);

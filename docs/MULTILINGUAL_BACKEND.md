@@ -259,6 +259,37 @@ Repeating its request key is idempotent; a ready/running job never dispatches ag
 An admitted queued attempt can be resumed with `run-translation --id JOB_UUID --execute`.
 The public API never resets failed jobs or retries paid work automatically.
 
+A refusal before the provider answered (for example an OpenAI project spend limit,
+which returned no response within two seconds) leaves the job `unknown` with its
+reservation held, and the app shows "Translation needs review". Retrying needs a
+known cost. Confirm on the OpenAI usage page that the key spent nothing for those
+attempts, then settle them at zero with the owner connection:
+
+1. Settle every such `unknown` job of the account first; `retry-translation` refuses
+   (`user_busy`) while the account has any queued, running or unknown translation job
+   or Study explanation:
+   `UPDATE translation_jobs SET state='failed',accounted_micros=0,cost_final=true WHERE id=$1 AND state='unknown'`.
+   The spend trigger settles the attempt's operation at zero and records the spend
+   event. `translation_attempt_history` is immutable, so its row for that attempt
+   keeps the `unknown` state and reserved amount; the operation and spend events
+   hold the settlement. The member's units were already released.
+2. Retry one job with the full command above (`--id`, `--expected-attempt 1`,
+   `--request-key`, `--actor`, `--reason`). Retrying reserves the member's allowance
+   again, as a new attempt would; an account without allowance or entitlement is
+   refused and the job stays a settled failure.
+3. Dispatch it at once with `--apply --execute` (or `run-translation --id JOB_UUID
+   --execute`) when a key for the production project is available. Without
+   `--execute` the job stays queued until the user opens that song again; only that
+   song's translate request dispatches it. Until then, every new translation and
+   Study explanation on that account is refused with `user_busy`, so tell the user
+   which song to open, and queue the next job only after this one finishes.
+
+On 19 Dec 2026, after the project's $100 monthly cap had blocked every request
+since 13 Dec, all 51 such jobs (all the owner's) were settled at zero. No key for
+that project was available locally, so only the three French songs the owner had
+just tried were re-queued, one at a time, to run when the owner opened them; the 48
+English jobs from 16 Dec were left as settled failures.
+
 Migration 019 keeps the dashboard's song, line and revision views aligned with
 verified bindings. Owner rollback through a reused document preserves the original
 revision source hash. Job costs include all attempts, and stalled detection uses

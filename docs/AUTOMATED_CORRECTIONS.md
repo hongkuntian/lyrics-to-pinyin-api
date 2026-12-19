@@ -127,6 +127,8 @@ Email content comes exclusively from a fixed incident catalog with links to the 
 
 The dashboard computes live conditions independently of persisted episodes, including an alert check overdue by 36 hours. **A stopped scheduler or inaccessible database cannot reliably send its own outage email.** This checkpoint relies on Vercel's deployment/runtime evidence and a live dashboard for that case; an independent uptime watchdog and provider delivery webhooks are future work. Daily scheduling means a new persistent issue may wait until the next run to email, and transient issues that clear between runs may not produce an email. Existing spend admission checks protect the budget throughout that delay.
 
+The check runs as the restricted runtime login. Migration 048 grants it the live-conditions view and the three alert tables; before 048 the view was missing from its hand grants, so from 30 Sep to 19 Dec 2026 every daily check rolled back on its first read and nothing was recorded or emailed. To confirm a live check, read `lyrica_dashboard.alert_monitor.last_checked_at` (it should be under a day old) or run `SELECT has_table_privilege('lyrica_runtime_v1','library_alert_conditions','SELECT')`. `vercel crons run /api/review-reports` starts one check by hand.
+
 ## Remaining implementation checkpoints
 
 1. **Delivery configuration and budget decisions.** Complete owner-selected email delivery setup and live receipt verification. Add a separately authorized budget-change flow if usage warrants it. Routine corrections remain automatic; uncertain semantics remain deferred.
